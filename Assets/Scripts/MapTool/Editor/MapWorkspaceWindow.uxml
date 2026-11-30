@@ -1,0 +1,124 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements">
+    <ui:Style src="MapWorkspaceWindow.uss" />
+    <ui:ScrollView class="workspace">
+        <ui:HelpBox name="status" class="status" />
+        <ui:VisualElement name="creation" class="section">
+            <ui:Label text="New map" class="section-title" />
+            <ui:TextField name="mapName" label="Map name" value="New Map" />
+            <ui:IntegerField name="newSeed" label="Seed" value="397" />
+            <ui:DropdownField name="resolution" label="Heightmap resolution" />
+            <ui:Label text="Terrain size 128 × 48 × 128 m" class="map-path" />
+            <ui:Button name="createMap" text="Create and open map" />
+        </ui:VisualElement>
+        <ui:VisualElement class="section">
+            <ui:Label text="Active map" class="section-title" />
+            <ui:Label name="mapPath" class="map-path" />
+            <ui:VisualElement name="editing">
+                <ui:VisualElement class="button-row">
+                    <ui:Button name="selectTerrain" text="Select terrain for painting" />
+                    <ui:Button name="saveMap" text="Save map" />
+                </ui:VisualElement>
+                <ui:Foldout name="heightTools" text="Generate heights" value="true" class="tool-foldout">
+                    <ui:IntegerField name="seed" label="Seed" />
+                    <ui:FloatField name="baseHeight" label="Base height (m)" />
+                    <ui:FloatField name="amplitude" label="Relief (m)" />
+                    <ui:FloatField name="frequency" label="Noise frequency" />
+                    <ui:Toggle name="useFlatRegion" label="Flatten region" />
+                    <ui:VisualElement name="flatRegion">
+                        <ui:RectField name="bounds" label="Normalized XZ (0–1)" />
+                        <ui:FloatField name="flatHeight" label="Region height (m)" />
+                        <ui:FloatField name="falloff" label="Edge falloff (0–1)" />
+                    </ui:VisualElement>
+                    <ui:Button name="generate" text="Generate heights" />
+                </ui:Foldout>
+                <ui:Foldout name="rawTools" text="Import RAW16" value="false" class="tool-foldout">
+                    <ui:Toggle name="bigEndian" label="Big endian" />
+                    <ui:Toggle name="flipZ" label="Flip Z rows" />
+                    <ui:FloatField name="rawMinimum" label="Black height (m)" value="0" />
+                    <ui:FloatField name="rawMaximum" label="White height (m)" value="48" />
+                    <ui:Button name="importRaw" text="Choose RAW16 file…" />
+                </ui:Foldout>
+                <ui:Foldout name="atmosphereTools" text="Atmosphere" value="false" class="tool-foldout">
+                    <ui:DropdownField name="atmospherePreset" label="Preset" />
+                    <ui:Label name="atmosphereDescription" class="map-path" />
+                    <ui:Button name="applyAtmosphere" text="Apply sky, lighting and post-processing" />
+                </ui:Foldout>
+                <ui:Foldout name="groundTools" text="Ground" value="false" class="tool-foldout">
+                    <ui:DropdownField name="groundPreset" label="Preset" />
+                    <ui:Label name="groundDescription" class="map-path" />
+                    <ui:Slider name="groundAntiTiling" label="Anti-tiling" low-value="0" high-value="1" value="1" show-input-field="true" tooltip="Lays every layer texture in randomly shifted and rotated hex cells so it does not repeat on a grid." />
+                    <ui:Slider name="groundMacro" label="Large-scale variation" low-value="0" high-value="1" value="0.5" show-input-field="true" tooltip="Changes tone, wetness and water level over tens of meters." />
+                    <ui:Button name="applyGround" text="Apply ground look" />
+                    <ui:Button name="naturalizeSurfaces" text="Naturalize layer borders" tooltip="Warp and soften every border between painted layers so blocky shapes become irregular. Repaint crisp roads afterwards." />
+                    <ui:Label text="Fine-tune on the Terrain object's Map Ground Surface component." class="map-path" />
+                </ui:Foldout>
+                <ui:Foldout name="roadTools" text="Roads" value="false" class="tool-foldout">
+                    <ui:DropdownField name="roadProfile" label="Profile" />
+                    <ui:FloatField name="roadWidth" label="Width (m)" value="4" />
+                    <ui:DropdownField name="roadSurface" label="Surface" />
+                    <ui:VisualElement class="button-row">
+                        <ui:Button name="addRoad" text="Add road at view center" />
+                        <ui:Button name="rebuildRoads" text="Rebuild roads" />
+                    </ui:VisualElement>
+                    <ui:Label text="Select a road and use the Spline tool in the Scene view to move, add or delete knots. Bake navigation afterwards." class="map-path" />
+                </ui:Foldout>
+                <ui:Foldout name="prefabTools" text="Prefab placement" value="false" class="tool-foldout">
+                    <uie:ObjectField name="prefabPalette" label="Palette" />
+                    <ui:Button name="samplePalette" text="Use mining village sample palette" />
+                    <ui:TextField name="prefabQuery" label="Search tags or name" />
+                    <ui:DropdownField name="prefabEntry" label="Prefab" />
+                    <ui:Label name="prefabMatches" class="map-path" />
+                    <ui:Vector3Field name="placementPosition" label="World position (m)" />
+                    <ui:FloatField name="placementYaw" label="Yaw (degrees)" />
+                    <ui:Button name="useSceneCenter" text="Use Scene view center" />
+                    <ui:VisualElement class="button-row">
+                        <ui:Button name="previewPrefab" text="Preview footprint" />
+                        <ui:Button name="placePrefab" text="Place prefab" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="selectedPlacement" class="tool-foldout">
+                        <ui:Label name="placementSelection" class="map-path" />
+                        <ui:Toggle name="placementLock" label="Lock placement" />
+                        <ui:VisualElement class="button-row">
+                            <ui:Button name="movePrefab" text="Move selected here" />
+                            <ui:Button name="removePrefab" text="Remove selected" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:Foldout>
+                <ui:Foldout name="foliageTools" text="Grass Builder" value="false" class="tool-foldout">
+                    <ui:VisualElement class="button-row">
+                        <ui:Button name="selectFoliageRules" text="Edit foliage rules" />
+                        <ui:Button name="sampleFoliageRules" text="Add sample regions" />
+                    </ui:VisualElement>
+                    <ui:DropdownField name="foliageRegion" label="Region" />
+                    <ui:VisualElement class="button-row">
+                        <ui:Button name="previewFoliage" text="Count candidates" />
+                        <ui:Button name="generateFoliage" text="Generate region" />
+                    </ui:VisualElement>
+                    <ui:Label text="Use the Scene view pivot for manual edits." class="map-path" />
+                    <ui:FloatField name="foliageEraseSize" label="Exclusion width (m)" value="4" />
+                    <ui:VisualElement class="button-row">
+                        <ui:Button name="plantFoliage" text="Plant at view center" />
+                        <ui:Button name="excludeFoliage" text="Exclude at view center" />
+                    </ui:VisualElement>
+                </ui:Foldout>
+                <ui:Foldout name="navigationTools" text="Navigation" value="false" class="tool-foldout">
+                    <ui:VisualElement class="button-row">
+                        <ui:Button name="navigationSettings" text="Edit grid settings" />
+                        <ui:Button name="bakeNavigation" text="Bake grid" />
+                    </ui:VisualElement>
+                    <ui:Toggle name="showNavigation" label="Show blocked cells in Scene view" />
+                    <ui:Label text="Red: prefab. Blue: hole. Magenta: manual mask. Orange: slope or step." class="map-path" />
+                    <ui:Vector2Field name="routeFrom" label="Start (world XZ)" />
+                    <ui:Vector2Field name="routeTo" label="End (world XZ)" />
+                    <ui:Button name="findRoute" text="Preview route" />
+                    <ui:Button name="checkRoutes" text="Check plaza and prefab entrances" />
+                    <ui:FloatField name="manualBlockWidth" label="Manual mask width (m)" value="4" />
+                    <ui:Button name="blockAtPivot" text="Add mask at Scene view center" />
+                    <ui:EnumField name="playTesterBody" label="Play tester" />
+                    <ui:Button name="addPlayTester" text="Add play tester at entrance" />
+                    <ui:Label text="Press Play: WASD or left click to move on the grid, Tab switches body, G shows the grid." class="map-path" />
+                </ui:Foldout>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:ScrollView>
+</ui:UXML>

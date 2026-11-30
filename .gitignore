@@ -1,0 +1,57 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Asset meta data should only be ignored when the corresponding asset is also ignored
+!/[Aa]ssets/**/*.meta
+
+# IDE and generated project files
+.vs/
+.idea/
+.gradle/
+ExportedObj/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Unity crash and build artifacts
+sysinfo.txt
+mono_crash.*
+crashlytics-buildid.txt
+*.apk
+*.aab
+*.app
+*.unitypackage
+*.unitypackage.meta
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Local tool settings
+.claude/settings.local.json
+
+# Unused 190 MB import, over GitHub's 100 MB file limit
+/Assets/Maps/pine_sapling_medium/pine_sapling_medium_1k.fbx
+/Assets/Maps/pine_sapling_medium/pine_sapling_medium_1k.fbx.meta

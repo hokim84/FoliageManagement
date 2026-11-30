@@ -1,0 +1,7 @@
+{
+    "name": "PWTA.MapTool.Editor.Tests",
+    "rootNamespace": "PWTA.MapTool",
+    "references": ["PWTA.MapTool.Editor", "PWTA.MapTool.Runtime", "Unity.RenderPipelines.Core.Runtime", "Unity.Splines", "Unity.Mathematics"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

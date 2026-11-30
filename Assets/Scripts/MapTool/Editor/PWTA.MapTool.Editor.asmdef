@@ -1,0 +1,15 @@
+{
+    "name": "PWTA.MapTool.Editor",
+    "rootNamespace": "PWTA.MapTool",
+    "references": [
+        "PWTA.MapTool.Runtime",
+        "Unity.Pipeline.Attributes",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.Splines",
+        "Unity.Mathematics"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}

@@ -1,0 +1,55 @@
+.workspace {
+    flex-grow: 1;
+    padding: 12px;
+}
+
+.section {
+    padding: 10px;
+    margin-bottom: 10px;
+    border-width: 1px;
+    border-color: var(--unity-colors-default-border);
+    border-radius: 5px;
+}
+
+.section-title {
+    -unity-font-style: bold;
+    font-size: 14px;
+    margin-bottom: 6px;
+}
+
+.button-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.button-row > Button {
+    flex-grow: 1;
+}
+
+.map-path {
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+.tool-foldout {
+    margin-top: 8px;
+}
+
+.status {
+    margin-bottom: 8px;
+}
+
+.is-hidden {
+    display: none;
+}
+
+#placementPosition {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 4px;
+}
+
+#placementPosition > .unity-base-field__label {
+    min-width: 0;
+}

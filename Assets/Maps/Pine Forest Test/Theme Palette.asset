@@ -1,0 +1,1617 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32ee91ea1fdd80f4885662b0bcf747d3, type: 3}
+  m_Name: Theme Palette
+  m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.MapPrefabPalette
+  entries:
+  - id: c9be2344ba5843ecaa4ec52748daa68b
+    label: Pine Card A
+    prefab: {fileID: 2583750164192086268, guid: 910f086d7744ef845b0cfe428959b436, type: 3}
+    tags:
+    - tree
+    - pine
+    - conifer
+    - forest
+    - card
+    - "\uB098\uBB34"
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 6e6f2e67102c47138f63d08583e98567
+    label: Pine Card B
+    prefab: {fileID: 1943838929694696247, guid: b6b66fcef3199bc43988a3cf54de0caf, type: 3}
+    tags:
+    - tree
+    - pine
+    - conifer
+    - forest
+    - card
+    - "\uB098\uBB34"
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: fee6261bb7ae4b3d8e8604e47487f218
+    label: Pine Card C
+    prefab: {fileID: 8705992024546640428, guid: 180dd7e448fc5c8448ba6156b791d775, type: 3}
+    tags:
+    - tree
+    - pine
+    - conifer
+    - forest
+    - card
+    - "\uB098\uBB34"
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: b5e63a48fbb74fc5aeefb66eff1d9f59
+    label: Clover_01_Var1_Prefab_baked_single
+    prefab: {fileID: 1909297108766712, guid: 0d42220bf59aa4b4f84989441ee3d8d2, type: 3}
+    tags:
+    - foliage
+    - clover
+    - ground
+    - "\uD480"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 178b18fdd9744a43b3785b01b20a0e22
+    label: Clover_01_Var2_Prefab_baked_single
+    prefab: {fileID: 1165630028233658, guid: 36ca352885088cb49a1f1f0e572ca744, type: 3}
+    tags:
+    - foliage
+    - clover
+    - ground
+    - "\uD480"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: a43356adf6544cd8a576169f6b8ac95e
+    label: Clover_01_Var3_Prefab_baked_single
+    prefab: {fileID: 1042777077932012, guid: e94bbcb2f393b93498d0180d5778d24d, type: 3}
+    tags:
+    - foliage
+    - clover
+    - ground
+    - "\uD480"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 83da6e7d9d554e98803607eec761d857
+    label: Clover_01_Var4_Prefab_baked_single
+    prefab: {fileID: 1257942402551930, guid: 39e97dc60c02c8d4c9110573bfdf0c92, type: 3}
+    tags:
+    - foliage
+    - clover
+    - ground
+    - "\uD480"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 7f5c9d4b3f8940bc801b035684701442
+    label: Fern_var01_Prefab_baked_single
+    prefab: {fileID: 1519451568599712, guid: bcca8f90e89640c4bafee421b0c203df, type: 3}
+    tags:
+    - foliage
+    - fern
+    - "\uC591\uCE58\uC2DD\uBB3C"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 40
+      minimumSpacing: 2.6
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: b29cffdbd52a4c0ca77ad3b75facd38a
+    label: Fern_var02_Prefab_baked_single
+    prefab: {fileID: 1551045020788962, guid: ba8aebd0ff46a57469f1f08672da7c7d, type: 3}
+    tags:
+    - foliage
+    - fern
+    - "\uC591\uCE58\uC2DD\uBB3C"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 40
+      minimumSpacing: 2.6
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 628d4eac3d00487496a7f5ac852d3fa8
+    label: Fern_var03_Prefab_baked_single
+    prefab: {fileID: 1055727018099338, guid: fec6982d18a42a24fbb2e38833c82de5, type: 3}
+    tags:
+    - foliage
+    - fern
+    - "\uC591\uCE58\uC2DD\uBB3C"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 40
+      minimumSpacing: 2.6
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: b32c2b5bac4248538deb611206b93816
+    label: Juniper_Bush_01_Var1_baked_hierarchy
+    prefab: {fileID: 1455902460148020, guid: d5dbd1a9c3d78664db1a0335d3d8d0c8, type: 3}
+    tags:
+    - foliage
+    - bush
+    - shrub
+    - "\uAD00\uBAA9"
+    - juniper
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.9568176
+        y: -0.7493744
+        width: 1.6795654
+        height: 1.6483765
+      maximumSlope: 35
+      minimumSpacing: 2.4
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: dcbd2c0edfba42a3afe4873b4c82d7c0
+    label: Juniper_Bush_01_Var2_baked_hierarchy
+    prefab: {fileID: 1003486646583132, guid: 43954a94f62c1f84cb1ee324c7171ddf, type: 3}
+    tags:
+    - foliage
+    - bush
+    - shrub
+    - "\uAD00\uBAA9"
+    - juniper
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.9908066
+        y: -0.83784485
+        width: 1.8311615
+        height: 1.7841797
+      maximumSlope: 35
+      minimumSpacing: 2.4
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 4400393a76b144b78636bcbf91e46154
+    label: Juniper_Bush_01_Var3_baked_hierarchy
+    prefab: {fileID: 1259794726461966, guid: 71fe90f01a289c74cb8d560e7bf8152f, type: 3}
+    tags:
+    - foliage
+    - bush
+    - shrub
+    - "\uAD00\uBAA9"
+    - juniper
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.93196106
+        y: -1.0355072
+        width: 2.1129303
+        height: 2.2521057
+      maximumSlope: 35
+      minimumSpacing: 2.4
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: d52eb1f38cb64589b8ca2bd6e1a8238d
+    label: Juniper_Bush_01_Var4_baked_single
+    prefab: {fileID: 1617803637969264, guid: 434bb0f49980daf4689a94f2680457b4, type: 3}
+    tags:
+    - foliage
+    - bush
+    - shrub
+    - "\uAD00\uBAA9"
+    - juniper
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1.0541077
+        y: -0.76919556
+        width: 1.9620514
+        height: 1.6942749
+      maximumSlope: 35
+      minimumSpacing: 2.4
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: d1914069e9d54e28abf8de7735a6fba2
+    label: Juniper_Bush_01_Var5_baked_single
+    prefab: {fileID: 1272547657752018, guid: 4a05cdec86c9cc94680a09d3ea98dca5, type: 3}
+    tags:
+    - foliage
+    - bush
+    - shrub
+    - "\uAD00\uBAA9"
+    - juniper
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1.1208954
+        y: -0.6034546
+        width: 2.4362946
+        height: 1.561615
+      maximumSlope: 35
+      minimumSpacing: 2.4
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 01a827bcabd3403b91311915c2b13110
+    label: Meadow_Grass_01_Var1_Prefab_baked_single
+    prefab: {fileID: 1247875790757426, guid: c672ff059b8269e4b9ba4f6b01aff615, type: 3}
+    tags:
+    - foliage
+    - grass
+    - "\uD480"
+    - meadow
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 816554b2393a491ea4016843c84ad1db
+    label: Meadow_Grass_01_Var2_Prefab_baked_single
+    prefab: {fileID: 1947973426487622, guid: 863cd2bf677f6a240900ede1535cbd3a, type: 3}
+    tags:
+    - foliage
+    - grass
+    - "\uD480"
+    - meadow
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: a428b027b94a483f8c35fdcb0184de73
+    label: Meadow_Grass_01_Var3_Prefab_baked_single
+    prefab: {fileID: 1553564324696662, guid: 004ea573467c4ab4794dd2936363a9b8, type: 3}
+    tags:
+    - foliage
+    - grass
+    - "\uD480"
+    - meadow
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: f5d8667bda154cd7b3f7667c560057a6
+    label: Meadow_Grass_01_Var4_Prefab_baked_single
+    prefab: {fileID: 1242384693802460, guid: 23d87f68a46ab3d4d975da676bda65dd, type: 3}
+    tags:
+    - foliage
+    - grass
+    - "\uD480"
+    - meadow
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: a321595ed47a4e328d81809f0406b68d
+    label: Meadow_Grass_01_Var5_Prefab_baked_single
+    prefab: {fileID: 1920518017857772, guid: 2e10a75c7f306114992ad877775d42f7, type: 3}
+    tags:
+    - foliage
+    - grass
+    - "\uD480"
+    - meadow
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 367849fffe6b406788d0cfab1741b7d2
+    label: Meadow_Grass_01_Var6_Prefab_baked_single
+    prefab: {fileID: 1997880846982194, guid: 9d7339a3fd0e7f94ba7dbb7a004f5ef8, type: 3}
+    tags:
+    - foliage
+    - grass
+    - "\uD480"
+    - meadow
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1
+        y: -1
+        width: 2
+        height: 2
+      maximumSlope: 35
+      minimumSpacing: 1.3
+      snapToTerrain: 1
+      blocksMovement: 0
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 1201f89fe4224467a1ebb28b7e719a22
+    label: Rock_Granite_rcCwC_Prefab
+    prefab: {fileID: 1686235821942190, guid: 37ab3700ae24348488949cf10beb5215, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - granite
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -8.3529
+        y: -12.167686
+        width: 16.757454
+        height: 24.246704
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 673fdfbc1c0043b6b195a4770e32a253
+    label: Rock_Granite_reFto_brighter
+    prefab: {fileID: 1805456065903300, guid: 4081bb83479ab3e419b496b879cc45d1, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - granite
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -4.799172
+        y: -4.018919
+        width: 9.768944
+        height: 8.22171
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 34a31daa35504555ae25218200435eb4
+    label: Aset_rock_granite_M_rgAsy
+    prefab: {fileID: 1017998235383952, guid: abff4394a0b52c94d9f3b18eb65e3241, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - granite
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -6.052555
+        y: -7.4274673
+        width: 12.132294
+        height: 15.169739
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 8af47399b93646f38fa3643ed2ca13be
+    label: Rock_Sandstone_plras
+    prefab: {fileID: 1163425614328542, guid: f6609612e2c337a4b852f63ae7adfe51, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - sandstone
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1.2336078
+        y: -1.2037836
+        width: 2.4751205
+        height: 2.4865112
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 0acb58967675446582c3de875fdd1dab
+    label: Wood_Branch_pjxuR_Prefab
+    prefab: {fileID: 1478851990267610, guid: 3a711aa37c1525f4ebf4c5970e0384af, type: 3}
+    tags:
+    - wood
+    - "\uD1B5\uB098\uBB34"
+    - branch
+    - "\uB098\uBB47\uAC00\uC9C0"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.2708262
+        y: -0.65518194
+        width: 0.5930481
+        height: 1.3172913
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 5fb149c6bdea4562bfb5a55ea527758b
+    label: Wood_branch_S_pcyeE_Prefab
+    prefab: {fileID: 1430500383394668, guid: 6cc1088744633994397748c6dc561009, type: 3}
+    tags:
+    - wood
+    - "\uD1B5\uB098\uBB34"
+    - branch
+    - "\uB098\uBB47\uAC00\uC9C0"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -2.4469686
+        y: -0.28027588
+        width: 4.8285217
+        height: 0.8594971
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 282fa2d1b2b34d258c9ce7a86d8ec9ae
+    label: Wood_log_M_qdtdP_Prefab
+    prefab: {fileID: 1776229377299498, guid: 2075b381986fe374eace8c512b3df68d, type: 3}
+    tags:
+    - wood
+    - "\uD1B5\uB098\uBB34"
+    - log
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.92334676
+        y: -0.784921
+        width: 1.4687119
+        height: 1.6847534
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 91078a2f530c494a8e97729cc0caf3cb
+    label: wood_log_M_rfgxx_Prefab
+    prefab: {fileID: 1695890979571604, guid: 68d19f366fc018e47af8fa37b3bd86a2, type: 3}
+    tags:
+    - wood
+    - "\uD1B5\uB098\uBB34"
+    - log
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -1.251215
+        y: -1.6004257
+        width: 2.3360748
+        height: 3.7391357
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 21b657c8d0f44e878b248ee786ced204
+    label: Aset_wood_log_M_rfixH_prefab
+    prefab: {fileID: 1344122779484546, guid: 23eed69c0e5b7fd4cbee6ef425b19963, type: 3}
+    tags:
+    - wood
+    - "\uD1B5\uB098\uBB34"
+    - log
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -3.4885643
+        y: -1.0051724
+        width: 7.032585
+        height: 2.0679626
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: b1f78f4e2ec14865bf8b5bf106aec7c4
+    label: Wood_Log_rhfdj
+    prefab: {fileID: 1264850756900948, guid: 38409ad70a960d24aaf89616b98c7af8, type: 3}
+    tags:
+    - wood
+    - "\uD1B5\uB098\uBB34"
+    - log
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -2.9433517
+        y: -1.8246231
+        width: 5.7485123
+        height: 3.840393
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: d93aadfb84fa4199bb6f67a6feaa24ba
+    label: Wood_Root_rkswd_Prefab
+    prefab: {fileID: 1067386097854910, guid: 68d199022d67db347b0132fd396dad5d, type: 3}
+    tags:
+    - wood
+    - "\uD1B5\uB098\uBB34"
+    - root
+    - "\uBFCC\uB9AC"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.30727768
+        y: -0.37597656
+        width: 0.8751373
+        height: 0.94647217
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: e3b4910eab854fc38276d08b14806383
+    label: Rock_Passagecave_A
+    prefab: {fileID: 1206841497475068, guid: 26e94656ad03e094baa04b73ca9751bf, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - cliff
+    - "\uC808\uBCBD"
+    - cave
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -8.115339
+        y: -8.233368
+        width: 16.539871
+        height: 21.387146
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 56701b8a7d2446558891cd3799ca4e33
+    label: FlatRock_01
+    prefab: {fileID: 1295597594016458, guid: 3e199d0e44bbffb49acac0342629f95a, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - cliff
+    - "\uC808\uBCBD"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -2.4040372
+        y: -2.3829079
+        width: 8.544716
+        height: 7.943115
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 209bece627644a2cbd78d73d9ec03845
+    label: Rock_06
+    prefab: {fileID: 1862941254676340, guid: 6a8a77a07da1ab74bb3d34fe70501b7d, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - cliff
+    - "\uC808\uBCBD"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -5.5036716
+        y: -1.8649597
+        width: 11.02129
+        height: 3.6477356
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: e1f0868cd66646a1b0005aadaee7874c
+    label: Rock_31_B
+    prefab: {fileID: 1727363918254058, guid: 75926c410139f5942a944ac8121a7859, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - cliff
+    - "\uC808\uBCBD"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -19.113747
+        y: -8.427548
+        width: 36.133194
+        height: 19.841553
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 4b79d86886d349378b009e734bbc2b29
+    label: RockSlussen_01
+    prefab: {fileID: 1989806827862914, guid: c3d8538d2bc388a49bd17e5fe9d57bb6, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - cliff
+    - "\uC808\uBCBD"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -3.0213654
+        y: -2.7490635
+        width: 5.8611374
+        height: 3.8990479
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 3c0cca0a207e410dac43a1fda2dca28b
+    label: SmallCliff_A
+    prefab: {fileID: 1809115394046358, guid: 0bbca74bccbee334facc96adc050e830, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - cliff
+    - "\uC808\uBCBD"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -6.399598
+        y: 0.5590062
+        width: 8.390076
+        height: 12.863098
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 9f7fe661a97f4f27a21fdaa2ad580e3c
+    label: SmallCliff_A_Brown
+    prefab: {fileID: 1809115394046358, guid: 3e9677df47c08d440acd40f8208e28cd, type: 3}
+    tags:
+    - rock
+    - "\uBC14\uC704"
+    - cliff
+    - "\uC808\uBCBD"
+    - brown
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -6.399598
+        y: 0.5590062
+        width: 8.390076
+        height: 12.863098
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: b204c3c123c645908381dc3879fa6774
+    label: Roots_System_01_Prefab
+    prefab: {fileID: 1972475383388720, guid: cb39fdb4661e64442bd3b54267be6ea8, type: 3}
+    tags:
+    - root
+    - "\uBFCC\uB9AC"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -4.35935
+        y: -2.4293382
+        width: 8.776886
+        height: 5.641693
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 4994057b72d0486ebe2e431046b78d4f
+    label: Roots_System_02_Prefab
+    prefab: {fileID: 1113288681195446, guid: fb3dfc4c4b86acc44923ba30cc612130, type: 3}
+    tags:
+    - root
+    - "\uBFCC\uB9AC"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.98965335
+        y: -2.0048065
+        width: 2.0750046
+        height: 4.087921
+      maximumSlope: 30
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.3
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 9b0bc2d603314fd7804ecfbc5838c767
+    label: Stump_FirestEncounter_Prefab
+    prefab: {fileID: 1074031525811968, guid: 6ee4bf7a327a185479928c0f901009f3, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - dead
+    - "\uACE0\uC0AC\uBAA9"
+    - stump
+    - "\uADF8\uB8E8\uD130\uAE30"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.7696139
+        y: -0.6388728
+        width: 1.4167786
+        height: 1.497406
+      maximumSlope: 25
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.2
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 2f055366b90844b7a362d6dc459ba0ac
+    label: Stump_04
+    prefab: {fileID: 1625419499716836, guid: 148e417f3fcdfe749a9bc9090388f56e, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - stump
+    - "\uADF8\uB8E8\uD130\uAE30"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.98620987
+        y: -1.6475525
+        width: 1.9429321
+        height: 2.2348328
+      maximumSlope: 25
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.2
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 3eaae9ee50b94c888ef7db558290b8a9
+    label: Pine_002_L_baked_hierarchy
+    prefab: {fileID: 1285138795044216, guid: e313fe6e24f295d4ab9e95ede445e8a6, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.54196286
+        y: -0.54196286
+        width: 1.0839257
+        height: 1.0839257
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 410075193ff5488195339a421fdacddc
+    label: Pine_002_M2_baked_hierarchy
+    prefab: {fileID: 1679444589533592, guid: 677564de80aa9a140ade62b2419320f3, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 3cb4a1b3de674496997a423b43fb3646
+    label: Pine_002_M_baked_hierarchy
+    prefab: {fileID: 1117949595835022, guid: 771b81a2769b0c34daf317bad1079e12, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.39861694
+        y: -0.39861694
+        width: 0.7972339
+        height: 0.7972339
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 295253f86c954221a189d01c8e360773
+    label: Pine_002_S2_baked_hierarchy
+    prefab: {fileID: 1145341626869510, guid: 098a8982f07e17c4ab67993653e0525c, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: f2fc9f8f38024116ba3776433ea433ba
+    label: Pine_002_U_baked_hierarchy
+    prefab: {fileID: 1928320185293498, guid: 55be475709ca39040a98403b663bbe21, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.54091734
+        y: -0.54091734
+        width: 1.0818347
+        height: 1.0818347
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: a587948d3c5743be804fb121eb3a35c5
+    label: Pine_002_XXL_baked_hierarchy
+    prefab: {fileID: 1550640983083082, guid: 8c40d75319935a9418781d55d95d2080, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.7169256
+        y: -0.7169256
+        width: 1.4338512
+        height: 1.4338512
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 923180b5d6e54579a7b8414d2672bec3
+    label: pine_004_1_baked_hierarchy
+    prefab: {fileID: 1159214300760524, guid: e453a1846101506409ee712358e1970a, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.56933534
+        y: -0.56933534
+        width: 1.1386707
+        height: 1.1386707
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 503e84978b2c48fb9438ee2a345b8c03
+    label: pine_004_2_baked_hierarchy
+    prefab: {fileID: 1425082334868056, guid: 625b33fe0f1b9cb4689755ea6498121d, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.42972654
+        y: -0.42972654
+        width: 0.8594531
+        height: 0.8594531
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 7f8dc6785403458799e927a287dd0b41
+    label: pine_004_3_0_baked_hierarchy
+    prefab: {fileID: 1265747328178262, guid: 9e109038305bafc4eb9e6e34683f26b4, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 88e156e6f3264b96b3882369cbb40376
+    label: pine_004_4_baked_hierarchy
+    prefab: {fileID: 1470224856755654, guid: 2974dbfbef1a529408e4ae405f17a0e9, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.40245762
+        y: -0.40245762
+        width: 0.80491525
+        height: 0.80491525
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 8bf62f594bc947b190e2b98fe60237a9
+    label: pine_004_5
+    prefab: {fileID: 1388354864828792, guid: cd4ec0b0e3380ae46aa7ec9af04483e5, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.35867798
+        y: -0.35867798
+        width: 0.71735597
+        height: 0.71735597
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: f4fbc3ed101d4735930ef5b3d416e86d
+    label: pine_004_6_baked_hierarchy
+    prefab: {fileID: 1899548555671386, guid: 5f0ef1f2869f4454287c7206a2fa6664, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.5726513
+        y: -0.5726513
+        width: 1.1453027
+        height: 1.1453027
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 7c1cad7e24d24579829a42c6ccc64854
+    label: pine_004_clump01_baked_hierarchy
+    prefab: {fileID: 1639350233275620, guid: 447923128e1158e4d907751b770e9cbc, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    - clump
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.36410704
+        y: -0.36410704
+        width: 0.7282141
+        height: 0.7282141
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 7e5ed3530e74466b83dcddf7aa231058
+    label: pine_004_clump02_baked_hierarchy
+    prefab: {fileID: 1362467045112932, guid: 644ce14bc1ec6504d813cc60dd75dbde, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    - clump
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.48317686
+        y: -0.48317686
+        width: 0.9663537
+        height: 0.9663537
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: f9be2250a6994fe686a97178a4df7b6e
+    label: Pine_005_01_baked_hierarchy
+    prefab: {fileID: 1771376444846796, guid: 5de0080e3200146429833b93caf396a8, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3220056
+        y: -0.3220056
+        width: 0.6440112
+        height: 0.6440112
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: d62f6783b26c4c10b252d3c5bcb6f4e6
+    label: Pine_005_02_baked_hierarchy
+    prefab: {fileID: 1678485963953926, guid: 963fc49429685274d913146590b7e82e, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.39765745
+        y: -0.39765745
+        width: 0.7953149
+        height: 0.7953149
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 877f0cf276a4439cabe2a4fe1c27912f
+    label: pine_006_01_baked_hierarchy
+    prefab: {fileID: 1746875035178616, guid: 18a31c9febaba7b4e8e40fd642cc78ba, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 9d066cd1baec4692a01d174a65b91595
+    label: pine_006_02_baked_hierarchy
+    prefab: {fileID: 1533730897324810, guid: 078cdae23c669b140bea6cde49454f61, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 33465c0805044167977ac38be467d247
+    label: pine_006_03_baked_hierarchy
+    prefab: {fileID: 1792249070888378, guid: 7483df75c645e324186106177e997a39, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 42dd3d08789549d1898f8103fb946a81
+    label: pine_006_04_baked_hierarchy
+    prefab: {fileID: 1398943790782038, guid: b4c2835c1083dc744a8f7bf1b8fa1f5e, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 7401b2d9d73d4b7691f277b483f2d71c
+    label: pine_007_01_baked_hierarchy
+    prefab: {fileID: 1854348182022922, guid: 3af800c58f0306149b95fb1adf503159, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.5133557
+        y: -0.5133557
+        width: 1.0267113
+        height: 1.0267113
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 2584ba03970c4e939ec8b3bb84cf9542
+    label: pine_007_RootStump_baked_hierarchy
+    prefab: {fileID: 1146196242924998, guid: 088347e724bfadb4783e3af1fc3c72fd, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    - stump
+    - "\uADF8\uB8E8\uD130\uAE30"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -4.7995453
+        y: -3.3096619
+        width: 8.347168
+        height: 7.823242
+      maximumSlope: 25
+      minimumSpacing: 0.5
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.2
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: a386aab5210242c490431706806e8c7f
+    label: PineDead_02
+    prefab: {fileID: 1231130114151648, guid: fea6748fe5df5044584595a59864a635, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    - dead
+    - "\uACE0\uC0AC\uBAA9"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0
+  - id: 222f54003a5344acaa4a3d1ca6ab46cd
+    label: PineDead_03
+    prefab: {fileID: 1923286924691306, guid: d078cc688a31d2549acb63cf5df92773, type: 3}
+    tags:
+    - tree
+    - forest
+    - "\uB098\uBB34"
+    - pine
+    - conifer
+    - "\uC18C\uB098\uBB34"
+    - dead
+    - "\uACE0\uC0AC\uBAA9"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -0.3
+        y: -0.3
+        width: 0.6
+        height: 0.6
+      maximumSlope: 20
+      minimumSpacing: 0
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 0
+      entranceLocalPosition: {x: 0, y: 0, z: 0}
+      entranceLocalYaw: 0

@@ -1,0 +1,9 @@
+{
+    "name": "PWTA.MapTool.Runtime",
+    "rootNamespace": "PWTA.MapTool",
+    "references": [
+        "Unity.Splines",
+        "Unity.Mathematics",
+        "Unity.InputSystem"
+    ]
+}

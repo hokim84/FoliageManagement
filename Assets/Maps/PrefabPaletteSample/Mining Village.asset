@@ -1,0 +1,96 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32ee91ea1fdd80f4885662b0bcf747d3, type: 3}
+  m_Name: Mining Village
+  m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.MapPrefabPalette
+  entries:
+  - id: e6663bd7c1584c3591f9ea31f0ae2a69
+    label: Miners Cottage
+    prefab: {fileID: 2402833422603517300, guid: a05dd31c40bfb0f4f86debed048a007c, type: 3}
+    tags:
+    - worn
+    - wooden
+    - building
+    - mining
+    - "\uB0A1\uC740"
+    - "\uBAA9\uC870"
+    - "\uAC74\uBB3C"
+    - "\uD3D0\uAD11"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -2.25
+        y: -2
+        width: 4.5
+        height: 4
+      maximumSlope: 20
+      minimumSpacing: 1
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 1
+      entranceLocalPosition: {x: 0, y: 0, z: 2.65}
+      entranceLocalYaw: 0
+  - id: 918c249948ea4fe388b61d5806a3b2d9
+    label: Foremans Cottage
+    prefab: {fileID: 7829858065594216698, guid: 1cd6af852a086bb48ac8c29ebfd2f5fc, type: 3}
+    tags:
+    - worn
+    - wooden
+    - building
+    - mining
+    - "\uB0A1\uC740"
+    - "\uBAA9\uC870"
+    - "\uAC74\uBB3C"
+    - "\uD3D0\uAD11"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -2.5
+        y: -2
+        width: 5
+        height: 4
+      maximumSlope: 20
+      minimumSpacing: 1
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 1
+      entranceLocalPosition: {x: 0, y: 0, z: 2.65}
+      entranceLocalYaw: 0
+  - id: 5f4fbdd6b433466aa84c9003f48735fb
+    label: Storekeepers Cottage
+    prefab: {fileID: 5071769822660186504, guid: 03b3e66af27b2714bbd0e5da5deac412, type: 3}
+    tags:
+    - worn
+    - wooden
+    - building
+    - mining
+    - "\uB0A1\uC740"
+    - "\uBAA9\uC870"
+    - "\uAC74\uBB3C"
+    - "\uD3D0\uAD11"
+    settings:
+      footprintXZ:
+        serializedVersion: 2
+        x: -2.75
+        y: -2
+        width: 5.5
+        height: 4
+      maximumSlope: 20
+      minimumSpacing: 1
+      snapToTerrain: 1
+      blocksMovement: 1
+      foliageExclusion: 0.5
+      hasEntrance: 1
+      entranceLocalPosition: {x: 0, y: 0, z: 2.65}
+      entranceLocalYaw: 0
