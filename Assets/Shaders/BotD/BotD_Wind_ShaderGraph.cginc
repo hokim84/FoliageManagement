@@ -116,6 +116,15 @@ float4x4 _WindData_2;
 //float _WindTreeFlutterGustVariancePeriod;
 
 CBUFFER_END
+
+// Shock waves (FoliageShockwave.cs). Each wave: data = (origin xyz, age in seconds),
+// params = (strength, radius, speed, decay). Count is 0 when no wave is active.
+CBUFFER_START(GlobalShockwaveParams)
+float4 _ShockwaveData[4];
+float4 _ShockwaveParams[4];
+float _ShockwaveFrequency;
+float _ShockwaveCount;
+CBUFFER_END
 //
 
 #define WIND_PI 3.1416f
@@ -196,6 +205,64 @@ void GetPivotData1_float(float3 pivotData, out float3 pivotPos, out float3 pivot
     UnpackPivot1(packedData, pivotPos, pivotFwd);
 }
 
+// Rotation q2 first, then q1.
+float4 QuaternionMultiply(float4 q1, float4 q2) {
+	return float4(q1.w * q2.xyz + q2.w * q1.xyz + cross(q1.xyz, q2.xyz), q1.w * q2.w - dot(q1.xyz, q2.xyz));
+}
+
+// Horizontal sway vector at a pivot from all active shock waves. Its direction is away from the
+// blast (it flips while the plant rebounds) and its length is a dimensionless amplitude, about 1
+// for a strong sway. The front reaches a point after distance / speed, then the plant swings out
+// and back as a damped oscillation.
+#ifndef BOTD_SHOCK_RESPONSE
+#define BOTD_SHOCK_RESPONSE float3(1, 1, 1)
+#endif
+
+float3 GetShockwave(float3 pivot) {
+	float3 sway = 0;
+	// Per material: amplitude, damping and frequency multipliers (grass is light and quick, trees heavy).
+	float3 response = BOTD_SHOCK_RESPONSE;
+	int count = (int)_ShockwaveCount;
+	[loop] for (int i = 0; i < count; i++) {
+		float4 data = _ShockwaveData[i];
+		float4 prm = _ShockwaveParams[i];
+		float3 delta = pivot - data.xyz;
+		float dist = length(delta);
+		float reach = saturate(1.f - dist / max(prm.y, 0.01f));
+		float t = data.w - dist / max(prm.z, 0.01f);
+		if (t <= 0.f || reach <= 0.f)
+			continue;
+		float3 flatDelta = float3(delta.x, 0, delta.z);
+		float flatLen = length(flatDelta);
+		float3 dir = flatLen > 1e-3f ? flatDelta / flatLen : float3(1, 0, 0);
+		sway += dir * (prm.x * response.x * reach * reach * exp(-prm.w * response.y * t) * sin(_ShockwaveFrequency * response.z * t));
+	}
+	return sway;
+}
+
+// How far the sway tilts a part of the plant. Full-strength sway reaches about maxAngle (radians)
+// and very large sways saturate softly.
+float4 ShockwaveQuat(float3 sway, float3 fwd, float maxAngle) {
+	float mag = length(sway);
+	float3 axis = cross(fwd, sway / max(mag, 1e-4f));
+	float axisLen = length(axis);
+	if (mag < 1e-4f || axisLen < 1e-4f)
+		return float4(0, 0, 0, 1);
+	float angle = maxAngle * mag / (1.f + 0.35f * mag) * axisLen;
+	return QuaternionFromAxisAngle(axis / axisLen, angle);
+}
+
+// Leaves rustle harder while a wave passes.
+float ShockwaveFlutterBoost(float3 sway) {
+	return 1.f + 3.f * saturate(length(sway) * 0.7f);
+}
+
+// Maximum tilt per level (radians) at sway 1.
+#define SHOCK_ANGLE_TRUNK  0.32f
+#define SHOCK_ANGLE_LV0    0.60f
+#define SHOCK_ANGLE_LV1    0.80f
+#define SHOCK_ANGLE_SINGLE 0.90f
+
 float3 GetWindDirection(float3 worldPivot) {
     return normalize(_WindDirection + frac(float3(worldPivot.x, 0, worldPivot.z)) * 0.2f - 0.1f);
 }
@@ -249,6 +316,7 @@ void AnimateVegetationHierarchyPivot(float3 worldPos, float3 worldNrm, float3 pi
 
 	float3 lvBWindAxis = cross(lvBFwd, windFwd);
 	float4 lvBWindQuat = QuaternionFromAxisAngle(lvBWindAxis, lvBWindRotAngle);
+	lvBWindQuat = QuaternionMultiply(ShockwaveQuat(GetShockwave(lvBPos), lvBFwd, SHOCK_ANGLE_TRUNK * lvBDistScale), lvBWindQuat);
 
     worldPosOut = QuaternionRotatePointAbout(worldPos, lvBPos, lvBWindQuat);
 	worldNrmOut = QuaternionRotateVector(worldNrm, lvBWindQuat);
@@ -282,6 +350,7 @@ void AnimateVegetationHierarchyPivot(float3 worldPos, float3 worldNrm, float3 pi
 		lv0WindRotAngle *= lv0AngleFactor;
 
 		float4 lv0WindQuat = QuaternionFromAxisAngle(lv0WindAxis, lv0WindRotAngle);
+		lv0WindQuat = QuaternionMultiply(ShockwaveQuat(GetShockwave(lv0PosStatic), lv0Fwd, SHOCK_ANGLE_LV0 * lv0DistScale * lvBDistScale), lv0WindQuat);
 
         worldPosOut = QuaternionRotatePointAbout(worldPosOut, lv0Pos, lv0WindQuat);
 		worldNrmOut = QuaternionRotateVector(worldNrmOut, lv0WindQuat);
@@ -305,13 +374,16 @@ void AnimateVegetationHierarchyPivot(float3 worldPos, float3 worldNrm, float3 pi
 
 			float vertexFlutterPhase = dot(worldPosOut, _WindFlutterPhase);
 			float windFlutterCos = cos(WIND_PI2 * (time + timeNudge + vertexFlutterPhase) / (_WindTreeFlutterGustVariancePeriod * _WindFlutterPeriodScale));
+			float3 lv1Shock = GetShockwave(lv1PosStatic);
 			float windFlutterStrength = lv1Elasticity * _WindFlutterElasticity * _WindFlutterScale * (_WindTreeFlutterStrength + saturate((max(0.f, lv0BaseGustWind.z) - _WindTreeFlutterGustStrengthOffset) / _WindTreeFlutterGustStrengthScale) * _WindTreeFlutterGustStrength);
+			windFlutterStrength *= ShockwaveFlutterBoost(lv1Shock);
 
 			float3 lv1WindAxis = cross(windFwd, lv1Fwd);
 			worldPosOut += lv1WindAxis * windFlutterCos * windFlutterStrength;
 
 			float lv1WindRotAngle = lv1BaseGustWind.z * lv1Elasticity * lv0DistScale;
 			float4 lv1WindQuat = QuaternionFromAxisAngle(lv0WindAxis, lv1WindRotAngle);
+			lv1WindQuat = QuaternionMultiply(ShockwaveQuat(lv1Shock, lv1Fwd, SHOCK_ANGLE_LV1 * lv1DistScale * lvBDistScale), lv1WindQuat);
 
             worldPosOut = QuaternionRotatePointAbout(worldPosOut, lv1Pos, lv1WindQuat);
             worldNrmOut = QuaternionRotateVector(worldNrmOut, lv1WindQuat);
@@ -345,7 +417,9 @@ void AnimateVegetationSinglePivot(float3 worldPos, float3 worldNrm, float3 world
 
 	float vertexFlutterPhase = dot(worldPos, _WindFlutterPhase / relativeObjectScale);
     	float windFlutterCos = cos(WIND_PI2 * (time + timeNudge + vertexFlutterPhase) / (_WindFlutterGustVariancePeriod * _WindFlutterPeriodScale));
+    	float3 shock = GetShockwave(worldElementPivot);
     	float windFlutterStrength = distScale * _WindFlutterElasticity * _WindFlutterScale * (_WindFlutterStrength + saturate((max(0.f, windGust) - _WindFlutterGustStrengthOffset) / _WindFlutterGustStrengthScale) * _WindFlutterGustStrength);
+    	windFlutterStrength *= ShockwaveFlutterBoost(shock);
     	worldPos += windAxis * windFlutterCos * windFlutterStrength * relativeObjectScale;
 
 	float perpendicularFactor = dot(worldElementPivotFwd, windRight);
@@ -355,6 +429,7 @@ void AnimateVegetationSinglePivot(float3 worldPos, float3 worldNrm, float3 world
 	windRotAngle *= angleFactor;
 
 	float4 windQuat = QuaternionFromAxisAngle(windAxis, windRotAngle);
+	windQuat = QuaternionMultiply(ShockwaveQuat(shock, worldElementPivotFwd, SHOCK_ANGLE_SINGLE * distScale), windQuat);
 
     worldPosOut = QuaternionRotatePointAbout(worldPos.xyz, worldElementPivot, windQuat);
     worldNrmOut = QuaternionRotateVector(worldNrm, windQuat);

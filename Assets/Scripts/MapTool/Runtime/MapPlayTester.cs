@@ -32,6 +32,10 @@ namespace PWTA.MapTool
         [SerializeField] private bool showGrid;
         [SerializeField] private bool lightsOn = true;
         [SerializeField, Min(2)] private float gridOverlayRadius = 10;
+        [Header("Foliage shock wave (middle click or F at the cursor)")]
+        [SerializeField, Min(0)] private float shockStrength = FoliageShockwave.DefaultStrength;
+        [SerializeField, Min(1)] private float shockRadius = FoliageShockwave.DefaultRadius;
+        [SerializeField, Min(1)] private float shockSpeed = FoliageShockwave.DefaultSpeed;
 
         private const float VehicleHalfLength = 1.5f, VehicleHalfWidth = 0.8f;
         private const float TrackWidth = 0.38f, TrackRepeat = 0.41f;
@@ -191,9 +195,13 @@ namespace PWTA.MapTool
                 move.y = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);
                 fast = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
                 brake = keyboard.spaceKey.isPressed;
+                if (keyboard.fKey.wasPressedThisFrame && mouse != null)
+                    ShockwaveAt(mouse.position.ReadValue());
             }
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !OverHud(mouse.position.ReadValue()))
                 ClickTo(mouse.position.ReadValue());
+            if (mouse != null && mouse.middleButton.wasPressedThisFrame && !OverHud(mouse.position.ReadValue()))
+                ShockwaveAt(mouse.position.ReadValue());
 
             if (grid != null)
             {
@@ -225,6 +233,18 @@ namespace PWTA.MapTool
                 SetDestination(hit.point);
             else
                 SetStatus("Click the ground.", 2);
+        }
+
+        // Sets off a shock wave where the cursor hits the ground (or anything with a collider).
+        private void ShockwaveAt(Vector2 screen)
+        {
+            Camera camera = view != null ? view.GetComponent<Camera>() : Camera.main;
+            if (camera == null)
+                return;
+            if (Physics.Raycast(camera.ScreenPointToRay(screen), out RaycastHit hit, 2000, ~0, QueryTriggerInteraction.Ignore))
+                FoliageShockwave.Trigger(hit.point + Vector3.up * 0.5f, shockStrength, shockRadius, shockSpeed);
+            else
+                SetStatus("Point at the ground for a shock wave.", 2);
         }
 
         private void DriveCharacter(Vector2 move, bool fast, float dt)
@@ -620,6 +640,7 @@ namespace PWTA.MapTool
                 : "W/S throttle and reverse, A/D steer, Space brake");
             hud.AppendLine("Left click: grid A* route · Right drag: orbit · Wheel: zoom");
             hud.AppendLine("R reset · G grid overlay · L lights · Esc cancel route · H hide");
+            hud.AppendLine("Middle click / F: shock wave on foliage");
             Vector3 p = transform.position;
             hud.AppendLine($"Position {p.x:0.0}, {p.y:0.00}, {p.z:0.0}   Speed {Mathf.Abs(speed):0.0} m/s");
             if (map != null && map.Terrain != null)

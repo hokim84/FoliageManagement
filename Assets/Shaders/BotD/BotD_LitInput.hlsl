@@ -53,6 +53,10 @@ CBUFFER_START(UnityPerMaterial)
     float _WindFlutterScale;
     float _WindFlutterPeriodScale;
     float _WindFakeSingleObjectPivot;
+    // Per-plant response to shock waves: amplitude, damping and frequency multipliers.
+    float _ShockResponse;
+    float _ShockDamping;
+    float _ShockFrequencyScale;
     // Double-sided foliage and transmission, replacing what HDRP did for these materials.
     float4 _TransmissionColor;
     float _TransmissionStrength;
@@ -66,6 +70,7 @@ TEXTURE2D(_NormalMapOS);    SAMPLER(sampler_NormalMapOS);
 TEXTURE2D(_DetailMap);      SAMPLER(sampler_DetailMap);
 TEXTURE2D(_DetailMask);     SAMPLER(sampler_DetailMask);
 
+#define BOTD_SHOCK_RESPONSE float3(_ShockResponse, _ShockDamping, _ShockFrequencyScale)
 #include "Assets/Shaders/BotD/BotD_Wind_ShaderGraph.cginc"
 
 #define BOTD_OBJECT_POSITION_WS GetAbsolutePositionWS(UNITY_MATRIX_M._m03_m13_m23)

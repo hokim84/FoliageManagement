@@ -85,6 +85,12 @@ Shader "BotD/Lit"
         _WindFlutterPeriodScale("Wind Flutter Period Scale", Range(0, 3)) = 0.823
         [ToggleUI] _WindFakeSingleObjectPivot("Wind Fake Single Object Pivot", Float) = 0
 
+        [Header(Shock wave response)]
+        // How this plant reacts to FoliageShockwave. Trees are heavy and slow, grass is light and quick.
+        _ShockResponse("Shock Amplitude", Range(0, 4)) = 1
+        _ShockDamping("Shock Damping (higher settles faster)", Range(0.2, 6)) = 1
+        _ShockFrequencyScale("Shock Frequency Scale", Range(0.3, 4)) = 1
+
         [Header(Unused HDRP inputs kept for the materials)]
         [NoScaleOffset] _ThicknessMap("Thickness Map", 2D) = "white" {}
         [NoScaleOffset] _HeightMap("Height Map", 2D) = "white" {}

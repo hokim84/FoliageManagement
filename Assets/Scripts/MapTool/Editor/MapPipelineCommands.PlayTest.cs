@@ -9,6 +9,7 @@ namespace PWTA.MapTool
         [CliCommand("map_add_play_tester",
             "Add (or move) the play-mode tester: a character or vehicle that moves on the baked navigation grid. " +
             "In Play mode WASD drives it, a left click routes it with A*, Tab switches body, G shows the grid. " +
+            "A middle click (or F) at the cursor sets off a shock wave that bends trees, bushes and grass. " +
             "Without x/z it starts at the navigation entrance. A missing grid is baked when Play starts.",
             Effect = CommandEffect.Idempotent)]
         public static object AddPlayTester(

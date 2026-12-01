@@ -486,6 +486,9 @@ Material:
     - _SSSAndTransmissionType: 2
     - _ShiverDirectionality: 0.5
     - _ShiverDrag: 0.2
+    - _ShockDamping: 2
+    - _ShockFrequencyScale: 1.7
+    - _ShockResponse: 1.5
     - _Smoothness: 0
     - _SmoothnessRemapMax: 0.8
     - _SmoothnessRemapMin: 0
