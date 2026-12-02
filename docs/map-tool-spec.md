@@ -1,273 +1,452 @@
 ﻿# 맵 제작 툴 설계 (MCP 자연어 맵 생성)
 
-## 기존 식생 시스템 제거 — 2026-11-30
+이 문서는 현재 설계와 동작을 주제별로 정리한다. 날짜별 변경, 측정값과 검증 기록은 [changelog.md](changelog.md)에 둔다.
 
-- 기존 식생 시스템(`Assets/Scripts/FoliageEngine`: Grass Builder, Foliage Day, `FoliageManager`, GPU 컬링 컴퓨트 셰이더, V1 식생 파일 포맷, 레거시 가져오기)을 제거했다. 이 프로젝트의 목적이 MCP 기반 자연어 맵 생성이고, 맵 식생은 MapTool의 `MapFoliageLayer`와 `MapFoliageRenderer`가 이미 담당하기 때문이다. MapTool 코드는 제거한 코드를 참조하지 않았다.
-- 제거한 씬: `Assets/Maps/Black Mire`, `Assets/Maps/Hollow Acres`, `Assets/Maps/Rainy Dusk Homestead`, `Assets/Scenes/AssetLibrary`. 이 문서에서 이 맵들을 예제로 든 부분은 당시 기록이다. 테마와 분위기 프리셋(`wet_overcast`, `rainy_dusk` 등)은 남아 있다.
-- 나무는 Unity Terrain 트리 사용을 기본 방향으로 한다. 이 문서의 "기존 Grass Builder", "V1 식생 파일", "레거시 팔레트 가져오기" 설명은 제거된 기능에 대한 것이다.
-- 제거한 파일의 사본은 프로젝트 밖의 `_Backup_FoliageEngine_Removal` 폴더에 있다.
+## 목표와 방향
 
-## 맵 리소스 매니저 — 2026-11-25
+Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가능 영역과 경로를 검증하는 맵 제작 툴이다. 완성된 맵은 Unity 씬으로 저장한다. 툴의 모든 기능을 MCP로 제공해 자연어 프롬프트만으로 맵을 만들고 고칠 수 있게 하는 것이 목표다.
 
-**Playwith → TA → Map Tool → Map Resource Manager**에서 공용 카탈로그를 연다. 카탈로그는 `Assets/Map Resources/Map Resource Catalog.asset`에 저장한다. 프리팹과 Terrain Layer를 GUID 기반 ID로 관리하며 나무, 풀·관목, 프롭, 건물, 지형 표면으로 분류한다. 테마, 기후, 태그는 복수 지정할 수 있다.
-
-- 폴더 스캔은 등록 후보를 보여준다. 검토 후 선택 등록하거나 Project에서 선택한 에셋을 등록한다. 드래그 등록도 지원한다. 기존 팔레트의 태그와 배치 속성을 스캔 시 가져온다.
-- 왼쪽에서 분류·테마·기후·태그를 조합하고 상단 검색으로 후보를 좁힌다. 가운데 썸네일 목록과 오른쪽 상세 편집을 사용한다. 다중 선택 시 분류와 메타데이터를 일괄 편집한다. 일괄 편집의 빈 입력은 기존 값을 유지한다. 개별 편집에서는 배열을 비울 수 있다.
-- 지형 표면을 선택하면 컬러·노멀·마스크 텍스처와 타일 설정을 편집한다. 테마의 RGBA 드롭다운으로 채널을 지정한다. 현재 지형 셰이더에 맞춰 한 테마에 최대 네 표면을 지정한다.
-- 테마는 선호·제외 태그와 기후 조건, 표면 채널, 진흙 표면을 저장한다. 식생 리소스의 선호 표면과 밀도·간격·경사·스케일 설정을 새 맵의 식생 규칙으로 복사한다. 테마 적용은 새 맵에서 수행한다. 지면 첫 채널을 기본으로 칠하고 규칙을 생성하며 실제 지면 페인팅과 식생 베이크는 후속 작업으로 실행한다.
-- `map_search_resources`, `map_scan_resources`, `map_register_resource`, `map_inspect_resource`, `map_edit_resource`, `map_resource_themes`, `map_edit_resource_theme`, `map_preview_resource_theme`, `map_apply_resource_theme`를 MCP에 등록했다. `map_create`의 선택적 `theme` 인수는 테마 ID다. 프리팹 배치와 식생 명령도 카탈로그 ID를 받을 수 있다.
-- 검증에서 리소스 15개, 황무지 테마 검색 10개, 황무지 풀 검색 1개를 확인했다. 재스캔 후보는 0개였다. 새 맵의 지면 4개, 팔레트 후보 6개, 식생 규칙 1개를 저장 후 재개방하여 확인했고 카탈로그 ID 배치 미리보기가 통과했다. 에디터 C# 컴파일은 경고·오류 0개였다.
-
-후속 UX 작업은 카드 그리드와 비교용 표, 기후·태그 별칭 사전, 텍스처 묶음에서 Terrain Layer 생성, 작은 도킹 영역의 상세 패널 접기다. 다음 배포 단계는 리소스와 완성 맵의 패키지 내보내기 및 별도 Unity 프로젝트 가져오기 검증이다.
-
-이 프로젝트는 Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가능 영역과 경로를 검증하는 맵 제작 툴로 확장한다. 완성된 맵은 Unity 씬으로 저장한다. 최종 목표는 툴의 모든 기능을 MCP 등의 인터페이스로 제공해, 사용자가 자연어 프롬프트만으로 맵을 만들고 수정할 수 있게 하는 것이다.
-
-## 합의한 방향
-
-- 높이맵 기반 Unity Terrain을 사용한다. 현재 목표에는 높이맵으로 표현할 수 있는 지형이면 충분하다.
-- 맵 하나를 Unity 씬 하나로 저장한다. 씬에서 Terrain, 배치된 Prefab Instance, 식생, 길찾기 데이터를 함께 열고 사용할 수 있어야 한다.
-- 에셋에 분류·분위기 태그와 배치 속성을 부여한다. AI는 프롬프트에 맞는 후보를 고르고, 툴은 지형과 배치 조건을 검사한다.
-- AI가 프롬프트에서 지형을 생성할 수 있어야 한다. 생성된 높이맵은 Unity Terrain에 반영해 후속 편집에 사용한다.
-- 길찾기는 XZ 평면 그리드, 지형과 오브젝트에서 계산한 이동 차단 마스크, A*를 기본으로 한다.
-- 사람이 Unity 에디터에서 수행하는 맵 제작 기능은 AI도 호출할 수 있게 한다.
-- 이 툴로 제작한 맵과 개별 리소스는 다른 Unity 게임에서 재사용할 수 있도록 패키지로 내보낸다. 콘텐츠의 실행에 필요한 경우 런타임 코드와 셰이더도 함께 배포한다.
+- **지형**: 높이맵 기반 Unity Terrain을 쓴다. 높이맵으로 표현할 수 있는 지형이면 충분하다.
+- **저장 단위**: 맵 하나를 씬 하나로 저장한다. Terrain, 프리팹 인스턴스, 식생, 길찾기 데이터를 함께 연다.
+- **에셋**: 분류·분위기 태그와 배치 속성을 가진다. AI는 프롬프트에 맞는 후보를 고르고, 툴은 지형과 배치 조건을 검사한다.
+- **길찾기**: XZ 평면 그리드, 이동체 프로필별 막힘, A*로 계산한다.
+- **에디터와 MCP**: 사람이 에디터에서 하는 작업과 MCP 명령이 같은 저작 코드를 호출한다.
+- **재사용**: 맵과 개별 리소스를 다른 Unity 게임에서 쓸 수 있게 패키지로 내보낸다. 실행에 필요한 런타임 코드와 셰이더도 함께 배포한다.
 
 ## 씬 구성과 저장
 
 | 구성 | 저장 방식 |
 | --- | --- |
-| 맵 루트 | 맵 ID, 생성 시드, 영역별 배치 규칙과 수동 편집 정보를 관리한다. |
-| Terrain | 씬에 Terrain을 배치하고 높이맵과 표면 레이어는 맵 전용 TerrainData 에셋으로 참조한다. |
-| 오브젝트 | 건물, 바위, 가로등 등은 원본과 연결된 Prefab Instance로 저장한다. 위치, 회전, 스케일과 맵별 예외는 각 인스턴스에 남긴다. |
-| 대량 식생 | 풀처럼 수량이 많은 식생은 맵 루트의 `MapFoliageLayer`가 인스턴스 데이터를 씬에 직렬화하고 `MapFoliageRenderer`가 GPU 인스턴싱으로 그린다. 나무는 Unity Terrain 트리로 두고, 개별 충돌이나 상호작용이 필요한 나무는 Prefab Instance로 둘 수 있다. |
-| 길찾기 | 그리드 원점, 범위, 셀 크기, 이동 규칙, 수동 차단 마스크를 저장한다. 지형과 배치로 계산한 이동 가능 데이터는 맵 전용 에셋으로 굽고 씬에서 참조한다. |
+| 맵 루트(`MapTerrainRoot`) | 맵 ID, 생성 시드, 영역별 규칙과 수동 편집 정보 |
+| Terrain | 맵 폴더의 전용 `TerrainData`(높이맵, 표면 레이어, 터레인 나무)와 지형 머티리얼 |
+| 오브젝트 | 건물, 바위 등은 원본과 연결된 Prefab Instance(`MapPrefabPlacement`)로 저장한다. 위치·회전·스케일과 맵별 예외는 인스턴스에 남긴다. |
+| 식생 | 레이어 인스턴스(`MapFoliageLayer`), 프리팹 오브젝트(`Foliage Trees` 루트 아래), 터레인 나무. 자세한 내용은 [식생](#식생) 참고. |
+| 길 | 스플라인과 설정만 저장하고 메시는 로드할 때 다시 만든다(`MapRoad`). |
+| 길찾기 | 설정과 수동 차단은 `MapNavigation`에 두고, 구운 그리드는 맵 폴더의 `<맵> Navigation.asset`에 둔다. |
 
-지형, 배치 규칙, 수동 편집을 저장 원본으로 삼는다. 식생 밀도 맵, 자동 배치 결과, 이동 가능 그리드는 이 원본에서 다시 계산할 수 있게 한다. 씬 저장 시 참조 에셋도 함께 저장하고, 지형이나 오브젝트가 바뀐 경우 길찾기 데이터의 갱신 여부를 확인한다.
+지형, 배치 규칙, 수동 편집이 저장 원본이다. 식생 결과와 이동 그리드는 이 원본에서 다시 계산할 수 있다.
 
-## 지형 편집과 생성
+## 리소스 카탈로그
 
-- 첫 지형 검증 씬은 Unity 메뉴의 **Playwith → TA → Map Tool → Open Terrain Surface Test**에서 생성해 연다. Play를 누르면 테스트 차량이 마른 흙에서 진흙으로 이동하며 자국을 남긴다. 예제 표면 텍스처는 생성한 반복 패턴으로 구성한다.
-- **Playwith → TA → Map Tool → Map Workspace**에서 새 맵을 만든다. 맵마다 `Assets/Maps/<맵 이름>`에 씬, TerrainData, 지형 머티리얼을 저장한다. 지형 가로·세로는 128m, 높이 범위는 48m이며 높이맵의 기본 해상도는 257 × 257이다.
-- 활성 맵에서 시드와 높이 범위를 바꾸거나 직사각형 영역을 평탄화할 수 있다. RAW16은 맵의 높이맵 해상도와 같은 크기의 정사각형 데이터를 가져오며 바이트 순서, Z행 뒤집기, 검정·흰색의 높이를 지정한다. 개별 조각과 페인팅은 **Select terrain for painting**으로 Terrain Inspector를 열어 진행하고, **Save map**으로 씬과 지형 에셋을 함께 저장한다.
-- 첫 편집 범위는 높이 조각, 평탄화, 부드럽게 하기, 표면 레이어 페인팅으로 잡는다.
-- 프롬프트에서 산등성이, 분지, 평지, 입구 같은 영역과 원하는 높이·경사 조건을 뽑아 높이맵에 반영한다. 예를 들어 북쪽에 산등성이를 만들고 중앙에는 건물이 들어갈 완만한 분지를 남긴다.
-- 첫 구현 후보는 AI가 영역과 지형 조건을 정하고, 툴이 시드 기반 노이즈와 평탄화·보간으로 높이맵을 만드는 방식이다. 외부에서 생성한 높이맵을 가져오는 기능도 후보로 둔다.
-- 높이·경사·표면 레이어 조회는 Unity Terrain을 기준으로 한다. 메시 지형의 `_SplatMap` 경로는 제거한 기존 Grass Builder와 함께 지원하지 않는다.
+**Map Tool → Map Resource Manager**에서 `Assets/Map Resources/Map Resource Catalog.asset`을 편집한다.
 
-## 지면과 오브젝트에 남는 충격 흔적
+- **등록**
+  - 프리팹과 Terrain Layer를 GUID 기반 ID로 관리한다.
+  - 분류는 나무(Tree), 풀·관목(Grass), 프롭(Prop), 건물(Building), 지형 표면(Surface)이다. 테마·기후·태그는 여러 개 줄 수 있다.
+  - 폴더 스캔으로 후보를 보여 주고, 검토 후 등록한다. Project에서 선택하거나 드래그해서 등록할 수도 있다.
+- **찾기와 편집**
+  - 분류·테마·기후·태그를 조합하고 검색으로 좁힌다.
+  - 여러 개를 고르면 일괄 편집한다. 일괄 편집에서 빈 입력은 기존 값을 유지한다.
+  - 지형 표면은 컬러·노멀·마스크 텍스처와 타일 설정을 편집한다.
+- **테마**
+  - 저장하는 것: 선호·제외 태그, 기후 조건, 표면 채널(최대 4개), 진흙 표면.
+  - 새 맵에 적용하면 첫 채널을 칠하고, 식생 리소스의 선호 표면과 밀도·간격·경사·스케일로 식생 지역을 만든다. Tree 종류는 프리팹 오브젝트 지역(PrefabObjects), 나머지는 레이어 지역(Instanced)이다.
+  - 실제 페인팅과 생성은 후속 명령으로 한다.
+- **명령**: `map_create`의 `theme` 인수는 테마 ID다. 배치·식생·네비게이션 명령은 프리팹 경로 대신 카탈로그 ID를 받을 수 있다.
 
-- 지형의 포탄 자국은 별도 충격 흔적 마스크에 기록한다. 바퀴자국의 월드 XZ 좌표 매핑을 재사용하고, 지형 셰이더에서 색과 노멀에 반영한다. 바퀴자국은 진흙에서 표현하고, 충격 흔적은 여러 표면에 표현한다.
-- 바위나 건물 등 메시 표면에는 URP 데칼로 그을음이나 균열을 투영한다. 해당 콘텐츠를 내보낼 때는 대상 프로젝트에 필요한 Decal Renderer Feature 설정을 안내한다.
-- 지표 재질을 바꾸는 지형 편집에는 Splatmap을 사용한다. 식생 배치에 영향을 주는 변화는 해당 구역의 식생 갱신에 반영한다. 실제 구덩이로 이동 조건이 바뀌는 기능을 추가하는 경우 높이맵과 영향 구역의 길찾기 데이터를 갱신한다.
-- 첫 검증은 잔디와 진흙 위에 충격 흔적이 보이고, 바위에는 데칼이 붙으며, 자국만 추가한 경우 식생 배치와 이동 판정이 유지되는지 확인하는 것이다.
+## 지형
 
-## 에셋 태그와 배치 속성
+- **새 맵**
+  - **Map Workspace**에서 만든다. `Assets/Maps/<맵 이름>`에 씬, TerrainData, 지형 머티리얼을 저장한다.
+  - 크기는 128 × 128 m, 높이 범위는 48 m, 높이맵 기본 해상도는 257²다.
+  - 시작 Terrain Layer(Grass, Dry Soil, Mud, Gravel)와 머티리얼 원본은 `Assets/Map Resources/Default Surfaces`에 있다. 없으면 만든다(`MapDefaultAssets`).
+- **높이**
+  - 시드·기복·평탄화 사각형으로 생성한다(`map_generate_heights`).
+  - RAW16을 가져올 수 있다(`map_import_raw16`). 바이트 순서, Z행 뒤집기, 검정·흰색의 높이를 지정한다.
+  - 높이가 바뀌면 길을 다시 만든다.
+- **세부 편집**: 조각과 브러시 페인팅은 **Select terrain for painting**으로 Terrain Inspector를 열어 한다. **Save map**은 씬과 지형 에셋을 함께 저장한다.
+- **조회**: 높이·경사·표면 조회는 Unity Terrain을 기준으로 한다.
 
-- 맵을 연 뒤 **Map Workspace → Prefab placement**에서 팔레트를 지정한다. 검색어의 각 단어는 이름이나 태그에 포함되어야 한다. **Preview footprint**에서 지형과 겹침을 확인하고 **Place prefab**으로 씬에 배치한다. Hierarchy에서 배치물을 선택하면 같은 패널에서 이동·잠금·삭제할 수 있다.
-- 프로젝트 에셋 메뉴의 **Create → Planting Day → Map Prefab Palette**에서 팔레트를 추가한다. 바닥 면적은 프리팹 피벗 기준 로컬 XZ 사각형이고, 출입구는 프리팹 기준 위치와 Y축 회전으로 지정한다. 배치 인스턴스에는 당시의 배치 속성을 저장해 이후 팔레트 편집과 독립적으로 유지한다.
-- `Assets/Maps/Mining Village Placement Demo`에는 폐광 마을 배치를 확인할 수 있는 테스트 씬이 있다. 샘플 팔레트의 목조 건물 세 채는 배치 검증용 단순 모델이다.
+## 지면 표현
 
-| 속성 | 예시와 용도 |
+지형 셰이더(`MapTerrain.shader`)는 URP Terrain Lit의 정점 셰이더와 스플랫 혼합을 재사용하고, 프래그먼트는 직접 작성했다(`MapTerrainPasses.hlsl`, `MapTerrainSurface.hlsl`).
+
+- **POM**: 레이어 UV를 샘플링하기 전에 마스크 B(높이)로 시차 차폐 매핑을 한다. DepthNormals 패스에도 같은 노멀과 smoothness를 쓴다.
+- **지면 설정**: 지형의 `MapGroundSurface`가 진흙 레이어, 젖음, 웅덩이 수위, 어둡게 하기, 반사 과장, 시차 깊이, 빗물 잔물결, 진흙 틴트, 젖은 막(clear coat)을 MaterialPropertyBlock으로 넣는다.
+  - 프리셋: `dry_soil`, `damp`(새 맵 기본), `black_mud`, `flooded`
+  - 적용: `map_set_ground`, Workspace의 Ground 패널
+  - 웅덩이는 진흙 레이어 높이가 수위보다 낮은 곳에 생긴다.
+- **반복 완화**: hex-tiling(`MapTerrainTiling.hlsl`)을 쓴다.
+  - 육각 셀마다 텍스처를 밀고 돌린 사본 세 개를 높이 대비로 섞는다.
+  - 카탈로그 태그 `directional` 레이어(바퀴자국 등)는 회전하지 않는다.
+  - 수십 m 규모의 매크로 노이즈가 밝기·채도·광택·젖음·웅덩이를 흔든다.
+  - `map_set_ground` 인수: `anti_tiling`, `tiling_contrast`, `tiling_cells`, `macro_variation`, `macro_scale`, `directional_layers`.
+- **레이어 경계**
+  - `map_paint_surface`는 사각형·타원을 칠한다. 기본으로 경계 감쇠(`edge` 2 m)와 노이즈 왜곡(`breakup` 3 m)이 들어간다. 반듯한 선이 필요하면 둘 다 0으로 준다.
+  - `map_naturalize_surfaces`는 칠한 경계 전체를 왜곡한다. `protect_layers`에 넣은 레이어(도로)는 선을 유지한다.
+  - 셰이더는 섞이는 픽셀에 레이어별 월드 노이즈를 더한다(`boundary_breakup`).
+- **텍스처 가져오기**: `map_import_ground_layer`는 텍스처 묶음 폴더로 Terrain Layer를 만들고 카탈로그에 등록한다.
+  - 마스크 채널: R=0, G=AO, B=높이, A=1−roughness
+- **반사**: 구운 반사 프로브, clear coat, 반사 과장 항으로 만든다.
+  - URP 17.6의 SSR은 스크립팅 정의 `URP_SCREEN_SPACE_REFLECTION`을 켜야 컴파일된다. `map_enable_reflections`와 셰이더 키워드는 준비되어 있지만 정의는 꺼 두었다.
+- **바퀴자국**: Play 중 차량이 진흙 레이어에 세션 마스크로 남긴다(`MapGroundSurface.StampSegment`).
+- **계획(미구현)**: 포탄 자국 같은 충격 흔적 마스크, 바위·건물의 URP 데칼.
+
+## 길
+
+- **데이터**: `MapRoad`는 Unity Splines의 `SplineContainer`와 설정(단면, 폭, 띄움, 어깨 폭, 표면 레이어)만 저장한다. 메시는 로드할 때나 스플라인·설정·Transform이 바뀔 때 다시 만든다.
+- **높이**: 단면마다 좌우 지형 높이를 따라 기울인다.
+  - 지형이 길을 뚫지 않을 만큼만 올리고, 길이 방향으로 평균을 낸다(기본 8 m).
+  - 가장자리에는 지형 아래로 내려가는 어깨가 붙는다.
+- **단면** `MapRoadProfile`
+
+  | 단면 | 모양 |
+  | --- | --- |
+  | `flat` | 평탄 |
+  | `crowned` | 중앙 2% 볼록 |
+  | `rutted` | 바퀴자국과 가운데 둔덕 |
+  | `curbed` | 0.15 m 연석 |
+  | `embankment` | 둑 |
+
+  가장 낮은 점이 기준면이라 지형 아래로 꺼지지 않는다.
+- **재질**: Terrain Layer 텍스처로 URP Complex Lit 재질을 맵 폴더에 만든다. 지면 설정의 젖음·틴트를 따라간다.
+- **연동**
+  - 식생 생성은 길과 어깨를 건너뛴다.
+  - 네비게이션은 길 표면 높이와 길 자체 경사를 쓴다.
+  - MeshCollider가 붙는다.
+- **교차로**: 메시를 겹쳐 둔다. 높이가 비슷하면 한쪽 `lift`를 조금 올린다.
+- **명령**: `map_add_road`, `map_edit_road`(비운 값 유지), `map_remove_road`, `map_rebuild_roads`. Workspace에는 **Roads** 패널이 있다.
+- **없는 것**: 다리, 길 가장자리와 지형의 블렌딩, 길 위 웅덩이.
+
+## 프리팹 배치
+
+- **팔레트**
+  - Workspace의 **Prefab placement**에서 팔레트(`Create → Planting Day → Map Prefab Palette`)를 지정한다.
+  - 검색어의 각 단어는 이름이나 태그에 포함되어야 한다.
+- **배치**: **Preview footprint**로 지형·겹침을 검사하고 **Place prefab**으로 배치한다. 선택한 배치물은 이동·잠금·삭제할 수 있다.
+- **배치 속성**
+
+  | 속성 | 용도 |
+  | --- | --- |
+  | 분류와 분위기 태그 | 프롬프트에 맞는 후보 검색 |
+  | 바닥 면적(로컬 XZ 사각형), 최대 경사, 지면 정렬, 최소 간격 | 놓을 수 있는지 판정 |
+  | 이동 차단 여부, 식생 배제 여유 폭, 출입구 위치·방향 | 식생 생성, 네비게이션, 연결 검사 |
+
+- **독립성**: 배치 인스턴스는 당시의 속성을 저장하므로 이후 팔레트를 고쳐도 영향을 받지 않는다.
+- **네비게이션 외곽**: 원본 프리팹에 `MapNavFootprint`가 있으면 바닥 면적 사각형 대신 그 모양을 쓴다.
+
+## 식생
+
+같은 지역 규칙(`MapFoliageRegion`)으로 세 가지 결과를 만든다.
+
+| 방식 | 저장 | 그리기 | 쓰는 경우 |
+| --- | --- | --- | --- |
+| 레이어 인스턴스(`output = Instanced`) | 맵 루트 `MapFoliageLayer`에 직렬화 | `MapFoliageRenderer`(GPU 인스턴싱, 모든 LOD, 인스턴스 컬링 없음) | 많고 하나씩 고칠 필요 없는 잔디·풀 |
+| 프리팹 오브젝트(`output = PrefabObjects`) | `Foliage Trees` 루트(`MapFoliageTreeRoot`) 아래 Prefab Instance와 `MapFoliageTreeObject` | 일반 렌더러 | 하나씩 옮기고 고칠 나무 |
+| 터레인 나무 | TerrainData의 `TreeInstance` | Unity 터레인(약 2배 빠름) | 배치가 끝난 뒤 위 둘을 구워 넣을 때 |
+
+- **지역 규칙**
+  - 값: 정규화 XZ 구역, Terrain Layer, 프리팹, 시드, 밀도, 최소 간격, 최대 경사, 스케일 범위, 군락(`clustering`, `cluster_scale`), 지역 경계 감쇠(`edge_falloff`)
+  - 배치는 Poisson disc 샘플링으로 최소 간격을 지킨다. 시드는 지역 ID와 섞는다.
+  - 값 검사는 `MapFoliageRegion.Problem()` 하나가 한다.
+- **점유**
+  - 다른 지역, 수동 인스턴스, 프리팹 오브젝트가 있는 자리는 그 지역의 간격으로 점유된다.
+  - 프리팹 오브젝트 주변 `objectClearance` 원 안에는 다른 지역의 식생이 생기지 않는다.
+  - 그래서 나무 지역을 먼저 만들고 잔디를 나중에 만든다.
+- **제외**: 길, 건물 바닥 면적과 식생 배제 여유 폭, 제외 사각형(`map_exclude_foliage`)에는 생기지 않는다. 식생 배제와 이동 차단은 별도 속성이다.
+- **수동 편집**
+  - 수동 인스턴스(`map_plant_foliage`, Workspace의 Plant)는 재생성해도 남는다.
+  - 프리팹 오브젝트는 옮기거나 `Pinned`를 켜면 재생성해도 남는다. 나머지는 같은 시드로 다시 만들어진다.
+  - 지역당 오브젝트는 5,000개까지다.
+- **프리팹 루트 스케일**: 레이어 렌더러, 프리팹 오브젝트, 터레인 나무, 네비게이션이 모두 같은 규칙을 쓴다(`MapFoliagePrefabs`).
+  - 프리팹 루트의 스케일은 적용하고, 음수면 반전한다.
+  - 루트의 위치·회전은 무시한다. Unity 터레인 나무와 같은 방식이다.
+- **터레인 베이크**(`MapFoliageTerrainBake`, `Foliage Trees` 인스펙터)
+  - 무엇을: 레이어 인스턴스, 선택하면 프리팹 오브젝트도 `TreeInstance`로 옮긴다.
+  - 값 변환: 위치는 지형 기준 0~1, 높이는 높이맵, 회전은 yaw, 스케일은 `widthScale = heightScale` = 인스턴스 스케일이다.
+  - 구운 나무에는 `lightmapColor.a = 253` 태그를 붙인다. 다시 구우면 태그된 나무만 바꾸고, 브러시로 심은 나무는 건드리지 않는다.
+  - 굽고 나면 레이어는 그리지 않는다(`TerrainBaked`). 구운 오브젝트는 숨기고 기록한다. **Unbake**가 모두 되돌린다.
+  - 굽기에서 빠지는 것: 지형 밖 인스턴스, LODGroup이나 루트 메시가 없는 프리팹. 리포트에 남는다.
+    - PrefabObjects 지역은 생성할 때 이런 프리팹을 경고한다.
+  - 리포트에 남는 그 밖의 경우: 0.1 m 넘게 떠 있던 인스턴스, 기울기·비균일 스케일.
+  - 구운 뒤 레이어를 고치면 보이지 않으므로 경고한다. 분석 경고, `needsTerrainTreeBake`, Workspace 메시지에서 알린다.
+  - **Import**는 터레인 나무를 같은 위치의 프리팹 오브젝트로 되돌린다.
+- **흔들림(BotD/Lit 바람 코드)**: 바람 외에 두 가지가 식생을 기울인다. 레이어 렌더러, 프리팹 오브젝트, 터레인 나무 모두 같은 머티리얼로 반응한다.
+  - 충격파 `FoliageShockwave.Trigger`: 동시에 4개. 종류별 반응은 Shock Amplitude / Damping / Frequency Scale.
+  - 밀어내기 `FoliageInteractor` 컴포넌트: 오브젝트와 지나온 경로 주변의 식생이 거리에 따라 점점 기울고, 지나간 자리는 `recovery`초에 걸쳐 선다.
+    - 경로는 선분으로 보낸다(`FoliageInteraction`, 전역 슬롯 16개).
+    - 바깥쪽 기울기는 중심선 0 → 반경 40%에서 최대 → 반경 끝 0이다. 중심선 근처는 진행 방향으로 눕는다.
+    - 기울기는 세기 × Character Push에 비례하고 1에서 최대다. 충격파와 따로 계산하며 잎 떨림을 키우지 않는다.
+    - 반응 크기는 머티리얼의 Character Push(`_InteractionResponse`)로 정한다. 0이면 반응하지 않는다(나무).
+    - 단일 피벗(`_ANIM_SINGLE_PIVOT_COLOR`, 풀·고사리)과 절차적 가지(`_ANIM_PROCEDURAL_BRANCH`, 일부 관목) 모드만 반응한다. 계층 피벗 나무는 반응하지 않는다.
+- **Workspace Foliage 패널**: 지역 선택, Output, 후보 수, 생성, 시점 중심에 심기·제외, 터레인 굽기·해제, 트리 루트 선택.
+- **명령**: `map_add_foliage_region`(`output`, `object_clearance`, `scale_min/max` 등), `map_bake_foliage`, `map_plant_foliage`, `map_exclude_foliage`, `map_bake_terrain_trees`, `map_unbake_terrain_trees`, `map_import_terrain_trees`.
+
+## 네비게이션
+
+### 구조
+
+맵 위 물체는 길찾기와 따로 **맵 오브젝트 색인**(`MapObjectIndex`, 아래 참고)에 있다. 그리드(`MapNavigationGrid`)는 지형 층을 굽고, 색인을 읽어 프로필 뷰를 만든다. 길찾기는 그리드 A*로 한다(NavMesh 전환은 검토 후 하지 않기로 했다).
+
+1. **지형 층**(굽기): 칸마다 높이, 경사, 경계 경사(동·북), 표면, 은신 밀도, 구멍.
+   - 표면 우선순위: 길 > `MapNavArea` 메시(물 등) > 가장 강한 스플랫 레이어(`surfaceRules`, 없으면 레이어 이름으로 추정)
+   - 은신 밀도는 콜라이더 없는 풀·고사리의 수다.
+2. **오브젝트 참조**: 그리드는 색인 에셋을 직렬화해 참조하고, 색인의 `Changed`·`RuntimeReset`을 구독한다.
+3. **프로필 뷰**(런타임, 설정 해시로 캐시): 진입 불가 표면, 구멍, 그리고 색인에서 프로필이 막는 활성 부품과 움직이는 물체를 막힘 거리만큼 찍고, 칸 비용(표면 비용 + 은신 비용)을 계산한다.
+   - 지형에서 온 막힘(`terrainReasons`)을 따로 갖는다. 색인이 바뀌면 그 영역만 `terrainReasons`에서 다시 시작해 물체를 다시 찍는다(아래 "뷰 갱신").
+   - 4방향 이동은 단차·경사 한계로 판정한다.
+   - 대각선은 양쪽 L자 경로가 모두 열려 있을 때만 허용한다.
+
+### 프로필
+
+`MapNavigation.profiles`(`MapNavProfile`)가 이동체마다 규칙을 정한다. 하나의 굽기 결과를 모든 프로필이 같이 쓴다.
+
+| 값 | Character(기본) | Vehicle(기본) |
+| --- | --- | --- |
+| 반경 | 0.3 m | 1.6 m |
+| 최대 경사 / 단차 | 40° / 0.35 m | 25° / 0.25 m |
+| 막는 종류 | Tree, Rock, Building, Prop, Manual | 전부 |
+| 표면 비용 | 길 0.8, 진흙 1.6, 얕은 물 3, 깊은 물 진입 불가 | 길 0.6, 진흙 2.5, 물 진입 불가 |
+| 막힘 여유(`clearanceMargin`) | 0.1 m | 0.1 m |
+
+- **막힘 거리**: 막힘 거리 = 반경 + `clearanceMargin`이다.
+  - 여유가 √(r² + (칸/2)²) − r(0.5 m 칸에서 Character 0.09 m) 이상이면, 이웃 칸으로 곧게 갈 때 장애물에 닿지 않는다.
+  - 여유가 이보다 작으면 굽기와 `map_configure_navigation`이 경고한다.
+- **설정**
+  - 인스펙터나 `map_configure_navigation`(준 인자만 바꿈)으로 편집한다.
+  - 프로필 이름은 대소문자를 구분하지 않는다. `GetProfile`은 모르는 이름에 예외를 던지고, `FindProfile`은 null을 돌려준다.
+
+### 점유자와 외곽
+
+수집하는 출처:
+- 프리팹 배치
+- `Foliage Trees` 아래 프리팹 오브젝트
+- 터레인 나무
+- 레이어 인스턴스. 레이어를 터레인으로 구웠으면 건너뛴다(중복 방지).
+- 수동 차단(`manualBlocksXZ`, `map_add_navigation_mask`)
+
+외곽을 정하는 순서:
+1. 프리팹 루트의 `MapNavFootprint`
+   - Shapes: 원·회전 상자 최대 8개. 루트 로컬 단위이고, 부품마다 꼭대기 높이가 있다.
+   - Passable: 외곽 없이 레코드만 남긴다.
+   - GroundCover: 은신으로만 센다(레코드도 없다).
+   - `kind`가 None이면 종류를 추정한다.
+   - 인스펙터: Fit from mesh, Add box/circle, Scene 핸들(크기·높이·위치·회전), 미터 단위 면적 비교.
+   - CLI: `map_set_nav_footprint`(프리팹 에셋을 열어 저장한다).
+2. 세로 캡슐·구 콜라이더가 하나뿐이면 줄기 원으로 본다. 콜라이더 없는 Tree는 수관 폭에서 줄기를 추정한다.
+3. 자동 맞춤(`MapNavFootprintFit`)
+   - 트리거가 아닌 콜라이더(없으면 가장 거친 LOD 메시)를 쓴다.
+   - 삼각형을 높이 구간 [기록 기준 + 가라앉은 깊이, 2.5 m]으로 자른다. 인스턴스 스케일로 나눈 로컬 값이다.
+   - 볼록 껍질을 만들고, 최소 면적 회전 상자와 최소 포함 원 중 작은 쪽을 쓴다.
+   - (프리팹, 스케일 5% 단위, 가라앉음 5 cm 단위)로 캐시한다.
+4. 배치는 위에서 모양을 얻지 못하면 배치 설정의 바닥 면적 사각형을 쓴다. 높이는 100으로 둬서 항상 막는다.
+
+종류는 Footprint의 `kind` → 카탈로그 분류(Prop은 이름·태그로 Rock 구분) → 이름 순서로 정한다. 배치는 출입구가 있으면 Building이다.
+
+### 기록 규칙
+
+- **기준 높이**: 종류마다 "그 종류에 막히는 프로필들의 최소 단차"를 기준으로 둔다(`RecordThresholds`). 지면 위 높이가 기준 이하인 물체는 외곽 없이 레코드만 남긴다(데이터로는 찾을 수 있고 길은 막지 않는다). 박힌 바위, 낮은 가지 같은 것이다.
+  - 지면 위 높이 = 피벗 + 꼭대기 × y 스케일 − 지형 높이
+  - 터레인 나무는 지형 위에 선 것으로 본다.
+- **예외**: 배치와 수동 차단은 항상 기록한다. 배치의 Blocks Movement가 꺼져 있으면 기록은 하되 막지 않는다.
+- **다시 굽기 판정**: 기준은 그리드에 `recordedStep`으로 저장한다.
+  - 굽고 나서 단차를 낮췄거나 막는 종류를 늘린 프로필은 `Represents(profile)`가 거짓이다. 빠진 물체가 있으니 다시 구워야 한다.
+  - 오버레이 상태, `map_find_route`·`map_check_connections`의 `warning`, `map_configure_navigation`의 `needsNavigationBake`가 이를 알린다.
+
+### 질의 API
+
+모든 질의는 프로필을 받는다. `null`이면 굽기 때의 첫 프로필을 쓴다.
+
+- **경로·이동**
+  - `TryFindPath`: A*(8방향, 비용 가중, 질의마다 배열을 새로 만들지 않음). 출발·도착이 다른 연결 구역이면 탐색 없이 거짓을 돌려준다.
+  - `CanTraverse`, `Smooth`: 직선 이동 판정과 경로 다듬기
+  - `TryFindOpenCell(…, reachableFrom)`: 가장 가까운 열린 칸. `reachableFrom`을 주면 그 점과 같은 연결 구역의 칸만 고른다.
+  - `BlockAt`, `IsWalkable`, `GetView`, `GetLabelledView`(연결 구역까지 붙은 뷰), `HasView`
+- **연결 구역**: `AreaAt`, `AreConnected`, `AreaSize`, `AreasFromBake`. 아래 "연결 구역" 참고.
+- **지형**: `SurfaceAt`, `SlopeAt`, `CoverAt`(m²당), `SampleHeight`, `TryGetCell`, `ClampCell`, `Origin`
+- **칸의 물체**: `GetPartsInCell`, `GetPartsAt`은 칸에 선 활성 부품 번호를 준다(`Objects.GetPart`로 읽는다). 그 밖의 물체 질의는 `Objects`(색인)에 한다.
+- **경로 확인**: `MapNavigationAuthoring.CheckRoute`와 `CheckConnections`(입구 → 광장, 각 배치 출입구)는 CLI, 캡처, Workspace가 같이 쓴다.
+- **예전 그리드**: 이전 버전 Map Tool이 구운 그리드(`NeedsRebake`)는 질의에 예외를 던진다. 플레이 테스터는 Play 전에 다시 굽는다.
+
+### 연결 구역
+
+프로필마다 서로 오갈 수 있는 열린 칸끼리 같은 번호(1부터, 닫힌 칸은 0)를 붙인다. 닿을 수 없는 목적지를 A* 없이 바로 걸러 내는 데 쓴다.
+
+- **움직이는 물체는 무시한다.** 움직이는 물체는 길을 막기만 하므로, 번호가 다르면 실제로도 갈 수 없다. 번호가 같으면 대개 갈 수 있지만, 움직이는 물체가 유일한 길목을 막고 있으면 A*가 실패할 수 있다.
+- **계산**: 열린 칸을 4방향으로 채워 나간다. 단차·경사 규칙은 이동 마스크와 같다. 대각선 이동은 양쪽 L자 경로가 열려 있어야 하므로 4방향 구역과 같다. Hillside에서 약 5 ms다.
+- **굽기**: `map_bake_navigation`이 굽기 때 프로필마다 번호(칸당 2바이트)를 그리드 에셋에 저장한다(`BakeAreas`). 저장 전에 색인의 런타임 상태를 지운다.
+- **쓰는 번호**
+  - 프로필 설정 해시가 굽기 때와 같고 물체 상태가 굽기 그대로면 저장된 번호를 쓴다.
+  - 아니면(설정이 다른 프로필, 벌목·문 열림 등 상태 변화) 런타임에 다시 채운다.
+  - 물체 상태가 바뀌면 만들어 둔 뷰의 번호를 버리고, 다음 질의 때 다시 채운다. 움직이는 물체는 번호를 건드리지 않는다. `ResetRuntimeState`가 뷰를 지우면 저장된 번호로 돌아간다.
+  - 번호가 65,534개를 넘는 프로필은 저장하지 않고 런타임에 채운다.
+- **쓰는 곳**: `TryFindPath`의 조기 거절, 플레이 테스터의 목적지 고르기, `map_capture mode=navigation`의 입구 도달 영역, `map_navigation_query`(`area`, `areaSize`), `map_bake_navigation`(`areas`, `largestAreaPercent`, `areasBaked`), 칸 설명("area #n").
+- **효과**(Hillside, Vehicle 33구역): 닿지 않는 목적지 질의가 15.3 ms에서 0.001 ms가 되었다.
+
+### 프로필 미리 준비
+
+뷰는 처음 질의할 때 프로필마다 30~40 ms 걸려 만든다. 굽지 않고, 필요한 프로필만 씬을 불러올 때 만든다.
+
+- `MapNavigation.PreloadProfiles(names)`: 게임이 맵 씬을 불러오기 전에 필요한 프로필 이름을 넘긴다. 다음 요청이나 `ClearPreloadProfiles()` 전까지 유지되고, Play를 시작할 때마다 비워진다(도메인 리로드를 꺼도 남지 않음).
+- `MapNavigation.preloadProfiles`(인스펙터): 이 맵에서 항상 쓰는 프로필.
+- `MapNavigation.Awake`(Play 중, 그리드가 있을 때)가 두 목록을 합쳐 `Prepare(names)`로 뷰와 연결 구역을 만든다. 모르는 이름은 경고 후 건너뛴다.
+- `MapPlayTester`는 Awake에서 Character와 Vehicle을 준비한다. 첫 클릭이나 Tab 전환에서 멈칫하지 않는다.
+
+### 맵 오브젝트 색인
+
+`MapObjectIndex`(에셋 `<씬 이름> Objects.asset`)는 상호작용할 수 있는 맵 물체를 길찾기 방식과 상관없이 데이터로 갖는다. GameObject가 없는 터레인 나무와 레이어 인스턴스도 들어간다. `map_bake_navigation`이 그리드와 함께 굽는다.
+
+- **레코드**(`MapObjectRecord`, id = 표 순번)
+  - 출처, 출처 키(배치 ID, `tree:<i>`, `layer:<i>` 등. 다시 구워도 같은 물체를 가리킨다), 종류, 카탈로그 ID, 이름
+  - 피벗 위치와 yaw, 출입구(배치에 있으면 위치·앞 방향)
+  - 외곽 부품(`MapNavOccupant`)의 범위. 막는 프로필이 없는 물체는 부품이 0개다.
+- **공간 색인**: 4 m 버킷(CSR). 그리드 칸 크기와 상관없다.
+- **씬 연결**: 맵 루트의 `MapObjectRoot`가 색인을 참조하고 id별 씬 오브젝트를 갖는다(에셋은 씬 오브젝트를 참조할 수 없다).
+  - `Resolve(id, out sourceIndex)`: 배치·나무 오브젝트 → GameObject, 터레인 나무 → Terrain과 나무 인덱스, 레이어 인스턴스 → 레이어와 인스턴스 인덱스, 움직이는 물체 → 그 컴포넌트
+  - OnEnable·OnDisable에서 런타임 상태를 지운다. 도메인 리로드를 꺼도 Play 사이에 상태가 남지 않는다.
+- **질의**
+  - `Get(id)`, `FindBySourceKey`, `GetParts(id)`, `Bounds`, `Distance`
+  - `QueryRadius`(가까운 순, 물체당 한 번), `QueryRect`, `QueryPoint`(외곽 안), `TryFindNearest(kinds)`. 비활성 물체는 `includeInactive`일 때만 나온다.
+- **런타임 상태**(저장하지 않음)
+  - `SetActive(id, false)`: 사라짐(벌목, 파괴). 칸이 다시 열린다.
+  - `SetBlocks(id, bool?)`: 막힘 덮어쓰기(열린 문 등). null이면 굽기 값을 쓴다.
+  - `ResetRuntimeState()`: 상태와 움직이는 물체를 모두 지운다.
+  - `Version`: 상태나 움직이는 물체가 바뀔 때마다 올라간다. 경로를 다시 짤지 판단하는 데 쓴다.
+- **움직이는 물체**(`INaviActor`): 종류(`NavKind`), 모양(원·회전 상자), 반폭, 지면 위 높이, 위치, yaw를 알려 주는 인터페이스.
+  - id는 구운 레코드 수 이상이다. `Get(id)`, 질의, `Resolve`에 함께 나온다.
+  - 막힘 규칙은 구운 물체와 같다. 프로필의 막는 종류에 들어 있고 최대 단차보다 높으면 막힘 거리 안의 칸을 닫는다(`NavigationBlock.Actor`).
+  - `UpdatePosition(actor)`: 처음 부르면 등록하고, 이후에는 외곽이 바뀌었을 때만 갱신한다. `MapNavigation`에도 같은 이름이 있다.
+  - `RemoveActor(actor)`: 빼고 칸을 다시 연다. 파괴된 Unity 오브젝트는 다음 질의(`GetView`)나 갱신 때 자동으로 빠진다(`PruneDestroyedActors`).
+  - `IgnoreActor(actor)`: `using` 범위 동안 자기 외곽을 들어내, 자기 질의가 자기에게 막히지 않게 한다. 중첩된다.
+  - `GetActorsInRadius`, `TryGetActorOccupant`, `ActorCount`
+- **`MapNavActor`**: 바로 쓰는 컴포넌트(Map Tool/Navigation Actor).
+  - 종류, 모양, 크기, 높이를 정한다. 크기는 오브젝트 스케일을 따른다.
+  - Play 중에만 동작한다. OnEnable에서 등록하고, ¼칸 이상 움직이거나 5° 이상 돌면 갱신하고, OnDisable(파괴·씬 언로드 포함)에서 뺀다.
+- **CLI**: `map_object_query`(점·반경·종류, 출처 키, id) → 레코드, 상태, 씬 연결, 막는 프로필
+
+### 뷰 갱신
+
+색인의 `Changed`(바뀐 id와 영역)를 받으면, 만들어 둔 각 뷰에서 그 영역만 다시 계산한다. 움직임, 벌목, 문 열림이 모두 같은 경로를 탄다.
+
+- 바뀐 영역 = 예전·새 외곽 + 막힘 거리 + 1칸
+- 그 칸들을 `terrainReasons`로 되돌리고, 영역에 닿는 활성 부품과 움직이는 물체를 다시 찍는다.
+- 이동 마스크는 1칸 더(대각선은 2칸) 넓게 다시 계산한다. 전체 뷰를 만들 때와 같은 `ComputeSteps`를 쓴다. 갱신된 뷰는 처음부터 만든 뷰와 같다(테스트로 확인).
+- Hillside(256² 칸)에서 갱신 한 번은 뷰 2개 기준 약 0.2 ms다. 뷰 전체 생성은 약 30~45 ms다.
+- **표시**: 움직이는 물체는 디버그 오버레이와 HUD에서 호박색(외곽 주변은 옅게)이다. 칸 설명에 "Moving actors"가 나온다.
+- **플레이 테스터**
+  - 몸체는 물체가 아니다.
+  - 색인 `Version`이 바뀌었는데 남은 경로를 지나갈 수 없으면, 같은 목적지로 경로를 다시 짠다.
+  - G 오버레이도 다시 그린다. HUD의 가장 가까운 물체는 색인에서 찾는다.
+
+### 디버그 표시
+
+`MapNavDebug`가 색, 범례, 칸 설명, 오버레이 메시를 한곳에서 정한다.
+- 사용하는 곳: Scene 뷰 오버레이, `map_capture mode=navigation`, 플레이 테스터의 G 오버레이와 HUD
+- 쓰지 않는 곳: Workspace 창. 범례는 Scene 뷰 패널에 있다는 안내만 있다.
+
+| 모드 | 색 |
 | --- | --- |
-| 분류와 분위기 | 건물, 목조, 낡음, 광산, 북유럽풍. 프롬프트에 맞는 팔레트 후보를 찾는다. |
-| 배치 제약 | 바닥 면적, 최대 경사, 지면 정렬 여부, 최소 배치 간격. 후보 위치에 놓을 수 있는지 판정한다. |
-| 주변 영향 | 이동 차단 면적, 식생 배제 여유 폭, 출입구의 위치와 방향. 그리드와 식생 생성에 반영하고 출입구까지 연결되는지 검사한다. |
-| 런타임 표현 | GPU 인스턴싱, 일반 Prefab Instance, 상호작용 Prefab Instance. 씬에서 배치를 표현하는 방식을 선택한다. |
+| Blocking | 막는 점유자의 종류 색(Tree 초록, Rock 회색, Bush 올리브, Building 빨강, Prop 갈색. 여유 링은 옅게), 구멍 파랑, 진입 불가 표면 청록, 수동 차단 자홍, 맵 가장자리 어두운 회색, 경사·단차로 이웃에 못 가는 칸 주황 |
+| Surface | 표면 종류 |
+| Cost | 비용 히트맵 |
+| Cover | 은신 밀도 |
+| Slope | 경사 ÷ 프로필 최대 경사 |
 
-공통 속성은 팔레트에 한 번 기록한다. 개별 배치에는 랜드마크 지정, 재생성 잠금, 해당 배치만 이동 차단을 해제하는 등의 예외를 남긴다. 태그는 AI가 썸네일과 이름에서 제안할 수 있고, 바닥 면적의 초깃값은 메시나 콜라이더에서 계산할 수 있다. 출입구처럼 의미가 중요한 위치는 프리팹에 작업자가 기준점을 지정한다.
+- **Scene 뷰 오버레이**(**Map Tool → Navigation Grid Overlay**, Workspace 토글, Scene 뷰의 "Navigation Grid" 패널)
+  - 고르는 것: 프로필, 모드, 반경(0이면 맵 전체), 불투명도, 점유자 외곽선, 마우스 칸 정보
+  - 설정은 EditorPrefs에 저장한다.
+  - 메시는 그리드·뷰·모드·범위가 바뀔 때만 다시 만든다.
+- **`map_capture mode=navigation`**: 열린 칸을 입구와 같은 연결 구역인지로 나눠 칠하고(초록 도달, 보라 미도달), 입구 → 목적지 경로를 그린다. 지표를 함께 돌려준다.
 
-
+### 플레이 테스터
 
-## 수동 편집과 재생성
-
-- 새 맵에서는 **Map Workspace → Grass Builder** 패널을 연다. **Edit foliage rules**에서 정규화 XZ 구역, Terrain Layer, 프리팹, 시드, 밀도, 최소 간격과 경사를 설정한다. **Count candidates**로 수량을 확인한 뒤 **Generate region**으로 선택한 구역만 갱신한다.
-- **Plant at view center**는 수동 인스턴스를 추가하고 **Exclude at view center**는 자동 식생 제외 영역을 남긴다. 새 맵은 건물의 회전된 바닥 면적과 지정된 식생 여유 폭도 적용한다. 예제 구역은 **Add sample regions**에서 생성한다.
-
-- 자동 배치는 영역별 규칙과 시드를 사용한다. 수동으로 추가·이동·삭제한 배치와 잠금은 별도로 기록해 다시 생성해도 유지한다.
-- 지면에 붙는 배치와 월드 좌표에 고정되는 배치를 구분한다. 지형 높이를 바꾸면 지면에 붙는 배치를 다시 맞출 수 있다.
-- 길과 건물 주변에는 식생 배제 영역을 적용한다. 식생 배제와 이동 차단은 별도 속성으로 두어 길의 식생을 제거하면서 통행을 허용할 수 있게 한다.
-- 에디터의 브러시 작업은 한 획 단위로, AI가 여러 명령으로 만든 변경은 한 작업 단위로 되돌릴 수 있게 한다. 첫 버전에서 전체 재계산으로 결과를 확인하고, 필요할 때 영향 범위만 다시 계산한다.
-
-## 이동 그리드와 A* 길찾기
-
-- XZ 평면을 일정 크기의 셀로 나눈다. 길찾기는 셀을 기준으로 계산하고, 캐릭터는 이동 중 지형 표면의 Y를 샘플링한다. 셀 크기는 캐릭터 반경과 통과해야 하는 가장 좁은 길을 기준으로 정한다.
-- 맵 바깥과 지형 구멍은 차단한다. 급경사와 단차는 인접 셀 사이를 건널 수 있는지 판단하는 데 사용한다.
-- 이동을 차단하는 오브젝트는 피벗 한 점 대신 바닥 면적을 그리드에 투영한다. 캐릭터가 벽이나 좁은 틈을 통과하지 않도록 캐릭터 반경을 반영한다. 풀은 기본적으로 통행을 허용한다.
-- 작업자가 직접 칠한 통행 금지 영역을 별도로 보존한 뒤 지형 및 오브젝트 마스크와 합친다. 미리보기에서는 차단 원인을 확인할 수 있게 한다.
-- 첫 구현은 4방향, 동일 이동 비용, 맨해튼 거리 휴리스틱을 사용한다. 시작점이나 목적지가 막혔거나 연결되지 않으면 경로 없음으로 처리한다. 대각선 이동을 추가할 경우 모서리를 가로지르는 이동을 검사한다.
-- **Map Workspace → Navigation**에서 기본 0.5m 셀, 반경 0.3m, 최대 경사 40°, 최대 단차 0.35m로 이동 그리드를 굽는다. 맵 루트의 **Map Navigation**에서 값과 수동 차단 사각형을 편집한다.
-- **Preview route**에서 월드 XZ 두 점 사이의 경로를 보고, **Check plaza and prefab entrances**에서 마을 입구부터 광장과 등록된 프리팹 출입구의 연결을 한 번에 확인한다. Scene 뷰의 오버레이는 중심 주변에서 프리팹, Terrain 구멍, 수동 마스크, 경사·단차를 구분한다.
-- 지형이나 프리팹을 바꾼 뒤 **Bake grid**를 실행하고 **Save map**으로 씬과 그리드 에셋을 저장한다. 게임에서는 씬의 `MapNavigation.TryFindPath`를 호출해 저장된 지형 높이를 포함한 셀 중심 경로를 조회한다.
+- **구성**: `MapPlayTester`는 Play 모드에서 캐릭터(Character 프로필)와 차량(Vehicle 프로필)으로 맵을 돌아다닌다. Tab으로 바꾼다.
+- **이동**
+  - 구운 그리드만 따른다. 높이는 그리드 높이를 보간한다.
+  - 키보드: 이동. 차량은 W/S, A/D, Space.
+  - 마우스: 왼쪽 클릭 A* 이동, 오른쪽 드래그 카메라, 휠 줌.
+  - 막힌 칸이나 몸체가 닿을 수 없는 구역을 누르면, 4 m 안에서 몸체와 같은 연결 구역의 가장 가까운 칸으로 간다. 없으면 이유를 표시하고 거절한다.
+- **키**: R 리셋, G 격자(Shift+G 모드), L 조명, Esc 경로 취소, H HUD, 가운데 클릭이나 F 식생 충격파.
+- **표시**: 차량은 `MapGroundSurface`가 있는 지형에 바퀴자국을 남긴다. HUD는 칸 설명과 가장 가까운 점유자를 보여 준다.
+- **추가**: `map_add_play_tester` 또는 Workspace에서 넣는다. Play를 누를 때 그리드가 없거나 오래됐으면 먼저 굽는다.
 
 ## AI와 MCP 명령
 
-Unity 에디터와 MCP가 같은 맵 편집 로직을 호출한다. AI는 프롬프트를 영역, 에셋 선택 조건, 배치 명령과 검증 조건으로 바꾼다. 툴은 실제 지형 계산, 식생 생성, 배치 판정과 길찾기를 수행한다.
+Unity 에디터와 MCP가 같은 저작 코드를 호출한다. AI는 프롬프트를 영역, 에셋 조건, 배치 명령, 검증 조건으로 바꾸고, 툴은 실제 계산과 검사를 한다.
 
 ### 연결과 호출
 
-프로젝트에 설치된 Unity Pipeline이 에디터 전용 `map_` 명령을 등록한다. 이 프로젝트를 Unity에서 연 뒤, 같은 계정에서 실행되는 MCP 클라이언트에 표준 입출력 서버 `unity mcp --project-path <프로젝트 경로>`를 연결한다. 명령 등록은 `unity list --format json`으로 확인하고, 같은 명령을 터미널에서는 `unity command map_inspect --format json`처럼 실행할 수 있다.
+- **연결**: 프로젝트의 Unity Pipeline이 에디터 전용 `map_` 명령을 등록한다. MCP 클라이언트에는 `unity mcp --project-path <프로젝트 경로>`를 연결한다. 터미널에서는 `unity command map_inspect`처럼 실행한다.
+- **열기**: `map_create`와 `map_open`은 주변 씬을 닫지 않고 맵을 활성 씬으로 연다. 이후 명령은 활성 맵을 대상으로 한다. 생성은 기존 이름을 덮어쓰지 않는다.
+- **저장**: `map_save`로 명시적으로 한다.
+- **좌표**
+  - 높이 생성 평탄화, 표면 페인팅, 식생 지역은 0~1 정규화 XZ다.
+  - 배치·경로·제외·차단 좌표는 월드 XZ 미터다.
+- **다시 굽기**: 지형, 건물, 수동 차단, 식생 출처를 바꾸면 `map_bake_navigation`을 다시 호출한다.
+- **결과 형식**: 명령 결과에는 생성된 ID, 변경 범위, 실패 원인이 들어간다.
+  - 경로 실패: `StartBlocked`, `DestinationBlocked`, `Disconnected`
+  - 다시 굽기가 필요할 때: `needsNavigationBake`, `needsTerrainTreeBake`
 
-`map_create`와 `map_open`은 주변 씬을 닫지 않고 맵을 열어 활성 씬으로 지정한다. 저장 전인 빈 씬 하나에서 시작하면 그 씬을 새 맵으로 쓰고, 편집 중인 이름 없는 씬이 있으면 먼저 저장해야 한다. 이후 명령은 활성 맵을 대상으로 한다. 작성 흐름 중 다른 씬을 활성화했다면 `map_open`으로 대상 맵을 다시 지정한다. 생성은 기존 맵 이름을 덮어쓰지 않는다. 저장은 `map_save`로 명시적으로 실행한다.
-
-| 기능 | 등록한 명령 |
+| 기능 | 명령 |
 | --- | --- |
-| 맵과 지형 조회 | `map_inspect`, `map_sample_terrain` |
-| 맵 열기와 지형 편집 | `map_create`, `map_open`, `map_generate_heights`, `map_import_raw16`, `map_paint_surface`, `map_set_fog`, `map_set_atmosphere` |
-| 팔레트와 배치 | `map_set_palette`, `map_search_prefabs`, `map_preview_placement`, `map_place_prefab`, `map_move_prefab`, `map_lock_prefab`, `map_remove_prefab` |
-| 식생 | `map_add_foliage_region`, `map_bake_foliage`, `map_plant_foliage`, `map_exclude_foliage` |
-| 길찾기 | `map_set_route_landmarks`, `map_configure_navigation`, `map_add_navigation_mask`, `map_bake_navigation`, `map_find_route`, `map_check_connections`, `map_navigation_image` |
-| 결과 확인 | `map_capture` |
-| 저장 | `map_save` |
+| 맵·조회·저장 | `map_create`, `map_open`, `map_inspect`, `map_sample_terrain`, `map_save` |
+| 지형·표면 | `map_generate_heights`, `map_import_raw16`, `map_paint_surface`, `map_naturalize_surfaces`, `map_set_ground`, `map_import_ground_layer`, `map_enable_reflections` |
+| 분위기·확인 | `map_set_atmosphere`, `map_capture` |
+| 배치 | `map_set_palette`, `map_search_prefabs`, `map_preview_placement`, `map_place_prefab`, `map_move_prefab`, `map_lock_prefab`, `map_remove_prefab` |
+| 길 | `map_add_road`, `map_edit_road`, `map_remove_road`, `map_rebuild_roads` |
+| 식생 | `map_add_foliage_region`, `map_bake_foliage`, `map_plant_foliage`, `map_exclude_foliage`, `map_bake_terrain_trees`, `map_unbake_terrain_trees`, `map_import_terrain_trees` |
+| 네비게이션 | `map_configure_navigation`, `map_set_navigation_surface`, `map_set_nav_footprint`, `map_add_navigation_mask`, `map_set_route_landmarks`, `map_bake_navigation`, `map_navigation_query`, `map_object_query`, `map_find_route`, `map_check_connections`, `map_add_play_tester` |
+| 리소스·테마 | `map_search_resources`, `map_scan_resources`, `map_register_resource`, `map_inspect_resource`, `map_edit_resource`, `map_resource_themes`, `map_edit_resource_theme`, `map_preview_resource_theme`, `map_apply_resource_theme` |
 
-높이 생성의 평탄화 영역, 표면 페인팅과 식생 규칙의 범위는 0~1 정규화 XZ를 사용한다. 배치·경로·제외 영역 좌표는 월드 XZ 미터 단위다. 지형이나 건물 또는 수동 차단 영역을 바꾸면 `map_bake_navigation`을 다시 호출한다. 경로 명령은 마지막으로 구운 그리드 기준이며 실패 시 목적지 좌표, 차단 마스크와 `StartBlocked`, `DestinationBlocked` 또는 `Disconnected`를 반환한다. 식생 규칙에는 팔레트 ID 대신 식생 프리팹과 Terrain Layer 인덱스를 쓴다.
+### 분위기와 캡처
 
-식생 규칙은 Poisson disc 샘플링으로 최소 간격을 지키며 배치한다. `clustering`(0~1)은 노이즈 밀도로 군락과 빈터를 만들고 `cluster_scale`은 군락 크기(m), `edge_falloff`는 지형 경계가 아닌 규칙 영역 경계에서 밀도가 줄어드는 폭(m)이다. 시드는 규칙 ID와 섞어 같은 시드의 영역끼리도 패턴이 다르다. 식생 그림자는 프리팹 MeshRenderer의 그림자 설정을 따른다.
-
-새 맵은 `clear_day` 분위기로 만든다. 태양, 절차적 하늘(`Sky.mat`), Trilight 주변광, 안개, 실시간 반사 프로브, 전역 Volume(`Post Processing.asset`: ACES 톤매핑, 색 보정, 화이트 밸런스, 블룸, 비네트)이 포함되며 에셋은 맵 폴더에 저장한다. `map_set_atmosphere`나 **Map Workspace → Atmosphere**로 `clear_day`, `overcast`, `golden_hour`, `misty` 프리셋을 적용한다. RenderSettings 변경은 Undo 대상이 아니다.
-
-`map_capture`는 결과 확인용 PNG와 범례·지표를 반환한다. `top`과 `view`는 실제 렌더링(탑뷰 정사영, 방위·고도 지정 원근)이고 `height`, `slope`, `surface`, `foliage`, `navigation`은 분석 이미지다. 탑뷰 계열은 북쪽(+Z)이 위이며 월드 미터 격자와 좌표 숫자, 프리팹 바닥 면적·출입구, 입구·광장 표시를 그린다. `navigation`은 입구에서 도달할 수 없는 통행 가능 셀(보라)과 경사·단차 제한 셀(주황), 입구에서 각 목적지까지의 경로를 표시한다. 지표에는 경사 분포, 표면 비율, 규칙별 식생 수와 덮인 비율, 도달 가능 비율 등이 들어간다. `output_path`를 주면 파일로 저장하고 기본적으로 이미지를 응답에 넣지 않는다.
+- **분위기**: 새 맵은 `clear_day` 분위기로 시작한다. 구성은 태양, 절차적 하늘, Trilight 주변광, 안개, 반사 프로브, 전역 Volume이고, 에셋은 맵 폴더에 저장한다.
+  - 프리셋: `clear_day`, `overcast`, `golden_hour`, `wet_overcast`, `misty`, `rainy_dusk`
+  - 안개 밀도는 `map_set_atmosphere`의 `fog_density`로 덮어쓴다.
+  - RenderSettings 변경은 Undo 대상이 아니다.
+- **`map_capture`**: PNG와 범례·지표를 돌려준다.
+  - `top`, `view`: 실제 렌더링
+  - `height`, `slope`, `surface`, `foliage`, `navigation`: 분석 이미지
+  - 탑뷰 계열은 북쪽(+Z)이 위이고, 월드 격자, 바닥 면적, 출입구, 입구·광장 표시를 그린다.
+  - `output_path`를 주면 파일로 저장한다.
 
 ### 폐광 마을 예제
 
 > 안개 낀 폐광 마을을 만들어 줘. 완만한 언덕 아래에 낡은 목조 집 세 채와 작은 광장을 배치하고, 남쪽 입구에서 광장과 집 세 채의 문 앞까지 걸어갈 수 있게 해줘. 길에는 풀을 심지 말고 검증을 통과하면 새 씬으로 저장해 줘.
 
-1. `map_create`로 새 씬을 연다. `map_generate_heights`에 시드 397, 기복 6m, 평탄화 높이 10m를 전달한다. 평탄화 사각형은 `flat_x=0.25, flat_z=0, flat_width=0.5, flat_depth=0.72`로 설정한다.
-2. `map_inspect`에서 Gravel 레이어 인덱스를 찾고 `map_paint_surface`로 입구 쪽 길과 광장을 칠한다. `map_set_fog`로 밀도 0.018을 설정한다.
-3. `map_set_palette`에 `mining_village`를 전달한다. `map_search_prefabs`에서 `worn wooden mining`을 검색하고 반환된 세 ID를 사용한다. 월드 좌표 `(48, 62)`, `(64, 62)`, `(80, 62)`에 각각 남쪽을 향하게 `yaw=180`으로 배치 조건을 미리 검사한 뒤 배치한다.
-4. `map_exclude_foliage`로 입구·광장·출입구를 포함하는 `x=39, z=0, width=50, depth=60` 영역을 제외한다. Grass 레이어에 `meadow_grass` 규칙을 추가하고, 반환된 규칙 ID로 후보 수를 확인한 뒤 식생을 생성한다.
-5. `map_set_route_landmarks`로 입구 `(64, 3.2)`와 광장 `(64, 50)`을 설정한다. 그리드를 구운 뒤 `map_check_connections`가 네 목적지의 연결을 모두 확인하면 `map_save`로 저장한다.
+1. `map_create`로 새 맵을 연다. `map_generate_heights`에 기복 6 m, 평탄화 높이 10 m, 평탄화 사각형 `z=0, depth=0.72`를 준다.
+2. `map_inspect`에서 Gravel 레이어 인덱스를 찾고 `map_paint_surface`로 입구 길과 광장을 칠한다. `map_set_atmosphere overcast fog_density=0.018`을 적용한다.
+3. `map_set_palette mining_village`로 팔레트를 고르고, `map_search_prefabs "worn wooden mining"`으로 집 세 채를 찾는다. `(48, 62)`, `(64, 62)`, `(80, 62)`에 `yaw=180`으로 미리 검사한 뒤 배치한다.
+4. `map_exclude_foliage x=39 z=0 width=50 depth=60`으로 마을을 비운다. Grass 레이어에 `meadow_grass` 지역을 추가하고 후보 수를 확인한 뒤 생성한다.
+5. `map_set_route_landmarks`로 입구 `(64, 3.2)`와 광장 `(64, 50)`을 지정한다. `map_bake_navigation` 후 `map_check_connections`가 네 목적지를 모두 확인하면 `map_save`로 저장한다.
 
-| 기능 | 제공할 명령 |
-| --- | --- |
-| 조회 | 맵 범위, 영역, 팔레트와 태그, 편집 상태, 지형 높이와 경사, 배치·이동 차단 원인 조회 |
-| 지형 | 높이맵 생성·가져오기, 영역 평탄화, 높이·표면 레이어 편집 |
-| 배치 | 프리팹 추가·이동·삭제, 배치 잠금, 영역과 시드를 지정한 식생 생성, 배제 영역 편집 |
-| 길찾기 | 이동 그리드 갱신, A* 경로 조회, 입구와 주요 목적지 연결 검사 |
-| 결과 확인과 저장 | 변경 미리보기, 탑뷰와 마스크 이미지 캡처, 변경 적용·되돌리기, 씬과 참조 에셋 저장 |
+이 흐름은 테스트 `CreatesAndValidatesMiningVillageUsingMapCommands`가 그대로 실행한다.
 
-명령 결과에는 생성된 오브젝트 ID, 변경 범위, 검증 실패 위치와 원인을 포함한다. AI가 경로가 끊긴 곳을 찾아 해당 영역만 고친 뒤 다시 확인할 수 있어야 한다. 저장된 영역, 잠금, ID는 “마을은 그대로 두고 주변 숲만 울창하게” 같은 후속 수정의 기준으로 쓴다.
+## 다른 Unity 게임으로 내보내기(계획)
 
-## 다른 Unity 게임으로 내보내기
-
-전체 맵은 씬을 중심으로 내보낸다. 다른 맵에서 일부만 재사용하는 경우에는 사용자가 선택한 프리팹, 지형 레이어, 머티리얼, 텍스처 또는 식생 팔레트와 관련 의존성을 내보낼 수 있게 한다.
+전체 맵은 씬을 중심으로 내보낸다. 일부만 재사용할 때는 선택한 프리팹, 지형 레이어, 머티리얼, 텍스처와 그 의존성을 내보낸다.
 
 | 패키지 | 포함 범위 |
 | --- | --- |
-| 맵·리소스 패키지 | 씬과 TerrainData, Terrain Layer, 연결된 원본 프리팹, 모델·머티리얼·텍스처, 식생 데이터, 구워진 길찾기 데이터 중 선택한 콘텐츠에 필요한 에셋을 포함한다. 대상 프로젝트에서 편집할 수 있는 `.unitypackage`를 첫 형식으로 검토한다. |
-| 런타임 패키지 | 콘텐츠에 필요한 그리드 로더와 A* 경로 조회, GPU 식생 렌더러, 커스텀 지형 셰이더와 런타임 표면 효과 등을 공유 가능한 UPM 패키지로 제공한다. 내보내기 시 필요한 패키지와 버전을 명시하고 설치되지 않은 경우 패키지 파일도 함께 제공할 수 있게 한다. |
-| 제작 툴 | 지형 편집, 식생 규칙, 검증, MCP, 내보내기 기능은 에디터용으로 분리한다. 가져온 씬을 실행하는 데 제작 툴 설치가 필요 없어야 한다. |
+| 맵·리소스 | 씬, TerrainData, Terrain Layer, 원본 프리팹, 모델·머티리얼·텍스처, 식생 데이터, 구운 네비게이션. 첫 형식으로 `.unitypackage`를 검토한다. |
+| 런타임 | 그리드 질의와 A*, 식생 렌더러, 지형 셰이더와 지면 효과를 UPM 패키지로 제공한다. 필요한 패키지와 버전을 명시한다. |
+| 제작 툴 | 저작·검증·MCP·내보내기는 에디터 전용으로 분리한다. 가져온 씬을 실행하는 데 제작 툴이 필요 없어야 한다. |
 
-내보내기 전에 씬과 선택 리소스의 참조를 검사한다. 직접 참조와 함께 런타임에 로드하는 셰이더·데이터도 확인하고, 누락된 항목과 별도 설치가 필요한 의존성을 보여준다. 같은 에셋의 Unity GUID와 구성 요소 참조를 보존하고, 대상 프로젝트에 원본 프로젝트의 전역 설정을 덮어쓰는 대신 필요한 Unity·URP 버전과 렌더러 설정을 안내한다. 외부 에셋은 재배포 가능 여부에 따라 포함하거나 별도 설치 대상으로 표시한다.
+- **내보내기 전 검사**: 참조와 런타임에 로드하는 셰이더·데이터를 검사하고, 누락과 별도 설치가 필요한 의존성을 보여 준다.
+- **보존할 것**: GUID와 구성 요소 참조를 보존한다. 전역 설정은 덮어쓰지 않고 필요한 Unity·URP 버전과 렌더러 설정을 안내한다.
+- **첫 검증**: 툴이 없는 별도 URP 프로젝트에서 씬을 열고, 렌더링과 Play 모드 경로 조회를 확인한다.
 
-첫 배포 검증은 원본 툴이 설치되지 않은 별도 URP 프로젝트에서 수행한다. 맵 패키지와 명시된 런타임 의존성만 가져와 씬을 열고, 깨진 프리팹·스크립트 참조 없이 지형과 식생이 렌더링되는지 확인한다. Play 모드에서 A* 경로를 조회하고, 개별로 내보낸 프리팹이나 Terrain Layer도 새 씬에서 사용할 수 있는지 확인한다.
+## 검증 시나리오
 
-## 첫 구현과 검증 시나리오
+검증은 Edit 모드, Play 모드, 테스트 러너에서 한다. 독립 플레이어 빌드는 범위 밖이다.
 
-이 프로젝트의 검증은 Unity Editor의 Edit 모드, Play 모드와 테스트 러너에서 진행한다. 독립 실행 플레이어 빌드는 검증 범위에서 제외한다. 각 구현 단계를 마치면 검증 결과와 다음 단계를 함께 기록한다.
+1. 작은 맵에 Terrain을 만들고 높이와 표면을 편집한다.
+2. 집을 배치하고 경사·표면 기준으로 식생을 만든다. 길과 건물 주변은 비우고, 수동으로 심은 나무를 남긴다.
+3. 그리드를 굽고 입구에서 광장과 각 출입구까지 경로를 확인한다.
+4. 지형과 건물을 바꾸고 다시 계산한다. 잠근 나무는 유지되고, 건물 옛 자리는 열리고, 새 자리는 우회해야 한다. Undo/Redo가 된다.
+5. 저장하고 다시 열어 지형, 프리팹 연결, 식생, 그리드가 복원되는지 확인한다.
+6. 같은 작업을 MCP 명령으로 한다(폐광 마을 예제).
+7. 패키지로 내보내 별도 URP 프로젝트에서 실행한다(미구현).
 
-1. 작은 맵에 Unity Terrain을 만들고 높이와 표면 레이어를 편집한다.
-2. 집을 Prefab Instance로 배치하고 경사와 표면 레이어를 기준으로 식생을 생성한다. 길과 건물 주변을 식생에서 제외하고 수동으로 심은 나무 한 그루를 잠근다.
-3. 이동 그리드를 생성하고 입구에서 광장과 각 집의 출입구까지 A* 경로를 확인한다.
-4. 지형 일부를 바꾸고 건물 하나를 옮긴 뒤 식생과 길찾기를 다시 계산한다. 잠근 나무가 유지되고, 건물의 예전 자리는 다시 열리며, 새 자리는 경로가 우회해야 한다. Undo/Redo로 이 변경을 되돌리고 다시 적용할 수 있어야 한다.
-5. 씬과 참조 에셋을 저장하고 닫았다가 다시 연다. 지형, 프리팹 연결, 식생, 길찾기 데이터가 복원되고 Play 모드에서 경로를 조회할 수 있어야 한다.
-6. 같은 작업을 MCP 명령으로 실행한다. 예제 프롬프트는 “안개 낀 폐광 마을을 만들어 줘. 완만한 언덕 아래에 집 세 채와 작은 광장을 배치하고, 남쪽 입구에서 광장과 집 세 채의 문 앞까지 걸어갈 수 있게 해줘”로 한다. 태그에 맞는 에셋이 선택되고, 건물과 길이 겹치지 않으며, 길 위에 식생이 없고, 입구에서 모든 목적지까지 연결돼야 한다.
-7. 생성한 맵을 패키지로 내보내 별도 URP 프로젝트에서 씬을 열고 실행한다. 재사용할 리소스를 선택해 따로 내보내는 흐름도 검증한다.
+MapTool Edit 모드 테스트(`Assets/Scripts/MapTool/Tests/Editor`)는 이 시나리오의 1~6을 다룬다. 맵을 만드는 공용 픽스처는 `MapTestMaps`다.
 
 ## 아직 정할 사항
 
-- 팔레트의 표준 태그 목록과 태그를 검토·수정하는 작업 흐름
-- AI 높이맵 생성 방식과 외부 높이맵 입력 형식
-- 타일 편집·런타임 스트리밍, 도로 스플라인, 동적 장애물, 대각선 이동의 도입 시점
-- MCP 명령 스키마, 부분 실패 처리, 씬과 참조 에셋의 경로 규칙
-
-## 지면 표현: 젖은 진흙과 뻘 — 2026-11-27
-
-지형 셰이더(`MapTerrain.shader`)는 URP Terrain Lit의 정점 셰이더와 스플랫 혼합을 재사용하되 프래그먼트를 직접 소유한다(`MapTerrainPasses.hlsl`, `MapTerrainSurface.hlsl`). 레이어 UV를 샘플링하기 전에 마스크 B 채널 높이로 시차 차폐 매핑(POM)을 수행하고, 같은 함수로 DepthNormals 패스의 노멀과 smoothness를 기록해 SSAO와 화면 공간 반사가 젖은 표면을 인식한다.
-
-- 지형의 `MapGroundSurface` 컴포넌트(구 `TerrainSurfaceTracks`)가 진흙 레이어, 젖음, 웅덩이 수위, 어둡게 하기, 반사 과장, 시차 깊이, 움푹한 곳 어둡게 하기, 빗물 잔물결, 진흙 틴트, 젖은 막(clear coat)을 지형별 MaterialPropertyBlock으로 넣는다. 새 맵은 `damp`로 시작하고 basemap 거리를 1000m로 둔다.
-- 프리셋은 `dry_soil`, `damp`, `black_mud`(검은 뻘, 과장된 깊이와 반사), `flooded`다. `map_set_ground`나 **Map Workspace → Ground**로 적용하고, 세부 값은 명령 인수나 컴포넌트에서 바꾼다. 웅덩이는 진흙 레이어 높이 맵에서 수위보다 낮은 곳에 생긴다.
-- `map_import_ground_layer`는 텍스처 묶음 폴더(diffuse, GL normal, displacement, roughness, AO)로 Terrain Layer를 만들고 카탈로그에 등록한다. 마스크는 R=0, G=AO, B=높이(2~98% 백분위로 정규화), A=1−roughness이며 기본 smoothness 상한은 0.55다. 원본 CC0 텍스처는 `Assets/Map Resources/Ground/Source`에 둔다.
-- 분위기 프리셋 `wet_overcast`는 밝은 흐린 하늘과 낮은 태양으로 젖은 지면의 하이라이트와 반사를 키운다. 맵 반사 프로브는 box projection을 쓴다.
-- URP 17.6의 화면 공간 반사(SSR)는 프로젝트 스크립팅 정의 `URP_SCREEN_SPACE_REFLECTION`을 켜야 컴파일되는 실험 기능이다. 지형 셰이더 키워드와 `map_enable_reflections`, Volume override 설정 코드는 준비되어 있으나 정의는 켜지 않았다. 지금 반사는 구운 반사 프로브, clear coat, 반사 과장 항으로 만든다.
-- (삭제된) 예제 맵 `Black Mire`는 테마 "검은 뻘"(Black Mud, Wet Mud Patches, Rutted Mud, Broken Road)과 `black_mud`, `wet_overcast`로 만든 예제다.
-
-### 텍스처 반복 완화
-
-- 지형 셰이더는 레이어를 hex-tiling(Mikkelsen 2022)으로 샘플링한다(`MapTerrainTiling.hlsl`). 텍스처 좌표를 삼각 격자로 나누고, 격자 꼭짓점마다 육각 셀 단위로 텍스처를 무작위로 밀고 돌린 사본 세 개를 섞는다. 섞을 때는 마스크 높이(마스크가 없으면 밝기)로 대비를 준다. diffuse, normal, mask가 같은 가중치를 쓰고, 노멀은 셀 회전만큼 되돌린다. 가중치가 작은 탭과 레이어는 건너뛴다.
-- POM은 레이어마다 가중치가 가장 큰 탭 하나로만 높이를 마칭한다. 셀은 시차 이동 전 좌표로 정해서, 시차는 텍스처를 밀기만 한다.
-- 일반 레이어는 ±63°까지 돌린다. 카탈로그 태그 `directional`이 붙은 레이어(바퀴자국, 고랑)는 회전 없이 위치만 옮기고 셀을 두 배로 키운다. 회전을 주면 긴 평행선이 갈매기 무늬로 꺾이기 때문이다. Rutted Mud에 이 태그를 붙였다.
-- 매크로 변화는 수십 m 규모의 저주파 노이즈(기본 28m와 그 2.7배)다. 밝기, 채도, 광택, 젖음, 웅덩이 수위를 함께 흔든다. 어두운 곳일수록 젖고 물이 더 고인다.
-- `map_set_ground` 인수: `anti_tiling`(0이면 끔, 회전 폭 배율), `tiling_contrast`, `tiling_cells`(텍스처 타일당 셀 수, 기본 0.7), `macro_variation`, `macro_scale`, `directional_layers`(인덱스 목록, `auto`는 카탈로그 태그, `none`). 프리셋 기본값은 anti-tiling 1, 매크로 0.5다(`dry_soil`은 0.35). Map Workspace의 Ground 패널에 두 슬라이더가 있다.
-- 검증: `AntiTilingBreaksTilePeriod`는 단일 레이어 맵을 위에서 캡처한다. 고역 통과한 이미지와 한 타일 주기만큼 민 사본의 상관계수를 잰다. anti-tiling 0일 때 0.91, 1일 때 0.13이었다.
-- 비용(RTX 5070 Ti, 삭제된 Black Mire 예제, 에디터 오프스크린 렌더): POM과 hex-tiling을 켜고 꺼도 4K 프레임 시간 차이가 측정 잡음(±0.3ms) 안이었다. 기본 Terrain Lit보다 느리지 않았다. 중급 GPU에서는 GPU 프로파일러로 다시 확인해야 한다.
-
-### 레이어 경계를 자연스럽게
-
-- `map_paint_surface`는 사각형(`rect`)과 타원(`ellipse`)을 칠한다. 기본값으로 경계에 2m 부드러운 감쇠(`edge`)와 3m 노이즈 왜곡(`breakup`)이 들어가고, 기존 칠 위에 `opacity`로 섞는다. 도로처럼 반듯해야 하면 `edge 0`, `breakup 0`을 준다. 가중치 합은 항상 1이다.
-- `map_naturalize_surfaces(edge=2.5, breakup=3, seed, protect_layers)`는 이미 칠한 맵의 모든 경계를 노이즈로 왜곡하고 흐린다. 넓은 영역은 그대로 두고 경계만 바뀐다. `protect_layers`(예: 도로 레이어 번호)로 지정한 레이어는 왜곡을 1/5, 흐림을 절반만 받아 선을 유지하고, 나머지 레이어가 빈자리를 채운다. Map Workspace Ground 패널의 **Naturalize layer borders** 버튼도 같은 명령이다.
-- 지형 셰이더는 레이어가 섞이는 픽셀에서 레이어별 월드 노이즈(약 2.2m와 0.6m)를 블렌드 높이에 더한다. 그래서 전이 구간이 스플랫 맵의 매끈한 경사 대신 불규칙한 얼룩으로 갈린다. 세기는 `map_set_ground boundary_breakup`(0–1)으로 조절하며, 기본값은 `dry_soil` 0.5, 나머지 0.6이다.
-- 삭제된 Black Mire 예제는 `map_naturalize_surfaces protect_layers=3`(Broken Road 보호)으로 사각 구획을 풀었다. 검증 테스트는 `PaintedSurfacesGetNaturalEdgesAndRoadsKeepTheirLine`이다. 반듯한 칠은 경계 열이 일정하고, 기본 칠과 자연화 후에는 경계가 흔들린다. 보호한 도로는 중심선이 끊기지 않고, 가중치 합은 1이다.
-
-## 스플라인 길 — 2026-11-28
-
-- 길은 지형을 깎지 않는 별도 메시다. `MapRoad` 컴포넌트(`Runtime/MapRoad.cs`)가 Unity Splines(`com.unity.splines` 2.9.2)의 `SplineContainer`와 설정(단면, 폭, 띄움 높이, 어깨 폭, 표면 레이어)만 저장한다. 메시는 저장하지 않고, 로드할 때나 스플라인·설정·Transform이 바뀔 때마다 다시 만든다. 그래서 언제든 고칠 수 있다. 지형 높이를 바꾸면 `map_generate_heights`/RAW 가져오기가 길도 다시 만든다.
-- 높이: 단면마다 좌우 가장자리 지형 높이를 따로 재서 지형의 횡경사를 따라 기울인다. 그 아래 지형이 길을 뚫지 않을 만큼만 올리고, 길이 방향으로 평균(기본 8m)을 낸다. 지형보다 낮아지지는 않는다. 가장자리에는 지형 아래 0.3m까지 내려가는 경사 어깨(기본 1.2m)가 붙는다.
-- 단면 `MapRoadProfile`:
-  - `flat`: 평탄
-  - `crowned`: 중앙 2% 볼록
-  - `rutted`: 양쪽 0.8m에 폭 0.45m, 깊이 약 0.12m 바퀴자국과 가운데 둔덕
-  - `curbed`: 0.15m 연석
-  - `embankment`: 0.8m 둑, 횡방향 수평, 긴 경사면
-
-  모든 단면은 가장 낮은 점이 기준면이라 지형 아래로 꺼지지 않는다.
-- 재질: Terrain Layer의 텍스처로 URP Complex Lit 재질을 맵 폴더에 만든다(`<레이어> Road.mat`, 마스크는 R 금속, G AO, A 광택). 지면 설정(`MapGroundSurface`)의 진흙 틴트, 젖음에 따른 어둡게 하기, 광택, clear coat를 따라가므로 진흙 레이어로 만든 흙길은 주변 젖은 뻘과 같은 질감이 된다. `map_set_ground`를 실행하면 길 재질도 갱신된다.
-- 연동:
-  - 식생 굽기는 길과 어깨 위를 건너뛴다.
-  - 네비게이션 굽기는 길 위 셀의 높이를 길 표면으로 쓰고, 지형 경사 대신 길 자체 경사로 이동 가능 여부를 판단한다.
-  - MeshCollider를 붙인다.
-- 명령:
-  - `map_add_road(points "x,z; x,z; ...", width, profile, surface(레이어 번호, 경로 또는 카탈로그 ID), name, closed, lift, shoulder)`
-  - `map_edit_road(id, ...)`: 비운 값은 유지한다.
-  - `map_remove_road(id)`
-  - `map_rebuild_roads`
-  - `map_inspect`의 `roads`
-- Map Workspace **Roads** 패널: 단면, 폭, 표면을 고르고 Scene 뷰 중심에 30m 길을 추가한다. 길을 선택하고 Spline 도구로 노트를 편집한다.
-- 교차로: 따로 처리하지 않고 메시를 겹쳐 둔다. 길마다 높이를 따로 계산하므로 교차 지점에서는 더 높은 길이 위로 보인다. 네비게이션은 겹친 셀에서 가장 높은 길 표면을 쓰고, 식생 굽기는 어느 길이든 덮는 곳을 건너뛴다. 두 길 높이가 거의 같으면 z-fighting이 생길 수 있으니, 그때는 한쪽 `lift`를 몇 cm 올린다.
-- 아직 없는 것:
-  - 다리
-  - 길 가장자리와 지형의 블렌딩(별도 메시라 경계가 선명하다)
-  - 길 위 웅덩이(평면을 따로 배치한다)
-- 삭제된 Black Mire 예제: "Main Road"(crowned, Broken Road, 5m)와 "Dirt Track"(rutted, Black Mud, 3.6m). 검증 테스트는 `RoadMeshFollowsGroundWithProfileAndFeedsNavigationAndFoliage`다.
-
-
-## 비 내린 해질녘 예제 맵 — 2026-11-28
-
-> 2026-11-30: 이 예제 맵(`Assets/Maps/Rainy Dusk Homestead`)은 삭제했다. 아래는 당시 기록이며 테마와 `rainy_dusk` 프리셋은 남아 있다.
-
-- `Rainy Dusk Homestead`는 참고 이미지(비 온 뒤 해질녘, 안개 낀 둥근 산, 젖은 초원과 바퀴자국 진흙길, 돌담을 두른 외딴 집)를 기준으로 만든 예제다. 테마 "비 내린 해질녘 초원"(Leaf Litter, Wet Mud Patches, Rutted Mud, Black Mud, 진흙 표면 Black Mud)을 새로 등록했다. 선호 태그는 overgrown, moss, puddle, stump, mining, tree이고 wasteland와 dry는 제외한다.
-- 지형은 RAW16(`Heights.raw`)으로 만들었다. 북동쪽에 높이 27m의 둥근 산이 있고, 서쪽은 숲 언덕, 가운데는 3.4m로 평탄한 집터, 남쪽은 웅덩이가 고이는 낮은 진흙밭이다. 길은 세 개다. "Mud Track"(rutted)과 "Field Lane"(rutted)은 교차로에서 겹치며, 띄움 높이를 0.06m와 0.1m로 달리 줬다. "Stone Path"(flat, Broken Road)는 대문에서 현관까지 이어진다.
-- 분위기 프리셋 `rainy_dusk`를 추가했다. 낮은 태양(14°), 어두운 구름 하늘, 차가운 색보정, 짙은 안개(0.0095), 젖은 반사 설정으로 구성한다. 집 앞과 대문의 따뜻한 점광원은 맵 루트의 `Homestead Lights`에 직접 둔다.
-- `map_add_foliage_region`에 `scale_min`과 `scale_max`를 추가했다. 기본값은 0.75~1.3이다. Wild Grass 원본은 0.3m 크기라서 초원으로 보이려면 2~3.4배가 필요하다.
-- 나무 카드: 카탈로그의 기존 `Assets/Tree.prefab`은 Tree Creator 셰이더를 써서 URP에서 그려지지 않는다. Poly Haven 원본 모델은 그루당 150만~260만 정점이라 대량 인스턴싱에 쓸 수 없다. 그래서 원본을 정면과 측면에서 렌더링한 알파 컷아웃 텍스처를 교차한 두 평면에 붙였다. 결과물은 `Assets/Map Resources/Forest`의 Pine Card A/B/C(높이 11.5/9.1/7.0m)와 Broadleaf Card(4.6m) 프리팹이며, 카탈로그에 Tree로 등록했다.
-- 알려진 제약: 식생 규칙을 구우면 다른 규칙이 이미 구운 인스턴스를 그 규칙의 간격으로 점유 판정한다. 그래서 풀을 먼저 구운 맵에서는 간격이 넓은 나무 규칙이 0그루가 된다. 이 맵의 나무 183그루는 `map_plant_foliage` 수동 배치로 심었다. 식생 규칙을 지우는 명령도 아직 없다.
-- 검증: 입구 (66, 2.5)에서 광장과 집 두 채의 출입구까지 3/3 연결된다. 식생은 8,579개(수동 183)이고 지형의 75%를 덮는다.
-
-## 플레이 모드 지형 테스트 — 2026-11-28
-
-- `MapPlayTester`(`Runtime/MapPlayTester.cs`)는 Play 모드에서 맵을 직접 돌아다니며 지형을 확인하는 모듈이다. 캐릭터와 차량 두 형태가 있고 Tab으로 바꾼다. 이동은 구운 2D 네비게이션 그리드(`MapNavigationGrid`)만 따른다. 차단 셀과 경사·단차 제한을 넘는 이동은 거부된다. 높이는 그리드의 셀 높이(지형 또는 길 표면)를 보간해서 쓴다.
-- 조작:
-  - 키보드: 캐릭터는 WASD/방향키로 카메라 기준 이동, Shift로 달리기. 차량은 W/S 가속·후진, A/D 조향, Space 제동. 막힌 방향으로 가면 X나 Z 축으로 미끄러진다. 차량은 앞뒤 범퍼 지점도 열린 셀이어야 움직인다.
-  - 마우스: 왼쪽 클릭 지점까지 그리드 A*로 경로를 찾는다. 막힌 셀을 누르면 4m 안의 가장 가까운 열린 셀로 간다. 경로는 직선 구간으로 줄여 따라가며, 차량은 방향을 돌리면서 감속한다. 오른쪽 드래그는 카메라 회전, 휠은 줌이다.
-  - 기타 키: R 처음 위치로 되돌리기, G 주변 격자 표시(빨강 프리팹, 파랑 구멍, 자홍 수동 차단, 주황 경사·단차, 초록 통행), L 조명, Esc 경로 취소, H HUD 숨기기.
-- HUD는 위치, 속도, 지면 경사, 우세 표면 레이어, 길 위 여부, 그리드 셀 상태(막힌 방향 포함), 남은 경로를 보여준다. 차량은 `MapGroundSurface`가 있는 지형에 바퀴자국을 남긴다.
-- 그리드 API(`MapNavigationGrid`):
-  - `CanTraverse(from, to)`: 직선 이동이 열린 셀과 허용된 셀 경계만 지나는지 판정한다. 셀 모서리를 지날 때는 양옆 중 한쪽이 열려 있으면 통과한다.
-  - `SampleHeight`: 셀 높이를 보간한다.
-  - `TryFindOpenCell`: 가장 가까운 열린 셀을 찾는다.
-  - `Smooth(start, path)`: A* 셀 경로를 `CanTraverse`가 허용하는 직선 구간으로 줄인다.
-- 추가 방법:
-  - `map_add_play_tester(body=character|vehicle, x, z)` 또는 **Map Workspace → Navigation → Add play tester at entrance**. 위치를 비우면 네비게이션 입구에서 광장 쪽을 보고 시작한다.
-  - Play를 누를 때 그리드가 없으면 먼저 굽는다.
-  - 씬에 카메라가 없으면 테스트용 궤도 카메라를 만든다.
-- 입력은 Input System 패키지를 쓴다. 프로젝트 설정이 새 입력 시스템 전용이라 런타임 어셈블리가 `Unity.InputSystem`을 참조한다.
-- 테스트: `MapPlayTesterTests`는 두 가지를 검사한다. 첫째, 벽을 가로지르는 직선 이동이 거부되는지, 줄인 경로의 모든 구간이 통과 가능한지, 열린 셀을 찾는지, 높이 보간이 맞는지. 둘째, 명령이 입구에 테스터를 하나만 두고 갱신하는지. 차량 충돌은 중심과 범퍼 점만 보므로 차체 측면이 좁은 틈의 경계를 조금 넘을 수 있다.
+- 팔레트의 표준 태그 목록과 태그 검토 흐름
+- 큰 맵·많은 NPC용 경로 가속: 고정 목적지 거리장, 랜드마크 휴리스틱(ALT), 계층 경로(HPA*). Hillside에서 A*는 2~14 ms라 아직 필요 없다.
+- 오브젝트 이동 시 청크 재굽기
+- 씬에 직접 놓은 프리팹(배치·식생 출처가 아닌 것)을 네비게이션에 넣을지
+- 타일 편집·런타임 스트리밍
+- MCP 명령 스키마, 부분 실패 처리, 여러 명령을 한 Undo로 묶는 방법
+- 리소스 매니저 후속 작업: 카드 그리드와 비교 표, 기후·태그 별칭, 텍스처 묶음에서 Terrain Layer 생성
+- 충격 흔적 마스크와 데칼, 다리, 길 가장자리 블렌딩

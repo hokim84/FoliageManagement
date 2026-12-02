@@ -44,9 +44,6 @@ namespace PWTA.MapTool
         private static readonly int FrequencyId = Shader.PropertyToID("_ShockwaveFrequency");
         private static readonly int CountId = Shader.PropertyToID("_ShockwaveCount");
 
-        /// <summary>Number of waves still active.</summary>
-        public static int ActiveCount => count;
-
         private static float Now => Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
 
 #if UNITY_EDITOR
@@ -85,9 +82,6 @@ namespace PWTA.MapTool
             }
             waves[count++] = wave;
         }
-
-        /// <summary>Stops every active wave.</summary>
-        public static void Clear() => count = 0;
 
         private static void RemoveAt(int index)
         {

@@ -50,8 +50,8 @@ namespace PWTA.MapTool
                     throw new InvalidOperationException("Save the untitled scene before creating a map additively.");
             }
 
-            TerrainLayer[] layers = TerrainSurfaceSample.GetSurfaceLayers();
-            Material template = TerrainSurfaceSample.GetSurfaceMaterial();
+            TerrainLayer[] layers = MapDefaultAssets.GetSurfaceLayers();
+            Material template = MapDefaultAssets.GetSurfaceMaterial();
             string folderGuid = AssetDatabase.CreateFolder(MapsFolder, mapName);
             if (string.IsNullOrEmpty(folderGuid) || AssetDatabase.GUIDToAssetPath(folderGuid) != folder)
                 throw new IOException($"Unity could not create map folder '{folder}'.");

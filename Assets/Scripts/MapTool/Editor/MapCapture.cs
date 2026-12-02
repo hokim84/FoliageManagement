@@ -34,7 +34,7 @@ namespace PWTA.MapTool
             public Vector2? target;
         }
 
-        public static Result Capture(MapTerrainRoot map, string mode, int size, bool overlay, ViewSettings view)
+        public static Result Capture(MapTerrainRoot map, string mode, int size, bool overlay, ViewSettings view, string navigationProfile = null)
         {
             TerrainData data = MapWorkspace.GetData(map);
             mode = (mode ?? "top").Trim().ToLowerInvariant();
@@ -86,7 +86,7 @@ namespace PWTA.MapTool
                     pixels = FoliageImage(map, data, width, height, out result.legend, out result.metrics);
                     break;
                 default:
-                    pixels = NavigationImage(map, data, width, height, out result.legend, out result.metrics);
+                    pixels = NavigationImage(map, data, width, height, navigationProfile, out result.legend, out result.metrics);
                     break;
             }
 
@@ -311,7 +311,7 @@ namespace PWTA.MapTool
         {
             var slopes = Sample(data, width, height, (u, v) => data.GetSteepness(u, v));
             var counts = new int[SlopeBands.Length];
-            float navigationLimit = map.TryGetComponent<MapNavigation>(out var navigation) ? navigation.maximumSlope : 40;
+            float navigationLimit = map.TryGetComponent<MapNavigation>(out var navigation) ? navigation.GetProfile(null).maxSlope : 40;
             int aboveLimit = 0;
             var pixels = new Color32[width * height];
             for (int z = 0; z < height; z++)
@@ -480,41 +480,24 @@ namespace PWTA.MapTool
         }
 
         private static Color32[] NavigationImage(MapTerrainRoot map, TerrainData data, int width, int height,
-            out object legend, out object metrics)
+            string profileName, out object legend, out object metrics)
         {
             var navigation = map.GetComponent<MapNavigation>();
             var grid = navigation != null ? navigation.Grid : null;
             if (grid == null)
                 throw new InvalidOperationException("Bake navigation before capturing the navigation layer.");
+            var profile = navigation.GetProfile(profileName);
+            var navView = grid.GetLabelledView(profile);
+            var occupantsInCell = new List<int>();
 
-            // Flood fill from the entrance so walkable cells that cannot be reached stand out.
+            // Walkable cells outside the entrance's connected area stand out.
             var reachable = new bool[grid.Width * grid.Depth];
             var entrance = new Vector3(navigation.entranceXZ.x, 0, navigation.entranceXZ.y);
-            Vector2Int start = CellOf(grid, map, entrance);
-            bool entranceOpen = start.x >= 0 && grid.BlockAt(start.x, start.y) == NavigationBlock.None;
-            if (entranceOpen)
-            {
-                var queue = new Queue<Vector2Int>();
-                queue.Enqueue(start);
-                reachable[start.y * grid.Width + start.x] = true;
-                var steps = new[] { Vector2Int.right, Vector2Int.up, Vector2Int.left, Vector2Int.down };
-                while (queue.Count > 0)
-                {
-                    var cell = queue.Dequeue();
-                    for (int d = 0; d < 4; d++)
-                    {
-                        if (!grid.CanStep(cell.x, cell.y, d))
-                            continue;
-                        var next = cell + steps[d];
-                        int index = next.y * grid.Width + next.x;
-                        if (next.x < 0 || next.y < 0 || next.x >= grid.Width || next.y >= grid.Depth || reachable[index] ||
-                            grid.BlockAt(next.x, next.y) != NavigationBlock.None)
-                            continue;
-                        reachable[index] = true;
-                        queue.Enqueue(next);
-                    }
-                }
-            }
+            bool entranceOpen = grid.TryGetCell(entrance, out int startX, out int startZ) && navView.Open(startX, startZ);
+            int entranceArea = entranceOpen ? navView.Area(startX, startZ) : 0;
+            for (int z = 0; z < grid.Depth; z++)
+                for (int x = 0; x < grid.Width; x++)
+                    reachable[z * grid.Width + x] = entranceArea != 0 && navView.Open(x, z) && navView.Area(x, z) == entranceArea;
 
             int walkable = 0, reached = 0, edgeLimited = 0;
             var cellColors = new Color[grid.Width * grid.Depth];
@@ -522,23 +505,16 @@ namespace PWTA.MapTool
                 for (int x = 0; x < grid.Width; x++)
                 {
                     int i = z * grid.Width + x;
-                    NavigationBlock block = grid.BlockAt(x, z);
+                    NavigationBlock block = navView.Reason(x, z);
                     if (block != NavigationBlock.None)
                     {
-                        cellColors[i] = (block & NavigationBlock.Manual) != 0 ? new Color(0.84f, 0.25f, 0.79f) :
-                            (block & NavigationBlock.Hole) != 0 ? new Color(0.24f, 0.52f, 0.9f) :
-                            (block & NavigationBlock.Prefab) != 0 ? new Color(0.87f, 0.28f, 0.27f) : new Color(0.43f, 0.43f, 0.43f);
+                        // Closed cells use the Scene overlay's colours, made opaque over a dark base.
+                        Color overlay = MapNavDebug.CellColor(grid, navView, x, z, MapNavDebugMode.Blocking, occupantsInCell);
+                        cellColors[i] = Color.Lerp(new Color(0.16f, 0.17f, 0.16f), new Color(overlay.r, overlay.g, overlay.b), Mathf.Max(overlay.a, 0.45f) / 0.65f);
                         continue;
                     }
                     walkable++;
-                    bool limited = false;
-                    for (int d = 0; d < 4; d++)
-                    {
-                        int nx = x + (d == 0 ? 1 : d == 2 ? -1 : 0), nz = z + (d == 1 ? 1 : d == 3 ? -1 : 0);
-                        if (nx >= 0 && nz >= 0 && nx < grid.Width && nz < grid.Depth &&
-                            grid.BlockAt(nx, nz) == NavigationBlock.None && !grid.CanStep(x, z, d))
-                            limited = true;
-                    }
+                    bool limited = navView.StepLimited(x, z);
                     if (limited) edgeLimited++;
                     if (reachable[i]) reached++;
                     cellColors[i] = limited ? new Color(0.95f, 0.58f, 0.18f) :
@@ -552,8 +528,9 @@ namespace PWTA.MapTool
                 for (int x = 0; x < width; x++)
                 {
                     var world = new Vector3(origin.x + (x + 0.5f) / width * size.x, 0, origin.z + (z + 0.5f) / height * size.z);
-                    Vector2Int cell = CellOf(grid, map, world);
-                    Color color = cell.x < 0 ? new Color(0.2f, 0.2f, 0.2f) : cellColors[cell.y * grid.Width + cell.x];
+                    grid.ClampCell(world, out int cellX, out int cellZ);
+                    var cell = new Vector2Int(cellX, cellZ);
+                    Color color = cellColors[cell.y * grid.Width + cell.x];
                     color *= Mathf.Lerp(0.8f, 1.05f, Shade(data, x, z, width, height));
                     color.a = 1;
                     pixels[z * width + x] = (Color32)color;
@@ -561,22 +538,13 @@ namespace PWTA.MapTool
 
             // Routes from the entrance to the plaza and each prefab entrance.
             var frame = new Frame(map, data, width, height);
-            var destinations = new List<(string Name, Vector3 Point)>
-                { ("Plaza", new Vector3(navigation.plazaXZ.x, 0, navigation.plazaXZ.y)) };
-            foreach (var placement in map.GetComponentsInChildren<MapPrefabPlacement>())
-                if (placement.Settings.hasEntrance)
-                    destinations.Add((placement.name, placement.EntrancePosition));
             var routes = new List<object>();
-            var path = new List<Vector3>();
-            foreach (var destination in destinations)
+            foreach (var route in MapNavigationAuthoring.CheckConnections(map, profile))
             {
-                bool found = grid.TryFindPath(entrance, destination.Point, path);
-                if (found)
-                    for (int i = 1; i < path.Count; i++)
-                        frame.Line(pixels, path[i - 1], path[i], new Color32(255, 255, 255, 255), 2);
-                Vector2Int cell = CellOf(grid, map, destination.Point);
-                bool destinationReachable = cell.x >= 0 && reachable[cell.y * grid.Width + cell.x];
-                routes.Add(new { name = destination.Name, reachable = found, inReachableArea = destinationReachable });
+                for (int i = 1; i < route.path.Count; i++)
+                    frame.Line(pixels, route.path[i - 1], route.path[i], new Color32(255, 255, 255, 255), 2);
+                bool destinationReachable = grid.TryGetCell(route.destination, out int dx, out int dz) && reachable[dz * grid.Width + dx];
+                routes.Add(new { route.name, route.reachable, inReachableArea = destinationReachable });
             }
 
             legend = new
@@ -584,11 +552,15 @@ namespace PWTA.MapTool
                 green = "walkable and reachable from the entrance",
                 orange = "walkable, but slope or step blocks moving to at least one neighbour",
                 purple = "walkable but NOT reachable from the entrance (look here for breaks)",
-                red = "prefab footprint", blue = "terrain hole", magenta = "manual mask", grey = "map boundary",
+                closedCells = MapNavDebug.Legend(MapNavDebugMode.Blocking),
                 whiteLines = "routes from the entrance"
             };
             metrics = new
             {
+                profile = profile.name,
+                profileRadius = profile.radius,
+                occupants = grid.Objects != null ? grid.Objects.Count : 0,
+                viewBuildMs = Round(navView.buildMilliseconds),
                 cellSize = grid.CellSize,
                 percentWalkable = Round(walkable * 100f / Mathf.Max(1, grid.Width * grid.Depth)),
                 percentOfWalkableReachable = Round(reached * 100f / Mathf.Max(1, walkable)),
@@ -817,15 +789,6 @@ namespace PWTA.MapTool
             Vector3 origin = map.Terrain.GetPosition();
             float u = Mathf.Clamp01((world.x - origin.x) / data.size.x), v = Mathf.Clamp01((world.z - origin.z) / data.size.z);
             return data.GetInterpolatedHeight(u, v);
-        }
-
-        private static Vector2Int CellOf(MapNavigationGrid grid, MapTerrainRoot map, Vector3 world)
-        {
-            // Cell centres are laid out from the grid origin; find the nearest cell by probing the centre of (0,0).
-            Vector3 first = grid.CellCenter(0, 0);
-            int x = Mathf.FloorToInt((world.x - (first.x - grid.CellSize / 2)) / grid.CellSize);
-            int z = Mathf.FloorToInt((world.z - (first.z - grid.CellSize / 2)) / grid.CellSize);
-            return x >= 0 && z >= 0 && x < grid.Width && z < grid.Depth ? new Vector2Int(x, z) : new Vector2Int(-1, -1);
         }
 
         private static Color LayerColor(TerrainLayer layer)

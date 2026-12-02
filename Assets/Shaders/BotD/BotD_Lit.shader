@@ -91,6 +91,10 @@ Shader "BotD/Lit"
         _ShockDamping("Shock Damping (higher settles faster)", Range(0.2, 6)) = 1
         _ShockFrequencyScale("Shock Frequency Scale", Range(0.3, 4)) = 1
 
+        [Header(Character interaction)]
+        // How strongly FoliageInteractor objects (characters, vehicles) push this plant aside. 0 = never.
+        _InteractionResponse("Character Push", Range(0, 3)) = 0
+
         [Header(Unused HDRP inputs kept for the materials)]
         [NoScaleOffset] _ThicknessMap("Thickness Map", 2D) = "white" {}
         [NoScaleOffset] _HeightMap("Height Map", 2D) = "white" {}

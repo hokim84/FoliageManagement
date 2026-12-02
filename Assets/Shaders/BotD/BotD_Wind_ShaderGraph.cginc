@@ -125,6 +125,16 @@ float4 _ShockwaveParams[4];
 float _ShockwaveFrequency;
 float _ShockwaveCount;
 CBUFFER_END
+
+// Foliage pushed aside by characters and vehicles (FoliageInteraction.cs). Each slot is a segment
+// of the path walked: A = (start xyz, radius), B = (end xyz, strength already faded over time),
+// params = (vertical reach, 0, 0, 0). A live interactor that stands still has A == B.
+CBUFFER_START(GlobalFoliageInteraction)
+float4 _FoliagePushA[16];
+float4 _FoliagePushB[16];
+float4 _FoliagePushParams[16];
+float _FoliagePushCount;
+CBUFFER_END
 //
 
 #define WIND_PI 3.1416f
@@ -240,6 +250,72 @@ float3 GetShockwave(float3 pivot) {
 	return sway;
 }
 
+// Per material: how strongly the plant is pushed aside by interactors. 0 (the fallback, used by
+// the old graph shaders) ignores them.
+#ifndef BOTD_INTERACTION_RESPONSE
+#define BOTD_INTERACTION_RESPONSE 0
+#endif
+
+// Where the push peaks, as a fraction of the radius, and how far from the path's centre line
+// plants lean along the direction of travel instead of outward.
+#define PUSH_PEAK      0.4f
+#define PUSH_TRAMPLE   0.55f
+
+// Lean vector at a pivot from the paths of nearby interactors; its length is the lean amount
+// (1 = full lean). It is a continuous field, so a plant never flips while something walks over it:
+//  - outward from the path, 0 on the centre line, peaking at PUSH_PEAK of the radius, 0 at the rim;
+//  - along the direction of travel near the centre line (trampled grass points the way walked).
+// Overlapping segments do not add up beyond the strongest one, so joints show no bumps.
+float3 GetFoliagePush(float3 pivot) {
+	float2 sum = 0;
+	float strongest = 0;
+	int count = (int)_FoliagePushCount;
+	[loop] for (int i = 0; i < count; i++) {
+		float4 a = _FoliagePushA[i];
+		float4 b = _FoliagePushB[i];
+		float reach = max(_FoliagePushParams[i].x, 0.01f);
+		float radius = max(a.w, 0.01f);
+
+		// Closest point on the segment, in XZ; height is interpolated along it.
+		float2 ab = b.xz - a.xz;
+		float segLen = length(ab);
+		float t = segLen > 1e-4f ? saturate(dot(pivot.xz - a.xz, ab) / (segLen * segLen)) : 0.f;
+		float3 closest = lerp(a.xyz, b.xyz, t);
+		float2 delta = pivot.xz - closest.xz;
+		float dist = length(delta);
+		float s = dist / radius;
+		if (s >= 1.f)
+			continue;
+
+		float vertical = saturate(1.f - (abs(pivot.y - closest.y) - reach) / reach);
+		float weight = b.w * vertical;
+
+		float2 outward = dist > 1e-4f ? delta / dist : 0;
+		float outAmount = smoothstep(0.f, PUSH_PEAK, s) * (1.f - smoothstep(PUSH_PEAK, 1.f, s));
+		// The travel direction fades in over the first quarter radius of a fresh segment.
+		float2 along = segLen > 1e-4f ? ab / segLen : 0;
+		float alongAmount = (1.f - smoothstep(0.f, PUSH_TRAMPLE, s)) * saturate(segLen / (0.25f * radius));
+
+		float2 v = (outward * outAmount + along * alongAmount) * weight;
+		sum += v;
+		strongest = max(strongest, length(v));
+	}
+	float len = length(sum);
+	if (len > strongest)
+		sum *= strongest / len;
+	return float3(sum.x, 0, sum.y);
+}
+
+// Tilt for the push: proportional to the lean amount (no soft saturation), at most maxAngle.
+float4 FoliagePushQuat(float3 push, float3 fwd, float maxAngle) {
+	float mag = length(push);
+	float3 axis = cross(fwd, push / max(mag, 1e-4f));
+	float axisLen = length(axis);
+	if (mag < 1e-4f || axisLen < 1e-4f)
+		return float4(0, 0, 0, 1);
+	return QuaternionFromAxisAngle(axis / axisLen, maxAngle * saturate(mag) * axisLen);
+}
+
 // How far the sway tilts a part of the plant. Full-strength sway reaches about maxAngle (radians)
 // and very large sways saturate softly.
 float4 ShockwaveQuat(float3 sway, float3 fwd, float maxAngle) {
@@ -262,6 +338,8 @@ float ShockwaveFlutterBoost(float3 sway) {
 #define SHOCK_ANGLE_LV0    0.60f
 #define SHOCK_ANGLE_LV1    0.80f
 #define SHOCK_ANGLE_SINGLE 0.90f
+// Maximum tilt (radians) of a fully pushed plant, before the per-vertex distance scale.
+#define PUSH_ANGLE_SINGLE  2.0f
 
 float3 GetWindDirection(float3 worldPivot) {
     return normalize(_WindDirection + frac(float3(worldPivot.x, 0, worldPivot.z)) * 0.2f - 0.1f);
@@ -418,8 +496,10 @@ void AnimateVegetationSinglePivot(float3 worldPos, float3 worldNrm, float3 world
 	float vertexFlutterPhase = dot(worldPos, _WindFlutterPhase / relativeObjectScale);
     	float windFlutterCos = cos(WIND_PI2 * (time + timeNudge + vertexFlutterPhase) / (_WindFlutterGustVariancePeriod * _WindFlutterPeriodScale));
     	float3 shock = GetShockwave(worldElementPivot);
+    	float3 push = GetFoliagePush(worldElementPivot) * BOTD_INTERACTION_RESPONSE;
     	float windFlutterStrength = distScale * _WindFlutterElasticity * _WindFlutterScale * (_WindFlutterStrength + saturate((max(0.f, windGust) - _WindFlutterGustStrengthOffset) / _WindFlutterGustStrengthScale) * _WindFlutterGustStrength);
-    	windFlutterStrength *= ShockwaveFlutterBoost(shock);
+    	// A passing wave makes leaves rustle harder; a plant held down by a push rustles less.
+    	windFlutterStrength *= ShockwaveFlutterBoost(shock) * (1.f - 0.6f * saturate(length(push)));
     	worldPos += windAxis * windFlutterCos * windFlutterStrength * relativeObjectScale;
 
 	float perpendicularFactor = dot(worldElementPivotFwd, windRight);
@@ -430,6 +510,7 @@ void AnimateVegetationSinglePivot(float3 worldPos, float3 worldNrm, float3 world
 
 	float4 windQuat = QuaternionFromAxisAngle(windAxis, windRotAngle);
 	windQuat = QuaternionMultiply(ShockwaveQuat(shock, worldElementPivotFwd, SHOCK_ANGLE_SINGLE * distScale), windQuat);
+	windQuat = QuaternionMultiply(FoliagePushQuat(push, worldElementPivotFwd, PUSH_ANGLE_SINGLE * distScale), windQuat);
 
     worldPosOut = QuaternionRotatePointAbout(worldPos.xyz, worldElementPivot, windQuat);
     worldNrmOut = QuaternionRotateVector(worldNrm, windQuat);

@@ -459,6 +459,7 @@ Material:
     - _HorizonFade: 1
     - _IOR: 1
     - _InitialBend: 1
+    - _InteractionResponse: 0.6
     - _InvTilingScale: 1
     - _Ior: 1
     - _IridescenceMask: 1

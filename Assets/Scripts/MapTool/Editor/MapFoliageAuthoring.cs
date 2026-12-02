@@ -21,15 +21,9 @@ namespace PWTA.MapTool
         {
             TerrainData data = RequireLayer(map, layer);
             Rect area = rule.normalizedBounds;
-            if (!layer.HasRegion(rule.Id) || !(area.xMin >= 0 && area.yMin >= 0 &&
-                area.xMax <= 1 && area.yMax <= 1 && area.width > 0 && area.height > 0) ||
-                !(rule.minimumSpacing >= 0.15f && float.IsFinite(rule.minimumSpacing)) ||
-                !(rule.density >= 0 && rule.density <= 1) || !(rule.maximumSlope >= 0 && rule.maximumSlope <= 90) ||
-                !(rule.scaleRange.x > 0 && rule.scaleRange.y >= rule.scaleRange.x && float.IsFinite(rule.scaleRange.y)) ||
-                !(rule.clustering >= 0 && rule.clustering <= 1) || !(rule.clusterScale >= 1 && float.IsFinite(rule.clusterScale)) ||
-                !(rule.edgeFalloff >= 0 && float.IsFinite(rule.edgeFalloff)))
-                throw new ArgumentException("Check the region bounds, density, slope, spacing, scale, clustering and edge falloff values.");
-            ValidatePrefab(rule.prefab);
+            if (!layer.HasRegion(rule.Id))
+                throw new ArgumentException("The region does not belong to this foliage layer.");
+            ValidateRegion(rule);
             int channel = Array.IndexOf(data.terrainLayers, rule.surface);
             if (rule.surface == null || channel < 0)
                 throw new ArgumentException("Select a Terrain Layer assigned to this terrain.");
@@ -49,12 +43,20 @@ namespace PWTA.MapTool
                 footprints.Add((placement.FootprintCorners(), placement.Settings.foliageExclusion));
             MapRoad[] roads = map.GetComponentsInChildren<MapRoad>();
             var occupied = new Dictionary<Vector2Int, List<Vector2>>();
-            foreach (var instance in layer.Manual)
+            foreach (var instance in layer.AllInstances(exceptRegion: rule.Id))
                 Occupy(occupied, XZ(instance.position), minSpacing);
-            foreach (var batch in layer.Baked)
-                if (batch.regionId != rule.Id && layer.HasRegion(batch.regionId))
-                    foreach (var instance in batch.instances)
-                        Occupy(occupied, XZ(instance.position), minSpacing);
+            // Prefab tree objects keep their space and a clearance circle. This region's own untouched objects are
+            // about to be replaced, so they do not count.
+            var clearances = new List<(Vector2 Center, float Radius)>();
+            foreach (var tree in map.GetComponentsInChildren<MapFoliageTreeObject>(true))
+            {
+                if (tree.RegionId == rule.Id && !tree.KeepOnRegenerate)
+                    continue;
+                Vector2 center = XZ(tree.transform.position);
+                Occupy(occupied, center, minSpacing);
+                if (tree.Clearance > 0)
+                    clearances.Add((center, tree.Clearance));
+            }
 
             // The rule seed is mixed with the region ID so regions that share the default seed differ.
             var random = new System.Random(rule.seed ^ StableHash(rule.Id));
@@ -79,6 +81,7 @@ namespace PWTA.MapTool
 
                 if (layer.exclusionZonesXZ.Exists(rect => rect.Contains(point)) ||
                     footprints.Exists(footprint => NearFootprint(point, footprint.Corners, footprint.Padding)) ||
+                    clearances.Exists(clearance => (clearance.Center - point).sqrMagnitude < clearance.Radius * clearance.Radius) ||
                     Array.Exists(roads, road => road.Covers(point)) ||
                     IsOccupied(occupied, point, minSpacing))
                     continue;
@@ -205,17 +208,95 @@ namespace PWTA.MapTool
             }
         }
 
+        /// <summary>Most prefab objects one region may create; denser foliage belongs in the layer or on the terrain.</summary>
+        public const int MaximumObjects = 5000;
+
         public static int Generate(MapTerrainRoot map, MapFoliageLayer layer, MapFoliageRegion rule)
         {
             var result = Preview(map, layer, rule);
+            if (rule.output == MapFoliageOutput.PrefabObjects && result.Count > MaximumObjects)
+                throw new ArgumentException($"This region would create {result.Count} prefab objects (limit {MaximumObjects}). " +
+                    "Use the Instanced output for dense foliage, or raise the spacing.");
+            Undo.IncrementCurrentGroup();
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Generate foliage region");
             Undo.RegisterCompleteObjectUndo(layer, "Generate foliage region");
-            layer.Replace(rule.Id, result);
+            if (rule.output == MapFoliageOutput.PrefabObjects)
+            {
+                var root = GetOrCreateTreeRoot(map);
+                RemoveGeneratedObjects(root, rule.Id);
+                layer.Replace(rule.Id, new List<MapFoliageInstance>());
+                foreach (var instance in result)
+                    SpawnObject(root, rule, instance);
+            }
+            else
+            {
+                // The region may have been a prefab-object region before; drop its untouched objects.
+                var root = FindTreeRoot(map);
+                if (root != null)
+                    RemoveGeneratedObjects(root, rule.Id);
+                layer.Replace(rule.Id, result);
+            }
+            Undo.CollapseUndoOperations(undoGroup);
             Changed(layer);
             return result.Count;
         }
 
+        public static MapFoliageTreeRoot FindTreeRoot(MapTerrainRoot map) =>
+            map.GetComponentInChildren<MapFoliageTreeRoot>(true);
+
+        /// <summary>Returns the map's Foliage Trees root, creating it (directly under the map root) when missing.</summary>
+        public static MapFoliageTreeRoot GetOrCreateTreeRoot(MapTerrainRoot map)
+        {
+            MapWorkspace.GetData(map);
+            var existing = FindTreeRoot(map);
+            if (existing != null)
+                return existing;
+            var go = new GameObject(MapFoliageTreeRoot.RootName);
+            Undo.RegisterCreatedObjectUndo(go, "Create Foliage Trees root");
+            go.transform.SetParent(map.transform, false);
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
+            return Undo.AddComponent<MapFoliageTreeRoot>(go);
+        }
+
+        /// <summary>Spawns one prefab instance for a generated foliage instance and marks it for its region.</summary>
+        internal static MapFoliageTreeObject SpawnObject(MapFoliageTreeRoot root, MapFoliageRegion rule, MapFoliageInstance instance) =>
+            SpawnObject(root, instance.prefab, instance.position, instance.yaw, instance.scale, rule.Id, rule.objectClearance);
+
+        public static MapFoliageTreeObject SpawnObject(MapFoliageTreeRoot root, GameObject prefab, Vector3 position,
+            float yaw, float scale, string regionId, float clearance)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform);
+            if (go == null)
+                throw new InvalidOperationException($"Unity could not instantiate '{prefab.name}'.");
+            go.transform.SetPositionAndRotation(position, Quaternion.Euler(0, yaw, 0));
+            go.transform.localScale = MapFoliagePrefabs.WorldScale(prefab, scale, scale);
+            var marker = go.AddComponent<MapFoliageTreeObject>();
+            marker.Initialize(regionId, clearance);
+            Undo.RegisterCreatedObjectUndo(go, "Spawn foliage object");
+            return marker;
+        }
+
+        /// <summary>Destroys the region's generated objects that the author has not moved, pinned or otherwise edited.</summary>
+        internal static int RemoveGeneratedObjects(MapFoliageTreeRoot root, string regionId)
+        {
+            int removed = 0;
+            foreach (var tree in root.GetComponentsInChildren<MapFoliageTreeObject>(true))
+            {
+                if (tree.RegionId != regionId || tree.KeepOnRegenerate)
+                    continue;
+                Undo.DestroyObjectImmediate(tree.gameObject);
+                removed++;
+            }
+            return removed;
+        }
+
         public static void AddRegion(MapTerrainRoot map, MapFoliageRegion rule)
         {
+            ValidateRegion(rule);
             var layer = GetOrCreate(map);
             Undo.RecordObject(layer, "Add foliage region");
             layer.AddRegion(rule);
@@ -225,12 +306,8 @@ namespace PWTA.MapTool
         public static void AddManual(MapTerrainRoot map, IEnumerable<MapFoliageInstance> instances)
         {
             var incoming = new List<MapFoliageInstance>(instances);
-            foreach (var instance in incoming)
-            {
-                if (!(instance.scale > 0 && float.IsFinite(instance.scale)) || !float.IsFinite(instance.yaw) ||
-                    !float.IsFinite(instance.position.x) || !float.IsFinite(instance.position.y) || !float.IsFinite(instance.position.z))
-                    throw new ArgumentException("A foliage instance has an invalid position, rotation or scale.");
-            }
+            if (incoming.Exists(instance => !instance.IsValid))
+                throw new ArgumentException("A foliage instance has an invalid position, rotation or scale.");
             var layer = GetOrCreate(map);
             Undo.RegisterCompleteObjectUndo(layer, "Add manual foliage");
             layer.AddManual(incoming);
@@ -247,6 +324,21 @@ namespace PWTA.MapTool
             layer.Exclude(worldXZ);
             Changed(layer);
         }
+
+        /// <summary>Throws when the region's settings or prefab cannot generate foliage.</summary>
+        public static void ValidateRegion(MapFoliageRegion rule)
+        {
+            string problem = rule.Problem();
+            if (problem != null)
+                throw new ArgumentException(problem);
+            ValidatePrefab(rule.prefab);
+        }
+
+        /// <summary>
+        /// Why <paramref name="prefab"/> cannot be baked into terrain trees, or null. Generation still works; the terrain
+        /// bake skips such prefabs, so prefab-object regions warn about it.
+        /// </summary>
+        public static string TerrainTreeProblem(GameObject prefab) => MapFoliageTerrainBake.TerrainTreeProblem(prefab);
 
         public static void ValidatePrefab(GameObject prefab)
         {

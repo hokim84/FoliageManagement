@@ -1,0 +1,268 @@
+{
+  "assetCategories": {
+    "imperfection": {
+      "other": {}
+    }
+  },
+  "averageColor": "#808080",
+  "categories": [
+    "surface",
+    "Imperfections",
+    "Concrete"
+  ],
+  "comp_version": 1,
+  "description": "",
+  "environment": {
+    "biome": "undefined",
+    "region": "undefined"
+  },
+  "highest_available_res": 8192,
+  "id": "tedldijc",
+  "json": {
+    "contentLength": 5686,
+    "uri": "tedldijc.json"
+  },
+  "maps": [
+    {
+      "averageColor": "#6B6B6B",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 132894457,
+      "maxIntensity": 193,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Gloss",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "tedldijc_8K_Gloss.exr"
+    },
+    {
+      "averageColor": "#6B6B6B",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 45271316,
+      "maxIntensity": 193,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Gloss",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "tedldijc_8K_Gloss.jpg"
+    },
+    {
+      "averageColor": "#949494",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 115342042,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 62,
+      "name": "Roughness",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "tedldijc_8K_Roughness.exr"
+    },
+    {
+      "averageColor": "#949494",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 44854744,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 62,
+      "name": "Roughness",
+      "physicalSize": "1x1",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "tedldijc_8K_Roughness.jpg"
+    }
+  ],
+  "meta": [
+    {
+      "key": "scanArea",
+      "name": "Scan Area",
+      "value": "1x1 m"
+    },
+    {
+      "key": "height",
+      "name": "Height",
+      "value": "20 m"
+    },
+    {
+      "key": "tileable",
+      "name": "Tileable",
+      "value": true
+    },
+    {
+      "key": "texelDensity",
+      "name": "Texel Density",
+      "value": "8192 px/m"
+    },
+    {
+      "key": "calibration",
+      "name": "Calibration",
+      "value": "GretagMacbeth ColorChecker Color Rendition Chart"
+    },
+    {
+      "key": "scanner",
+      "name": "Scanner",
+      "value": "MKX"
+    }
+  ],
+  "models": [],
+  "name": "Concrete",
+  "pack": null,
+  "physicalSize": null,
+  "points": 1,
+  "previews": {
+    "images": [
+      {
+        "contentLength": 152186,
+        "resolution": "360x360",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "tedldijc_Grid_360.png"
+      },
+      {
+        "contentLength": 206367,
+        "resolution": "420x420",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "tedldijc_Grid_420.png"
+      },
+      {
+        "contentLength": 596431,
+        "resolution": "720x720",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "tedldijc_Grid_720.png"
+      },
+      {
+        "contentLength": 810908,
+        "resolution": "840x840",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "tedldijc_Grid_840.png"
+      },
+      {
+        "contentLength": 1607029,
+        "resolution": "1440x768",
+        "tags": [
+          "preview"
+        ],
+        "uri": "tedldijc_Popup_1440.png"
+      },
+      {
+        "contentLength": 3005236,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview"
+        ],
+        "uri": "tedldijc_Popup_1920.png"
+      },
+      {
+        "contentLength": 6373465,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "tedldijc_Popup_2880.png"
+      },
+      {
+        "contentLength": 11946552,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "tedldijc_Popup_3840.png"
+      }
+    ],
+    "relativeSize": "1x1",
+    "scaleReferences": []
+  },
+  "process_date": "2024-04-17 10:44:55",
+  "properties": [],
+  "referencePreviews": {
+    "maps": [],
+    "models": []
+  },
+  "references": [],
+  "revised": false,
+  "semanticTags": {
+    "3d_mesh": [],
+    "architectural_style": {},
+    "asset_type": "imperfection",
+    "contains": [
+      "concrete"
+    ],
+    "industry": [
+      "archviz",
+      "games",
+      "VFX"
+    ],
+    "latin_name": [],
+    "locations": {
+      "Global": {
+        "Global": {}
+      }
+    },
+    "maxSize": 1,
+    "minSize": 1,
+    "name": "Concrete",
+    "resolution": 8192,
+    "season": [],
+    "subject_matter": "manmade"
+  },
+  "tags": [
+    "surface imperfection",
+    "archviz"
+  ],
+  "texelDensity": 8192,
+  "texture_type": "basic",
+  "ue_plugin_archives": [
+    {
+      "contentLength": 77779660,
+      "gltfVersion": "2.0",
+      "tier": 0,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_0/tedldijc_tier_0.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 21632238,
+      "gltfVersion": "2.0",
+      "tier": 1,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_1/tedldijc_tier_1.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 5633876,
+      "gltfVersion": "2.0",
+      "tier": 2,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_2/tedldijc_tier_2.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 2070267,
+      "gltfVersion": "2.0",
+      "tier": 3,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_3/tedldijc_tier_3.zip",
+      "version": 1
+    }
+  ],
+  "version": 2
+}

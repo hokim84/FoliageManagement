@@ -14,6 +14,14 @@ namespace PWTA.MapTool
         [OneTimeSetUp]
         public void SaveTestRunnerScene()
         {
+            // Host scenes of interrupted runs are never torn down; remove any that are not open.
+            foreach (string guid in AssetDatabase.FindAssets("MapTestHost- t:Scene", new[] { "Assets" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.StartsWith("Assets/MapTestHost-", StringComparison.Ordinal) && !SceneManager.GetSceneByPath(path).isLoaded)
+                    AssetDatabase.DeleteAsset(path);
+            }
+
             var scene = SceneManager.GetActiveScene();
             if (!string.IsNullOrEmpty(scene.path))
                 return;

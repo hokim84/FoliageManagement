@@ -55,13 +55,7 @@ namespace PWTA.MapTool
             }
             finally
             {
-                string path = $"{MapWorkspace.MapsFolder}/{name}/{name}.unity";
-                if (original.IsValid() && original.isLoaded)
-                    SceneManager.SetActiveScene(original);
-                var scene = SceneManager.GetSceneByPath(path);
-                if (scene.isLoaded)
-                    EditorSceneManager.CloseScene(scene, true);
-                AssetDatabase.DeleteAsset($"{MapWorkspace.MapsFolder}/{name}");
+                MapTestMaps.CloseCommandMap(original, name);
             }
         }
 

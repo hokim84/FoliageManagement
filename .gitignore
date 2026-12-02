@@ -55,3 +55,7 @@ crashlytics-buildid.txt
 # Unused 190 MB import, over GitHub's 100 MB file limit
 /Assets/Maps/pine_sapling_medium/pine_sapling_medium_1k.fbx
 /Assets/Maps/pine_sapling_medium/pine_sapling_medium_1k.fbx.meta
+
+# Megascans download archives (extracted next to them; the extracted textures are what maps use)
+/Assets/Maps/Surfaces/*.zip
+/Assets/Maps/Surfaces/*.zip.meta

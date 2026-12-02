@@ -22,7 +22,8 @@ namespace PWTA.MapTool
             [CliArg("distance", "view mode: camera distance in meters from the target (0 = fit the map)")] float distance = 0,
             [CliArg("target", "view mode: world \"x,z\" in meters to look at (default map centre)")] string target = null,
             [CliArg("output_path", "Optional PNG path (absolute or project-relative). When set the image is saved and not returned inline unless include_image is true.")] string outputPath = null,
-            [CliArg("include_image", "Return the image inline even when output_path is set")] bool includeImage = false)
+            [CliArg("include_image", "Return the image inline even when output_path is set")] bool includeImage = false,
+            [CliArg("profile", "navigation mode: navigation profile to show (Character, Vehicle...; default the first)")] string profile = null)
         {
             var map = Active(out _);
             Vector2? focus = null;
@@ -40,7 +41,7 @@ namespace PWTA.MapTool
                 azimuth = azimuth, elevation = elevation, distance = distance,
                 target = focus
             };
-            var result = MapCapture.Capture(map, mode, size, overlay, view);
+            var result = MapCapture.Capture(map, mode, size, overlay, view, profile);
             string saved = string.IsNullOrWhiteSpace(outputPath) ? null : MapCapture.Save(result.png, outputPath);
             bool inline = saved == null || includeImage;
             return new

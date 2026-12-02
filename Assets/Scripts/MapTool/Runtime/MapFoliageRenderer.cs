@@ -62,6 +62,16 @@ namespace PWTA.MapTool
         {
             if (layer == null || !gameObject.scene.isLoaded || camera.cameraType == CameraType.Preview)
                 return;
+            if (layer.TerrainBaked)
+            {
+                // The foliage is drawn as terrain trees; free the GPU buffers instead of drawing twice.
+                if (batches.Count > 0)
+                {
+                    Clear();
+                    Invalidate();
+                }
+                return;
+            }
             if (revision != layer.Revision)
             {
                 Rebuild();
@@ -92,10 +102,7 @@ namespace PWTA.MapTool
         {
             Clear();
             var groups = new Dictionary<GameObject, List<Matrix4x4>>();
-            AddInstances(groups, layer.Manual);
-            foreach (MapFoliageBake batch in layer.Baked)
-                if (layer.HasRegion(batch.regionId))
-                    AddInstances(groups, batch.instances);
+            AddInstances(groups, layer.AllInstances());
 
             foreach (var pair in groups)
             {
@@ -105,8 +112,7 @@ namespace PWTA.MapTool
                     Mesh mesh = filter.sharedMesh;
                     if (mesh == null || renderer == null)
                         continue;
-                    Matrix4x4 local = Matrix4x4.Scale(pair.Key.transform.localScale) *
-                        pair.Key.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                    Matrix4x4 local = MapFoliagePrefabs.ChildMatrix(pair.Key, filter.transform);
                     var materials = renderer.sharedMaterials;
                     for (int submesh = 0; submesh < Mathf.Min(mesh.subMeshCount, materials.Length); submesh++)
                     {

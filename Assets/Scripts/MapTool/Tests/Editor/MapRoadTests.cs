@@ -22,7 +22,7 @@ namespace PWTA.MapTool
                 var map = MapWorkspace.ActiveMap;
                 Terrain terrain = map.Terrain;
                 var added = MapPipelineCommands.AddRoad("10,20; 60,64; 110,100", width: 5, profile: "rutted");
-                string id = Read<string>(Read<object>(added, "road"), "id");
+                string id = MapTestMaps.Read<string>(MapTestMaps.Read<object>(added, "road"), "id");
                 var road = MapRoadAuthoring.Find(map, id);
                 Assert.That(road.Mesh, Is.Not.Null);
                 Assert.That(road.Mesh.vertexCount, Is.GreaterThan(100));
@@ -57,7 +57,7 @@ namespace PWTA.MapTool
 
                 // Foliage stays off the road; navigation walks on its surface.
                 var region = MapPipelineCommands.AddFoliageRegion("Meadow", "meadow_grass", 0, spacing: 1.5f, seed: 7);
-                MapPipelineCommands.BakeFoliage(Read<string>(region, "id"));
+                MapPipelineCommands.BakeFoliage(MapTestMaps.Read<string>(region, "id"));
                 var instances = map.GetComponent<MapFoliageLayer>().Baked.SelectMany(batch => batch.instances).ToArray();
                 Assert.That(instances.Length, Is.GreaterThan(100));
                 Assert.That(instances.Any(instance => road.Covers(new Vector2(instance.position.x, instance.position.z))), Is.False);
@@ -78,21 +78,9 @@ namespace PWTA.MapTool
             }
             finally
             {
-                string path = $"{MapWorkspace.MapsFolder}/{name}/{name}.unity";
-                if (original.IsValid() && original.isLoaded)
-                    SceneManager.SetActiveScene(original);
-                var scene = SceneManager.GetSceneByPath(path);
-                if (scene.isLoaded)
-                    EditorSceneManager.CloseScene(scene, true);
-                AssetDatabase.DeleteAsset($"{MapWorkspace.MapsFolder}/{name}");
+                MapTestMaps.CloseCommandMap(original, name);
             }
         }
 
-        private static T Read<T>(object result, string name)
-        {
-            var type = result.GetType();
-            object value = type.GetProperty(name)?.GetValue(result) ?? type.GetField(name)?.GetValue(result);
-            return (T)value;
-        }
     }
 }

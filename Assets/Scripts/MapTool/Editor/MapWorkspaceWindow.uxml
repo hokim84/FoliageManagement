@@ -84,12 +84,13 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:Foldout>
-                <ui:Foldout name="foliageTools" text="Grass Builder" value="false" class="tool-foldout">
+                <ui:Foldout name="foliageTools" text="Foliage" value="false" class="tool-foldout">
                     <ui:VisualElement class="button-row">
                         <ui:Button name="selectFoliageRules" text="Edit foliage rules" />
                         <ui:Button name="sampleFoliageRules" text="Add sample regions" />
                     </ui:VisualElement>
                     <ui:DropdownField name="foliageRegion" label="Region" />
+                    <ui:EnumField name="foliageOutput" label="Output" />
                     <ui:VisualElement class="button-row">
                         <ui:Button name="previewFoliage" text="Count candidates" />
                         <ui:Button name="generateFoliage" text="Generate region" />
@@ -100,20 +101,26 @@
                         <ui:Button name="plantFoliage" text="Plant at view center" />
                         <ui:Button name="excludeFoliage" text="Exclude at view center" />
                     </ui:VisualElement>
+                    <ui:Label text="Terrain trees draw about twice as fast; bake when the layout is final." class="map-path" />
+                    <ui:VisualElement class="button-row">
+                        <ui:Button name="bakeTerrainTrees" text="Bake to terrain" />
+                        <ui:Button name="unbakeTerrainTrees" text="Unbake" />
+                        <ui:Button name="selectTreeRoot" text="Tree root" />
+                    </ui:VisualElement>
                 </ui:Foldout>
                 <ui:Foldout name="navigationTools" text="Navigation" value="false" class="tool-foldout">
                     <ui:VisualElement class="button-row">
                         <ui:Button name="navigationSettings" text="Edit grid settings" />
                         <ui:Button name="bakeNavigation" text="Bake grid" />
                     </ui:VisualElement>
-                    <ui:Toggle name="showNavigation" label="Show blocked cells in Scene view" />
-                    <ui:Label text="Red: prefab. Blue: hole. Magenta: manual mask. Orange: slope or step." class="map-path" />
+                    <ui:Toggle name="showNavigation" label="Show navigation grid overlay" />
+                    <ui:Label text="Profile, colour mode and legend: Navigation Grid panel in the Scene view." class="map-path" />
                     <ui:Vector2Field name="routeFrom" label="Start (world XZ)" />
                     <ui:Vector2Field name="routeTo" label="End (world XZ)" />
                     <ui:Button name="findRoute" text="Preview route" />
                     <ui:Button name="checkRoutes" text="Check plaza and prefab entrances" />
-                    <ui:FloatField name="manualBlockWidth" label="Manual mask width (m)" value="4" />
-                    <ui:Button name="blockAtPivot" text="Add mask at Scene view center" />
+                    <ui:FloatField name="manualBlockWidth" label="Manual block width (m)" value="4" />
+                    <ui:Button name="blockAtPivot" text="Add manual block at Scene view center" />
                     <ui:EnumField name="playTesterBody" label="Play tester" />
                     <ui:Button name="addPlayTester" text="Add play tester at entrance" />
                     <ui:Label text="Press Play: WASD or left click to move on the grid, Tab switches body, G shows the grid." class="map-path" />

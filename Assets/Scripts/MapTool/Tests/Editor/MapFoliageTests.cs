@@ -13,33 +13,16 @@ namespace PWTA.MapTool
         [Test]
         public void RegenerationKeepsManualEditsAndOtherRegionsAfterLayerReorder()
         {
-            string name = $"FoliageTest-{Guid.NewGuid():N}";
-            Scene previous = SceneManager.GetActiveScene();
-            Scene scene = default;
-            try
+            MapTestMaps.WithFlatMap("FoliageTest", f =>
             {
-                var recipe = TerrainHeightRecipe.Default;
-                recipe.amplitude = 0;
-                string path = MapWorkspace.Create(name, 129, recipe);
-                scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
-                SceneManager.SetActiveScene(scene);
-                var map = MapWorkspace.ActiveMap;
-                var data = map.Terrain.terrainData;
-                GameObject source = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                GameObject prefab;
-                try
-                {
-                    prefab = PrefabUtility.SaveAsPrefabAsset(source, $"{MapWorkspace.MapsFolder}/{name}/Test.prefab");
-                }
-                finally
-                {
-                    UnityEngine.Object.DestroyImmediate(source);
-                }
+                var map = f.Map;
+                var data = f.Data;
+                var prefab = f.Prefab("Test");
                 var palette = ScriptableObject.CreateInstance<MapPrefabPalette>();
                 var entry = new MapPrefabEntry { prefab = prefab };
                 entry.settings.foliageExclusion = 2;
                 palette.Add(entry);
-                AssetDatabase.CreateAsset(palette, $"{MapWorkspace.MapsFolder}/{name}/Palette.asset");
+                AssetDatabase.CreateAsset(palette, $"{f.Folder}/Palette.asset");
                 MapPrefabAuthoring.SetPalette(map, palette);
                 MapPrefabAuthoring.Place(map, entry.Id, new Vector3(20, 0, 70), 45);
 
@@ -83,23 +66,12 @@ namespace PWTA.MapTool
                         Assert.That(road.Contains(point), Is.False);
                         Assert.That(Vector2.Distance(point, new Vector2(20, 70)), Is.GreaterThanOrEqualTo(2.9f));
                     }
-                MapWorkspace.Save(map);
-                EditorSceneManager.CloseScene(scene, true);
-                scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
-                SceneManager.SetActiveScene(scene);
-                var restored = MapWorkspace.ActiveMap.GetComponent<MapFoliageLayer>();
+                f.Reopen();
+                var restored = f.Map.GetComponent<MapFoliageLayer>();
                 Assert.That(restored.Manual, Is.EqualTo(new[] { manual }));
                 Assert.That(restored.exclusionZonesXZ, Is.EqualTo(new[] { road }));
                 Assert.That(restored.Baked.Single(batch => batch.regionId == south.Id).instances, Is.EqualTo(originalSouth));
-            }
-            finally
-            {
-                if (previous.IsValid() && previous.isLoaded)
-                    SceneManager.SetActiveScene(previous);
-                if (scene.IsValid() && scene.isLoaded)
-                    EditorSceneManager.CloseScene(scene, true);
-                AssetDatabase.DeleteAsset($"{MapWorkspace.MapsFolder}/{name}");
-            }
+            });
         }
     }
 }

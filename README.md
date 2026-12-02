@@ -1,51 +1,100 @@
 # Planting Day Map Tool
 
-LLM과 MCP로 자연어 프롬프트만으로 Unity 맵을 만들고 수정하는 프로젝트입니다.
-사람이 에디터에서 하는 맵 제작 기능을 같은 로직으로 MCP 명령(`map_*`)에 노출합니다.
+LLM과 MCP를 써서 자연어 프롬프트만으로 Unity 맵을 만들고 고치는 프로젝트입니다.
+사람이 에디터에서 쓰는 맵 제작 기능을 같은 로직 그대로 MCP 명령(`map_*`)으로 제공합니다.
 
 - Unity 6 (6000.6.9f1), URP 17.6
-- 지형은 Unity Terrain(높이맵 기반)을 사용합니다.
+- 지형: Unity Terrain(높이맵)
 - 맵 하나는 Unity 씬 하나로 저장합니다.
 
-설계와 결정 사항은 [docs/map-tool-spec.md](docs/map-tool-spec.md)에, 코드·UX 리뷰는 [docs/review-report.md](docs/review-report.md)에 있습니다.
+| 문서 | 내용 |
+| --- | --- |
+| [docs/map-tool-spec.md](docs/map-tool-spec.md) | 현재 설계와 동작 |
+| [docs/changelog.md](docs/changelog.md) | 변경 이력과 측정·검증 기록 |
+| [docs/review-report.md](docs/review-report.md) | 2026-11-30 코드·UX 리뷰(당시 기준) |
 
 ## 구성
 
 | 위치 | 내용 |
 | --- | --- |
-| `Assets/Scripts/MapTool/Runtime` | 맵 루트, 식생 레이어와 GPU 인스턴싱 렌더러, 길(Road), 이동 그리드와 A*, 플레이 테스터, 커스텀 지형 셰이더 |
-| `Assets/Scripts/MapTool/Editor` | Map Workspace 창, Map Resource Manager, 지형·표면·식생·길·내비게이션 저작 코드, MCP 명령(`map_*`) |
-| `Assets/Scripts/MapTool/Tests` | Edit 모드 테스트 |
-| `Assets/Map Resources` | 공용 리소스 카탈로그(`Map Resource Catalog.asset`)와 리소스 프리팹, Terrain Layer |
+| `Assets/Scripts/MapTool/Runtime` | 맵 루트, 식생 레이어와 렌더러, 길, 네비게이션 그리드·프로필·A*, Nav Footprint, 플레이 테스터, 지면 효과 |
+| `Assets/Scripts/MapTool/Editor` | Map Workspace 창, Map Resource Manager, 지형·표면·배치·식생·길·네비게이션 저작 코드, MCP 명령 |
+| `Assets/Scripts/MapTool/Tests` | Edit 모드 테스트(공용 픽스처 `MapTestMaps`) |
+| `Assets/Map Resources` | 리소스 카탈로그, 리소스 프리팹과 Terrain Layer, 새 맵의 기본 표면(`Default Surfaces`) |
 | `Assets/Art/Environment` | 환경 아트(나무, 바위, 식생). 카탈로그에 등록되어 있습니다. |
-| `Assets/Maps` | 예제와 테스트 맵 |
+| `Assets/Maps` | 예제 맵(Mountain Stream Valley, Pine Forest Test)과 샘플 |
 
 ## 에디터 메뉴
 
-메뉴는 **Playwith → TA → Map Tool** 아래에 있습니다.
+모든 메뉴는 **Map Tool** 아래에 있습니다.
 
-- **Map Workspace**: 새 맵 생성, 지형, 표면 페인팅, 프리팹 배치, 식생 규칙, 길, 내비게이션, 저장
-- **Map Resource Manager**: 프리팹과 Terrain Layer를 분류·테마·기후·태그로 관리하는 카탈로그
-- **Open Terrain Surface Test**: 표면과 바퀴자국 검증 씬
+- **Map Workspace**: 새 맵 만들기와 다음 패널
+  - 지형, 표면 페인팅, 지면 프리셋, 분위기
+  - 프리팹 배치, 길
+  - 식생: 지역 생성, 수동 심기·제외, 터레인 나무 굽기
+  - 네비게이션: 굽기, 경로 확인, 플레이 테스터
+- **Map Resource Manager**: 프리팹과 Terrain Layer를 분류·테마·기후·태그로 관리하는 카탈로그입니다.
+- **Navigation Grid Overlay**: Scene 뷰에 네비게이션 그리드를 겹쳐 그립니다.
+  - Scene 뷰의 "Navigation Grid" 패널에서 고르는 것: 프로필, 표시 모드(Blocking/Surface/Cost/Cover/Slope), 반경, 점유자 외곽선, 마우스 아래 칸 정보
+
+## 주요 기능
+
+- **지형과 표면**
+  - 시드 기반 높이 생성 또는 RAW16 가져오기, 평탄화 영역
+  - Terrain Layer 4개 페인팅과 경계 자연화
+  - 지면 프리셋(마른 흙, 젖은 흙, 검은 뻘, 침수)과 분위기 프리셋
+- **길**: 지형을 깎지 않는 스플라인 메시입니다. 식생 생성과 네비게이션이 길을 인식합니다.
+- **프리팹 배치**: 팔레트 검색, 바닥 면적·경사·겹침 검사, 출입구 지정, 잠금을 지원합니다.
+- **식생**: 같은 지역 규칙(시드, 밀도, 간격, 군락)으로 세 가지 방식 중 하나를 고릅니다.
+
+  | 방식 | 쓰는 경우 |
+  | --- | --- |
+  | **레이어 인스턴스**(Output: Instanced) | 잔디처럼 많고 하나씩 고칠 필요가 없는 식생 |
+  | **프리팹 오브젝트**(Output: PrefabObjects) | 하나씩 옮기거나 고쳐야 하는 나무. `Foliage Trees` 루트 아래에 생깁니다. |
+  | **터레인 나무** | 배치가 끝난 뒤 위 두 방식을 구워 넣습니다. 그리기가 약 2배 빠릅니다. 되돌리기(Unbake)를 지원합니다. |
+
+- **네비게이션**: 한 번 구운 그리드를 여러 이동체가 같이 씁니다. 각 이동체는 프로필로 정합니다(예: Character 반경 0.3 m, Vehicle 1.6 m).
+  - 셀에 남는 것: 높이, 경사, 표면(길·진흙·물 등), 은신 밀도, 셀을 차지한 물체(나무·바위·건물 등)
+  - 프로필마다 막는 물체 종류, 표면별 비용, 경사·단차 한계, 막힘 여유가 다릅니다.
+  - 프리팹의 이동 불가 범위는 `Navigation Footprint` 컴포넌트로 직접 정하거나 자동으로 맞춥니다.
+  - 어느 프로필도 막지 않는 낮은 물체는 기록하지 않습니다.
+- **확인 도구**
+  - `map_capture`: 탑뷰·원근 렌더와 높이·경사·표면·식생·네비게이션 분석 이미지
+  - Scene 뷰 네비게이션 오버레이
+  - Play 모드의 플레이 테스터: 캐릭터·차량, 클릭 이동, 충격파
 
 ## MCP 명령
 
-`map_` 접두어 명령이 47개 있습니다. 대표 예는 다음과 같습니다.
+`map_` 명령은 51개입니다. 전체 인수는 `unity command`로 확인합니다.
 
-- 리소스: `map_search_resources`, `map_scan_resources`, `map_register_resource`, `map_inspect_resource`, `map_edit_resource`
-- 테마: `map_resource_themes`, `map_edit_resource_theme`, `map_preview_resource_theme`, `map_apply_resource_theme`
-- 식생: `map_add_foliage_region`, `map_bake_foliage`, `map_plant_foliage`, `map_exclude_foliage`
-
-전체 목록과 인수는 `unity command`로 확인합니다. 명령별 동작과 검증 기록은 설계 문서에 있습니다.
+| 분류 | 명령 |
+| --- | --- |
+| 맵·조회·저장 | `map_create`, `map_open`, `map_inspect`, `map_sample_terrain`, `map_save` |
+| 지형·표면 | `map_generate_heights`, `map_import_raw16`, `map_paint_surface`, `map_naturalize_surfaces`, `map_set_ground`, `map_import_ground_layer`, `map_enable_reflections` |
+| 분위기·확인 | `map_set_atmosphere`, `map_capture` |
+| 배치 | `map_set_palette`, `map_search_prefabs`, `map_preview_placement`, `map_place_prefab`, `map_move_prefab`, `map_lock_prefab`, `map_remove_prefab` |
+| 길 | `map_add_road`, `map_edit_road`, `map_remove_road`, `map_rebuild_roads` |
+| 식생 | `map_add_foliage_region`, `map_bake_foliage`, `map_plant_foliage`, `map_exclude_foliage`, `map_bake_terrain_trees`, `map_unbake_terrain_trees`, `map_import_terrain_trees` |
+| 네비게이션 | `map_configure_navigation`, `map_set_navigation_surface`, `map_set_nav_footprint`, `map_add_navigation_mask`, `map_set_route_landmarks`, `map_bake_navigation`, `map_navigation_query`, `map_find_route`, `map_check_connections`, `map_add_play_tester` |
+| 리소스·테마 | `map_search_resources`, `map_scan_resources`, `map_register_resource`, `map_inspect_resource`, `map_edit_resource`, `map_resource_themes`, `map_edit_resource_theme`, `map_preview_resource_theme`, `map_apply_resource_theme` |
 
 ## 리소스 등록
 
-`Map Resource Manager`의 **+ Import folder**로 폴더를 스캔해 후보를 검토한 뒤 등록하거나, MCP의 `map_scan_resources`와 `map_register_resource`를 사용합니다. 등록한 프리팹은 분류(Tree, Grass, Prop, Building, Surface), 테마, 기후, 태그와 배치 속성을 가집니다.
+Map Resource Manager의 **+ Import folder**로 폴더를 스캔해 후보를 검토한 뒤 등록합니다. MCP에서는 `map_scan_resources`와 `map_register_resource`를 씁니다.
 
-## 변경 이력
+등록한 프리팹은 다음 정보를 가집니다.
+- 분류(Tree, Grass, Prop, Building, Surface)
+- 테마, 기후, 태그
+- 배치 속성
 
-- 2026-12-01: 충격파 반응을 식생 종류별로 나눴습니다. `BotD/Lit`의 `Shock Amplitude`(기울기), `Shock Damping`(클수록 빨리 가라앉음), `Shock Frequency Scale`(클수록 빨리 흔들림) 세 값을 머티리얼마다 따로 조절합니다. 나무는 1/1/1(무겁고 느림), 관목 1.25/1.6/1.4, 고사리·야생화 1.5/2.0/1.7, 풀 1.8/2.6/2.2로 설정했고(바람 모드가 켜진 머티리얼 68개), 풀은 크게 기울었다가 2~3초 안에 가라앉습니다. 새 머티리얼은 기본값 1이라 직접 맞춰야 합니다.
-- 2026-12-01: 식생이 충격파에 반응합니다. 플레이 테스터에서 마우스 가운데 버튼이나 F 키를 누르면 커서가 가리키는 지면에서 충격파가 퍼집니다. 파면이 닿는 순간 나무와 덤불, 풀이 폭발 반대쪽으로 기울었다가 되튕기며 잦아듭니다. 코드에서는 `FoliageShockwave.Trigger(위치, 세기, 반경, 속도)`로 부를 수 있고 동시에 4개까지 쓸 수 있습니다. 셰이더는 `BotD_Wind_ShaderGraph.cginc`의 줄기·가지·잎 단계 각각에 충격파를 더하므로 `WindControl`이 없는 맵에서도 동작합니다. 바람 모드가 꺼진 바위와 멀리 있는 빌보드(LOD3)는 반응하지 않습니다. 세기는 `MapPlayTester`의 `Shock Strength` 등으로 조절하고, 단계별 최대 각도는 셰이더의 `SHOCK_ANGLE_*` 값입니다.
-- 2026-12-01: `BotD/Lit`에 HDRP 시절 잎 표현을 되살렸습니다. 잎이 어둡던 원인은 HDRP의 양면 렌더링과 투과(Translucent)가 URP로 옮겨지지 않은 것입니다. 특히 Pine_002는 잎 노멀이 모두 아래를 향해 투과 없이는 검게 나왔습니다. 잎 머티리얼 44개는 `Cull Off`, 48개는 `Transmission`을 켰습니다. 뒷면 노멀 처리(`Back Face Normal Mode`: Flip/Mirror/None)는 HDRP 값을 그대로 씁니다. 투과 세기는 `Transmission Strength`(기본 0.75)와 `Transmission Color`로 조절합니다.
-- 2026-12-01: BotD 셰이더 그래프 3종(`BotD_Graph_Lit`, `_Lit_Tessellation`, `_Lit_TranslucentAlphaCutoff`)을 직접 작성한 셰이더 `BotD/Lit`(`Assets/Shaders/BotD/BotD_Lit.shader`, `BotD_LitInput.hlsl`, `BotD_LitPasses.hlsl`)로 바꾸고, 이를 쓰던 머티리얼 124개를 옮겼습니다. 속성과 키워드 이름이 같아 머티리얼 값은 그대로이고, 캡처 비교로 기존과 같은 결과임을 확인했습니다. 잎·풀처럼 알파를 자르는 머티리얼은 `Alpha Clip`과 `Alpha To Mask`를 켭니다. 그래프 파일은 참고용으로 남아 있고 더 이상 쓰이지 않습니다. `.hlsl`을 고친 뒤에는 그 파일과 `.shader`를 강제 재임포트해야 반영됩니다.
-- 2026-11-30: 기존 식생 시스템(FoliageEngine, Grass Builder와 Foliage Day)과 이를 쓰던 씬(`Black Mire`, `Hollow Acres`, `Rainy Dusk Homestead`, `AssetLibrary`)을 제거했습니다. 식생은 MapTool의 `MapFoliageLayer`와 `MapFoliageRenderer`, 나무는 Unity Terrain을 사용합니다. 제거한 파일의 사본은 프로젝트 밖의 `_Backup_FoliageEngine_Removal` 폴더에 있습니다.
+## 최근 변경
+
+- **2026-12-02 정리**
+  - 옛 네비게이션 호환 코드와 중복 명령(`map_navigation_image`, `map_set_fog`, `map_set_navigation_kind`)을 지웠습니다.
+  - 네비게이션 색·경로 확인과 테스트 픽스처를 하나로 모았습니다.
+  - 데모 씬을 지웠습니다.
+- **2026-12-02 Nav Footprint**: 프리팹별 이동 불가 범위와 프로필별 막힘 여유(`clearanceMargin`)를 추가했습니다.
+- **2026-12-02 디버그 오버레이**: Scene 뷰 네비게이션 오버레이를 추가했습니다.
+- **2026-12-01 점유 레이어**: 네비게이션 점유 레이어와 프로필, 나무 프리팹 루트와 터레인 베이크를 추가했습니다.
+
+전체 이력은 [docs/changelog.md](docs/changelog.md)에 있습니다.

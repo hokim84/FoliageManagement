@@ -7,6 +7,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using static PWTA.MapTool.MapTestMaps;
 
 namespace PWTA.MapTool
 {
@@ -45,7 +46,7 @@ namespace PWTA.MapTool
             }
             finally
             {
-                Cleanup(original, name);
+                CloseCommandMap(original, name);
             }
         }
 
@@ -78,7 +79,7 @@ namespace PWTA.MapTool
             }
             finally
             {
-                Cleanup(original, name);
+                CloseCommandMap(original, name);
             }
         }
 
@@ -125,7 +126,7 @@ namespace PWTA.MapTool
             }
             finally
             {
-                Cleanup(original, name);
+                CloseCommandMap(original, name);
             }
         }
 
@@ -223,15 +224,7 @@ namespace PWTA.MapTool
             try
             {
                 MapPipelineCommands.Create(name, 257, 397);
-                MapPipelineCommands.GenerateHeights(amplitude: 6, flatHeight: 10, z: 0, depth: 0.72f);
-                MapPipelineCommands.PaintSurface(3, 0.35f, 0.33f, 0.30f, 0.15f);
-                MapPipelineCommands.PaintSurface(3, 0.48f, 0, 0.04f, 0.38f);
-                MapPipelineCommands.SetPalette("mining_village");
-                var entries = (Array)MapPipelineCommands.SearchPrefabs("worn wooden mining");
-                float[] x = { 48, 64, 80 };
-                for (int i = 0; i < entries.Length; i++)
-                    MapPipelineCommands.PlacePrefab(Read<string>(entries.GetValue(i), "id"), x[i], 62, 180);
-                MapPipelineCommands.ExcludeFoliage(39, 0, 50, 60);
+                BuildMiningVillage();
                 var north = MapPipelineCommands.AddFoliageRegion("North", "meadow_grass", 0, z: 0.5f, depth: 0.5f, spacing: 1.2f);
                 var south = MapPipelineCommands.AddFoliageRegion("South", "meadow_grass", 0, depth: 0.5f, spacing: 1.2f,
                     density: 0.4f, clustering: 0.9f);
@@ -275,7 +268,7 @@ namespace PWTA.MapTool
             }
             finally
             {
-                Cleanup(original, name);
+                CloseCommandMap(original, name);
             }
         }
 
@@ -293,18 +286,6 @@ namespace PWTA.MapTool
                                         Assert.That((a - b).sqrMagnitude, Is.GreaterThanOrEqualTo(limit));
         }
 
-        private static void Cleanup(Scene original, string name)
-        {
-            string path = $"{MapWorkspace.MapsFolder}/{name}/{name}.unity";
-            if (original.IsValid() && original.isLoaded)
-                SceneManager.SetActiveScene(original);
-            var scene = SceneManager.GetSceneByPath(path);
-            if (scene.isLoaded)
-                EditorSceneManager.CloseScene(scene, true);
-            AssetDatabase.DeleteAsset($"{MapWorkspace.MapsFolder}/{name}");
-        }
 
-        private static T Read<T>(object result, string name) =>
-            (T)result.GetType().GetProperty(name).GetValue(result);
     }
 }

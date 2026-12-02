@@ -1,0 +1,598 @@
+{
+  "assetCategories": {
+    "surface": {
+      "gravel": {
+        "pebbledash": {}
+      }
+    }
+  },
+  "averageColor": "#000000",
+  "categories": [
+    "surface",
+    "gravel",
+    "construction"
+  ],
+  "comp_version": 1,
+  "description": "",
+  "displacementBias": 0.600861,
+  "displacementCalibrationAccuracy": 0.954301,
+  "displacementScale": 0.522994,
+  "environment": {
+    "biome": "undefined",
+    "region": "Asia"
+  },
+  "highest_available_res": 8192,
+  "id": "ulmkcf3g",
+  "json": {
+    "contentLength": 12728,
+    "uri": "ulmkcf3g.json"
+  },
+  "maps": [
+    {
+      "averageColor": "#C2C2C2",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 213074781,
+      "maxIntensity": 248,
+      "mimeType": "image/x-exr",
+      "minIntensity": 119,
+      "name": "AO",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "ulmkcf3g_8K_AO.exr"
+    },
+    {
+      "averageColor": "#C2C2C2",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 37364733,
+      "maxIntensity": 248,
+      "mimeType": "image/jpeg",
+      "minIntensity": 119,
+      "name": "AO",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "ulmkcf3g_8K_AO.jpg"
+    },
+    {
+      "averageColor": "#50565B",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 251655457,
+      "maxIntensity": 130,
+      "mimeType": "image/x-exr",
+      "minIntensity": 45,
+      "name": "Basecolor",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "ulmkcf3g_8K_Basecolor.exr"
+    },
+    {
+      "averageColor": "#50565B",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 46761750,
+      "maxIntensity": 130,
+      "mimeType": "image/jpeg",
+      "minIntensity": 45,
+      "name": "Basecolor",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "ulmkcf3g_8K_Basecolor.jpg"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 216541741,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "ulmkcf3g_8K_Bump.exr"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 26949070,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "ulmkcf3g_8K_Bump.jpg"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 202302494,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "ulmkcf3g_8K_Cavity.exr"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 46651651,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "ulmkcf3g_8K_Cavity.jpg"
+    },
+    {
+      "averageColor": "#818181",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 266586082,
+      "maxIntensity": 135,
+      "mimeType": "image/x-exr",
+      "minIntensity": 120,
+      "name": "Displacement",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "ulmkcf3g_8K_Displacement.exr"
+    },
+    {
+      "averageColor": "#818181",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 11331071,
+      "maxIntensity": 135,
+      "mimeType": "image/jpeg",
+      "minIntensity": 120,
+      "name": "Displacement",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "ulmkcf3g_8K_Displacement.jpg"
+    },
+    {
+      "averageColor": "#1F1F1F",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 213450518,
+      "maxIntensity": 40,
+      "mimeType": "image/x-exr",
+      "minIntensity": 19,
+      "name": "Gloss",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "ulmkcf3g_8K_Gloss.exr"
+    },
+    {
+      "averageColor": "#1F1F1F",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 18214542,
+      "maxIntensity": 40,
+      "mimeType": "image/jpeg",
+      "minIntensity": 19,
+      "name": "Gloss",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "ulmkcf3g_8K_Gloss.jpg"
+    },
+    {
+      "averageColor": "#8181F2",
+      "bitDepth": 16,
+      "colorSpace": "Linear",
+      "contentLength": 221544262,
+      "maxIntensity": 198,
+      "mimeType": "image/x-exr",
+      "minIntensity": 80,
+      "name": "Normal",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "ulmkcf3g_8K_Normal.exr"
+    },
+    {
+      "averageColor": "#8181F2",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 80108102,
+      "maxIntensity": 198,
+      "mimeType": "image/jpeg",
+      "minIntensity": 80,
+      "name": "Normal",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "ulmkcf3g_8K_Normal.jpg"
+    },
+    {
+      "averageColor": "#E0E0E0",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 192204790,
+      "maxIntensity": 236,
+      "mimeType": "image/x-exr",
+      "minIntensity": 215,
+      "name": "Roughness",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "ulmkcf3g_8K_Roughness.exr"
+    },
+    {
+      "averageColor": "#E0E0E0",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 16790312,
+      "maxIntensity": 236,
+      "mimeType": "image/jpeg",
+      "minIntensity": 215,
+      "name": "Roughness",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "ulmkcf3g_8K_Roughness.jpg"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 230109690,
+      "maxIntensity": 56,
+      "mimeType": "image/x-exr",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "ulmkcf3g_8K_Specular.exr"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 28653224,
+      "maxIntensity": 56,
+      "mimeType": "image/jpeg",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "0.81x0.81",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "ulmkcf3g_8K_Specular.jpg"
+    }
+  ],
+  "meta": [
+    {
+      "key": "scanArea",
+      "name": "Scan Area",
+      "value": "0.81x0.81 m"
+    },
+    {
+      "key": "height",
+      "name": "Height",
+      "value": "0.012 m"
+    },
+    {
+      "key": "tileable",
+      "name": "Tileable",
+      "value": true
+    },
+    {
+      "key": "tiling_directions",
+      "name": "Tiling Directions",
+      "value": [
+        "x",
+        "y"
+      ]
+    },
+    {
+      "key": "texelDensity",
+      "name": "Texel Density",
+      "value": "10064 px/m"
+    },
+    {
+      "key": "calibration",
+      "name": "Calibration",
+      "value": "GretagMacbeth ColorChecker Color Rendition Chart"
+    },
+    {
+      "key": "scanner",
+      "name": "Scanner",
+      "value": "MKX"
+    }
+  ],
+  "models": [],
+  "name": "Roughcast Wall",
+  "pack": null,
+  "physicalSize": null,
+  "points": 2,
+  "previews": {
+    "images": [
+      {
+        "contentLength": 232712,
+        "resolution": "360x360",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "ulmkcf3g_Grid_360.png"
+      },
+      {
+        "contentLength": 318446,
+        "resolution": "420x420",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "ulmkcf3g_Grid_420.png"
+      },
+      {
+        "contentLength": 978044,
+        "resolution": "720x720",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_Grid_720.png"
+      },
+      {
+        "contentLength": 1344448,
+        "resolution": "840x840",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_Grid_840.png"
+      },
+      {
+        "contentLength": 3068757,
+        "resolution": "1440x768",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "ulmkcf3g_PopupClay_1440.png"
+      },
+      {
+        "contentLength": 5810233,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "ulmkcf3g_PopupClay_1920.png"
+      },
+      {
+        "contentLength": 12492964,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_PopupClay_2880.png"
+      },
+      {
+        "contentLength": 23602884,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_PopupClay_3840.png"
+      },
+      {
+        "contentLength": 3123352,
+        "resolution": "1440x768",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "ulmkcf3g_PopupTiled_1440.png"
+      },
+      {
+        "contentLength": 5886486,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "ulmkcf3g_PopupTiled_1920.png"
+      },
+      {
+        "contentLength": 12634028,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_PopupTiled_2880.png"
+      },
+      {
+        "contentLength": 23834115,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_PopupTiled_3840.png"
+      },
+      {
+        "contentLength": 3154281,
+        "resolution": "1440x768",
+        "tags": [
+          "preview"
+        ],
+        "uri": "ulmkcf3g_Popup_1440.png"
+      },
+      {
+        "contentLength": 5940580,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview"
+        ],
+        "uri": "ulmkcf3g_Popup_1920.png"
+      },
+      {
+        "contentLength": 12713073,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_Popup_2880.png"
+      },
+      {
+        "contentLength": 23735317,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "ulmkcf3g_Popup_3840.png"
+      }
+    ],
+    "relativeSize": "1x1",
+    "scaleReferences": []
+  },
+  "process_date": "2024-04-17 01:13:36",
+  "properties": [],
+  "referencePreviews": {
+    "maps": [],
+    "models": []
+  },
+  "references": [],
+  "revised": false,
+  "revision": 0,
+  "semanticTags": {
+    "asset_type": "surface",
+    "city": "Tokyo",
+    "color": [
+      "Blue"
+    ],
+    "contains": [
+      "Roughcast",
+      "Pebbledash",
+      "plaster"
+    ],
+    "country": "Japan",
+    "descriptive": [
+      "Rough",
+      "Decorative",
+      "Ornate",
+      "coarse"
+    ],
+    "environment": [
+      "urban"
+    ],
+    "industry": [
+      "archviz",
+      "games",
+      "VFX"
+    ],
+    "interior_exterior": [
+      "exterior"
+    ],
+    "locations": {
+      "Asia": {
+        "Japan": {
+          "Tokyo": {}
+        }
+      }
+    },
+    "maxSize": 0.81,
+    "minSize": 0.81,
+    "name": "Roughcast Wall",
+    "orientation": [
+      "wall"
+    ],
+    "region": "Asia",
+    "state": [
+      "old"
+    ],
+    "subject_matter": "manmade",
+    "theme": [
+      "exteriors",
+      "outdoors",
+      "facades",
+      "modern",
+      "buildings",
+      "homes",
+      "offices",
+      "houses",
+      "walls",
+      "streets",
+      "archviz",
+      "sub-urban"
+    ]
+  },
+  "tags": [
+    "blue",
+    "buildings",
+    "house",
+    "facade",
+    "roughcast",
+    "pebbledash",
+    "rough",
+    "decorative",
+    "ornate"
+  ],
+  "texelDensity": 10114,
+  "texture_type": "basic",
+  "ue_plugin_archives": [
+    {
+      "contentLength": 301451264,
+      "gltfVersion": "2.0",
+      "tier": 0,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_0/ulmkcf3g_tier_0.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 107141631,
+      "gltfVersion": "2.0",
+      "tier": 1,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_1/ulmkcf3g_tier_1.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 25641687,
+      "gltfVersion": "2.0",
+      "tier": 2,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_2/ulmkcf3g_tier_2.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 2382924,
+      "gltfVersion": "2.0",
+      "tier": 3,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_3/ulmkcf3g_tier_3.zip",
+      "version": 1
+    }
+  ],
+  "version": 2
+}

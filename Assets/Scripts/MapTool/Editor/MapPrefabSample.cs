@@ -17,8 +17,7 @@ namespace PWTA.MapTool
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null)
                 throw new InvalidOperationException("The sample palette requires URP Lit.");
-            TerrainSurfaceSample.EnsureFolder("Assets", "Maps");
-            TerrainSurfaceSample.EnsureFolder(MapWorkspace.MapsFolder, "PrefabPaletteSample");
+            MapDefaultAssets.EnsureFolder($"{MapWorkspace.MapsFolder}/PrefabPaletteSample");
 
             Material roof = MaterialFor(shader, "Slate", new Color(0.24f, 0.27f, 0.29f));
             Material door = MaterialFor(shader, "Dark timber", new Color(0.24f, 0.15f, 0.10f));

@@ -15,6 +15,7 @@ namespace PWTA.MapTool
         [NonSerialized] private List<MapResourceRecord> candidates;
         private readonly HashSet<MapResourceRecord> selected = new HashSet<MapResourceRecord>();
         private ListView list;
+        private ToolbarSearchField search;
         private ScrollView navigation;
         private ScrollView details;
         private Label count;
@@ -22,7 +23,7 @@ namespace PWTA.MapTool
         private bool missing;
         private bool table;
 
-        [MenuItem("Playwith/TA/Map Tool/Map Resource Manager")]
+        [MenuItem("Map Tool/Map Resource Manager")]
         public static void Open()
         {
             var window = GetWindow<MapResourceManagerWindow>("Map Resources");
@@ -45,7 +46,7 @@ namespace PWTA.MapTool
             var toolbar = new Toolbar();
             toolbar.AddToClassList("library-toolbar");
             toolbar.Add(new Label("MAP RESOURCES") { name = "brand" });
-            var search = new ToolbarSearchField { value = query };
+            search = new ToolbarSearchField { value = query };
             search.style.flexGrow = 1;
             search.RegisterValueChangedCallback(evt => { query = evt.newValue; Refresh(); });
             toolbar.Add(search);
@@ -55,7 +56,6 @@ namespace PWTA.MapTool
             toolbar.Add(new ToolbarButton(MapWorkspaceWindow.Open) { text = "Map Workspace" });
             toolbar.Add(new ToolbarButton(RegisterSelection) { text = "Register selection" });
             toolbar.Add(new ToolbarButton(() => { table = !table; list.fixedItemHeight = table ? 52 : 112; list.Rebuild(); }) { text = "Compact / preview" });
-            toolbar.Add(new ToolbarButton(() => { query = kind = theme = climate = tag = ""; missing = false; candidates = null; search.value = ""; Refresh(); }) { text = "Clear filters" });
             root.Add(toolbar);
             var leftSplit = new TwoPaneSplitView(0, 210, TwoPaneSplitViewOrientation.Horizontal);
             leftSplit.style.flexGrow = 1;
@@ -111,7 +111,7 @@ namespace PWTA.MapTool
             var title = new Label(record.label) { tooltip = AssetDatabase.GetAssetPath(record.asset) };
             title.AddToClassList("resource-title");
             text.Add(title);
-            var subtitle = new Label(record.kind + (record.climates.Length > 0 ? "   /   " + string.Join(" 쨌 ", record.climates) : ""));
+            var subtitle = new Label(record.kind + (record.climates.Length > 0 ? "   /   " + string.Join(" · ", record.climates) : ""));
             subtitle.AddToClassList("muted");
             text.Add(subtitle);
             if (!table)
@@ -126,7 +126,7 @@ namespace PWTA.MapTool
                 }
                 text.Add(chips);
             }
-            if (record.asset == null) text.Add(new Label("Missing asset ??reconnect in details"));
+            if (record.asset == null) text.Add(new Label("Missing asset — reconnect in details"));
             row.Add(text);
         }
 
@@ -140,30 +140,54 @@ namespace PWTA.MapTool
             list.itemsSource = results;
             list.Rebuild();
             list.SetSelectionWithoutNotify(previous.Select(record => results.IndexOf(record)).Where(index => index >= 0));
-            count.text = candidates != null ? $"Review import 쨌 {results.Count} candidates" : $"{results.Count} resources   {kind} {theme} {climate} {tag}";
+            count.text = candidates != null ? $"Review import · {results.Count} candidates" : $"{results.Count} resources   {kind} {theme} {climate} {tag}";
             BuildNavigation();
             ShowDetails();
         }
 
+        private bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        // Every filter is a toggle: clicking the highlighted entry again clears it. A filter set in one group
+        // stays visible (highlighted) so the user can always see why a list is narrowed or empty.
         private void BuildNavigation()
         {
             navigation.Clear();
-            Nav("All resources", () => { candidates = null; kind = ""; missing = false; });
+            Nav("All resources", string.IsNullOrEmpty(kind + theme + climate + tag) && !missing, () => ClearFilters(false), () => { });
             NavigationHeading("ASSET TYPES");
             foreach (MapResourceKind value in Enum.GetValues(typeof(MapResourceKind)))
-                Nav(value + "  " + (catalog?.resources.Count(record => record.kind == value) ?? 0), () => { candidates = null; kind = value.ToString(); });
-            Nav("Missing references", () => { missing = true; candidates = null; });
+            {
+                string name = value.ToString();
+                Nav(name + "  " + (catalog?.resources.Count(record => record.kind == value) ?? 0), Same(kind, name), () => kind = name, () => kind = "");
+            }
+            Nav("Missing references", missing, () => missing = true, () => missing = false);
             NavigationHeading("THEMES");
             foreach (var value in catalog?.themes ?? new List<MapResourceTheme>())
             {
-                Nav(value.label, () => { candidates = null; theme = value.label; });
+                string label = value.label;
+                Nav(label, Same(theme, label), () => theme = label, () => theme = "");
                 var edit = new Button(() => ShowTheme(value)) { text = "Theme settings" };
                 edit.AddToClassList("theme-edit");
                 navigation.Add(edit);
             }
             navigation.Add(new Button(() => { catalog = MapResourceLibrary.Load(true); Undo.RecordObject(catalog, "Create theme"); var value = new MapResourceTheme(); catalog.themes.Add(value); EditorUtility.SetDirty(catalog); ShowTheme(value); }) { text = "+ Theme" });
-            AddFacet("CLIMATES", record => record.climates, value => climate = value);
-            AddFacet("TAGS", record => record.tags, value => tag = value);
+            var clear = new Button(() => { ClearFilters(true); Refresh(); }) { text = "Clear filters" };
+            clear.AddToClassList("clear-filters");
+            clear.SetEnabled(candidates != null || missing || !string.IsNullOrEmpty(query + kind + theme + climate + tag));
+            navigation.Add(clear);
+            AddFacet("CLIMATES", record => record.climates, () => climate, value => climate = value);
+            AddFacet("TAGS", record => record.tags, () => tag, value => tag = value);
+        }
+
+        private void ClearFilters(bool includeSearch)
+        {
+            candidates = null;
+            kind = theme = climate = tag = "";
+            missing = false;
+            if (includeSearch)
+            {
+                query = "";
+                search?.SetValueWithoutNotify("");
+            }
         }
 
         private void NavigationHeading(string text)
@@ -173,21 +197,22 @@ namespace PWTA.MapTool
             navigation.Add(heading);
         }
 
-        private void Nav(string text, Action action)
+        private void Nav(string text, bool active, Action select, Action clear)
         {
-            var button = new Button(() => { action(); Refresh(); }) { text = text };
+            var button = new Button(() => { candidates = null; if (active) clear(); else select(); Refresh(); }) { text = text };
             button.AddToClassList("nav-item");
-            bool active = text == theme || text == climate || text == tag ||
-                (!string.IsNullOrEmpty(kind) && text.StartsWith(kind + "  ", StringComparison.Ordinal)) ||
-                (text == "All resources" && string.IsNullOrEmpty(kind + theme + climate + tag) && !missing);
             button.EnableInClassList("nav-selected", active);
             navigation.Add(button);
         }
-        private void AddFacet(string title, Func<MapResourceRecord, string[]> selector, Action<string> setter)
+
+        private void AddFacet(string title, Func<MapResourceRecord, string[]> selector, Func<string> current, Action<string> setter)
         {
             NavigationHeading(title);
-            foreach (string value in (catalog?.resources ?? new List<MapResourceRecord>()).SelectMany(selector).Distinct().OrderBy(value => value))
-                Nav(value, () => { candidates = null; setter(value); });
+            foreach (string value in (catalog?.resources ?? new List<MapResourceRecord>()).SelectMany(selector).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value))
+            {
+                string facet = value;
+                Nav(facet, Same(current(), facet), () => setter(facet), () => setter(""));
+            }
         }
 
         private void ShowDetails()

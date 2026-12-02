@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -32,18 +33,27 @@ namespace PWTA.MapTool
         [SerializeField] private bool showGrid;
         [SerializeField] private bool lightsOn = true;
         [SerializeField, Min(2)] private float gridOverlayRadius = 10;
+        [SerializeField, Tooltip("What the G overlay colours cells by. Shift+G cycles.")] private MapNavDebugMode gridOverlayMode = MapNavDebugMode.Blocking;
         [Header("Foliage shock wave (middle click or F at the cursor)")]
         [SerializeField, Min(0)] private float shockStrength = FoliageShockwave.DefaultStrength;
         [SerializeField, Min(1)] private float shockRadius = FoliageShockwave.DefaultRadius;
         [SerializeField, Min(1)] private float shockSpeed = FoliageShockwave.DefaultSpeed;
+        [Header("Foliage push (plants lean away from the body)")]
+        [SerializeField, Min(0.05f)] private float characterPushRadius = 0.5f;
+        [SerializeField, Min(0)] private float characterPushStrength = 1f;
+        [SerializeField, Min(0.05f)] private float vehiclePushRadius = 2.4f;
+        [SerializeField, Min(0)] private float vehiclePushStrength = 1.3f;
+        [SerializeField, Min(0)] private float pushRecovery = 0.2f;
 
         private const float VehicleHalfLength = 1.5f, VehicleHalfWidth = 0.8f;
-        private const float TrackWidth = 0.38f, TrackRepeat = 0.41f;
+        private const float TrackWidth = 0.38f;
         private static readonly Vector3[] RearWheels = { new Vector3(-0.78f, 0, -1.1f), new Vector3(0.78f, 0, -1.1f) };
 
         private MapTerrainRoot map;
         private MapNavigation navigation;
         private MapNavigationGrid grid;
+        private MapNavProfile characterProfile, vehicleProfile;
+        private readonly List<int> occupantScratch = new List<int>();
         private MapGroundSurface groundSurface;
         private MapRoad[] roads = new MapRoad[0];
         private MapPlayTesterCamera view;
@@ -51,6 +61,8 @@ namespace PWTA.MapTool
         private Vector3 spawn;
         private float heading, speed, steerInput;
         private readonly List<Vector3> route = new List<Vector3>();
+        // Object index version the route and the overlay were last checked against (actors and object state change the grid).
+        private int routeActorVersion, overlayActorVersion;
         private int routeIndex;
         private Vector3 destination;
         private bool hasDestination;
@@ -63,7 +75,6 @@ namespace PWTA.MapTool
         private readonly List<Transform> wheels = new List<Transform>();
         private readonly List<Light> lamps = new List<Light>();
         private readonly Vector3[] previousContacts = new Vector3[2];
-        private readonly float[] rolling = new float[2];
         private bool hasContacts;
 
         private LineRenderer routeLine, marker;
@@ -76,10 +87,23 @@ namespace PWTA.MapTool
 
         public BodyKind Body => body;
         public MapNavigationGrid Grid => grid;
+        /// <summary>Navigation profile of the current body: "Character" or "Vehicle" from the map's MapNavigation.</summary>
+        public MapNavProfile Profile => body == BodyKind.Vehicle ? vehicleProfile : characterProfile;
         public IReadOnlyList<Vector3> Route => route;
         public bool HasDestination => hasDestination;
         public string Status => status;
         public float Speed => speed;
+
+        // Builds both bodies' views while the scene loads, so the first click or Tab does not stall.
+        private void Awake()
+        {
+            var root = GetComponentInParent<MapTerrainRoot>();
+            if (root == null)
+                root = FindAnyObjectByType<MapTerrainRoot>();
+            var nav = root != null ? root.GetComponent<MapNavigation>() : null;
+            if (nav != null)
+                nav.Prepare(new[] { "Character", "Vehicle" }.Where(name => nav.FindProfile(name) != null));
+        }
 
         private void Start()
         {
@@ -87,7 +111,8 @@ namespace PWTA.MapTool
             if (map == null)
                 map = FindAnyObjectByType<MapTerrainRoot>();
             navigation = map != null ? map.GetComponent<MapNavigation>() : null;
-            grid = navigation != null ? navigation.Grid : null;
+            grid = navigation != null && navigation.Grid != null && !navigation.Grid.NeedsRebake ? navigation.Grid : null;
+            ResolveProfiles();
             groundSurface = map != null && map.Terrain != null ? map.Terrain.GetComponent<MapGroundSurface>() : null;
             roads = map != null ? map.GetComponentsInChildren<MapRoad>() : new MapRoad[0];
             heading = transform.eulerAngles.y;
@@ -119,14 +144,28 @@ namespace PWTA.MapTool
             body = kind;
             speed = 0;
             hasContacts = false;
+            // The other body has its own profile: a route planned for it may not fit, and the spot may be too tight.
+            ClearRoute();
+            overlayCell = new Vector2Int(int.MinValue, 0);
+            if (grid != null && !grid.IsWalkable(Profile, transform.position) &&
+                grid.TryFindOpenCell(Profile, transform.position, 8, out Vector3 open))
+                transform.position = open;
             BuildBody();
             Place();
+        }
+
+        private void ResolveProfiles()
+        {
+            // The character uses the profile named Character (else the first); the vehicle Vehicle (else the character's).
+            characterProfile = navigation != null ? navigation.FindProfile("Character") ?? navigation.GetProfile(null)
+                : grid != null ? grid.DefaultProfile : null;
+            vehicleProfile = (navigation != null ? navigation.FindProfile("Vehicle") : null) ?? characterProfile;
         }
 
         public void ResetToSpawn()
         {
             Vector3 start = spawn;
-            if (grid != null && !grid.IsWalkable(start) && grid.TryFindOpenCell(start, 20, out Vector3 open))
+            if (grid != null && !grid.IsWalkable(Profile, start) && grid.TryFindOpenCell(Profile, start, 20, out Vector3 open))
                 start = open;
             transform.position = start;
             speed = 0;
@@ -135,34 +174,40 @@ namespace PWTA.MapTool
             Place();
         }
 
-        /// <summary>Plan a grid route to a world point. A blocked point falls back to the nearest open cell within 4 m.</summary>
+        /// <summary>
+        /// Plan a grid route to a world point. A blocked point, or one in an area this body cannot reach, falls back to the
+        /// nearest open cell within 4 m in the body's own connected area.
+        /// </summary>
         public bool SetDestination(Vector3 world)
         {
             if (grid == null)
                 return false;
-            NavigationBlock block = grid.BlockAt(world);
+            NavigationBlock block = grid.BlockAt(Profile, world);
             Vector3 goal = world;
             string note = "";
-            if (block != NavigationBlock.None)
+            if (block != NavigationBlock.None || !grid.AreConnected(Profile, transform.position, world))
             {
-                if (!grid.TryFindOpenCell(world, 4, out goal))
+                if (!grid.TryFindOpenCell(Profile, world, 4, out goal, transform.position))
                 {
-                    Reject(world, $"Destination blocked ({block}).");
+                    Reject(world, block != NavigationBlock.None ? $"Destination blocked ({block})."
+                        : $"Destination is in an area the {Profile.name} cannot reach.");
                     return false;
                 }
-                note = $" (clicked cell blocked: {block}; using nearest open cell)";
+                note = block != NavigationBlock.None ? $" (clicked cell blocked: {block}; using nearest reachable cell)"
+                    : " (clicked cell is in an unreachable area; using nearest reachable cell)";
             }
-            if (!grid.TryFindPath(transform.position, goal, route))
+            if (!grid.TryFindPath(Profile, transform.position, goal, route))
             {
                 ClearRoute();
                 Reject(world, "No route: the destination is not connected on the grid.");
                 return false;
             }
             route[route.Count - 1] = new Vector3(goal.x, grid.SampleHeight(goal), goal.z);
-            grid.Smooth(transform.position, route);
+            grid.Smooth(Profile, transform.position, route);
             routeIndex = 0;
             destination = goal;
             hasDestination = true;
+            routeActorVersion = grid.ObjectsVersion;
             SetStatus($"Route {RemainingDistance():0.0} m, {route.Count} segments{note}", 4);
             return true;
         }
@@ -176,9 +221,29 @@ namespace PWTA.MapTool
 
         // ---------- Update ----------
 
+        /// <summary>After a moving actor or an object change altered the grid, plans again to the same goal if the rest of the route is now closed.</summary>
+        private void ReplanIfBlocked()
+        {
+            if (grid == null || !hasDestination || routeActorVersion == grid.ObjectsVersion)
+                return;
+            routeActorVersion = grid.ObjectsVersion;
+            Vector3 from = transform.position;
+            for (int i = routeIndex; i < route.Count; i++)
+            {
+                if (!grid.CanTraverse(Profile, from, route[i]))
+                {
+                    if (SetDestination(destination))
+                        SetStatus("Route changed: something moved into the way.", 2);
+                    return;
+                }
+                from = route[i];
+            }
+        }
+
         private void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            ReplanIfBlocked();
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
             Vector2 move = Vector2.zero;
@@ -187,7 +252,18 @@ namespace PWTA.MapTool
             {
                 if (keyboard.tabKey.wasPressedThisFrame) SetBody(body == BodyKind.Character ? BodyKind.Vehicle : BodyKind.Character);
                 if (keyboard.rKey.wasPressedThisFrame) ResetToSpawn();
-                if (keyboard.gKey.wasPressedThisFrame) { showGrid = !showGrid; overlayCell.x = int.MinValue; }
+                if (keyboard.gKey.wasPressedThisFrame)
+                {
+                    if (keyboard.shiftKey.isPressed)
+                    {
+                        showGrid = true;
+                        gridOverlayMode = (MapNavDebugMode)(((int)gridOverlayMode + 1) % System.Enum.GetValues(typeof(MapNavDebugMode)).Length);
+                        SetStatus($"Grid overlay: {gridOverlayMode}", 2);
+                    }
+                    else
+                        showGrid = !showGrid;
+                    overlayCell.x = int.MinValue;
+                }
                 if (keyboard.hKey.wasPressedThisFrame) showHud = !showHud;
                 if (keyboard.lKey.wasPressedThisFrame) { lightsOn = !lightsOn; foreach (var lamp in lamps) lamp.enabled = lightsOn; }
                 if (keyboard.escapeKey.wasPressedThisFrame) ClearRoute();
@@ -270,7 +346,7 @@ namespace PWTA.MapTool
             {
                 if (option.sqrMagnitude < 1e-10f)
                     continue;
-                if (grid.CanTraverse(from, from + option))
+                if (grid.CanTraverse(Profile, from, from + option))
                 {
                     transform.position = from + option;
                     return true;
@@ -291,9 +367,8 @@ namespace PWTA.MapTool
             float nextHeading = heading + yawRate * dt;
             Vector3 forward = Quaternion.Euler(0, nextHeading, 0) * Vector3.forward;
             Vector3 from = transform.position, to = from + forward * speed * dt;
-            // The grid is baked for a small agent: also keep the bumpers on open cells.
-            if (grid.CanTraverse(from, to) && grid.IsWalkable(to + forward * VehicleHalfLength) &&
-                grid.IsWalkable(to - forward * VehicleHalfLength))
+            // The Vehicle profile's radius covers the body, so the centre path is enough.
+            if (grid.CanTraverse(Profile, from, to))
             {
                 transform.position = to;
                 heading = nextHeading;
@@ -408,8 +483,7 @@ namespace PWTA.MapTool
                 if (hasContacts && Vector2.Distance(new Vector2(contact.x, contact.z),
                         new Vector2(previousContacts[i].x, previousContacts[i].z)) > 0.02f)
                 {
-                    groundSurface.StampSegment(previousContacts[i], contact, TrackWidth, TrackRepeat, rolling[i]);
-                    rolling[i] += Vector2.Distance(new Vector2(contact.x, contact.z), new Vector2(previousContacts[i].x, previousContacts[i].z));
+                    groundSurface.StampSegment(previousContacts[i], contact, TrackWidth);
                 }
                 if (!hasContacts || Vector2.Distance(new Vector2(contact.x, contact.z), new Vector2(previousContacts[i].x, previousContacts[i].z)) > 0.02f)
                     previousContacts[i] = contact;
@@ -451,6 +525,11 @@ namespace PWTA.MapTool
             lamps.Clear();
             visual = new GameObject(body == BodyKind.Vehicle ? "Vehicle" : "Character").transform;
             visual.SetParent(transform, false);
+            var push = visual.gameObject.AddComponent<FoliageInteractor>();
+            bool vehicle = body == BodyKind.Vehicle;
+            push.Radius = vehicle ? vehiclePushRadius : characterPushRadius;
+            push.Strength = vehicle ? vehiclePushStrength : characterPushStrength;
+            push.Recovery = pushRecovery;
             if (body == BodyKind.Character)
             {
                 Material coat = Surface(new Color(0.85f, 0.42f, 0.12f)), dark = Surface(new Color(0.12f, 0.13f, 0.15f));
@@ -549,49 +628,20 @@ namespace PWTA.MapTool
             }
         }
 
-        // Nearby cells coloured by why they stop movement: prefab red, hole blue, manual magenta, slope/step orange.
+        // Nearby cells as the current body's profile sees them, in the Scene overlay's colours (MapNavDebug).
         private void UpdateGridOverlay()
         {
             var renderer = gridOverlay.GetComponent<MeshRenderer>();
             renderer.enabled = showGrid && grid != null;
             if (!renderer.enabled || !grid.TryGetCell(transform.position, out int cx, out int cz))
                 return;
-            if (overlayCell == new Vector2Int(cx, cz))
+            if (overlayCell == new Vector2Int(cx, cz) && overlayActorVersion == grid.ObjectsVersion)
                 return;
             overlayCell = new Vector2Int(cx, cz);
+            overlayActorVersion = grid.ObjectsVersion;
             int reach = Mathf.CeilToInt(gridOverlayRadius / grid.CellSize);
-            var vertices = new List<Vector3>();
-            var colors = new List<Color>();
-            var triangles = new List<int>();
-            float half = grid.CellSize * 0.45f;
-            for (int z = cz - reach; z <= cz + reach; z++)
-                for (int x = cx - reach; x <= cx + reach; x++)
-                {
-                    if (x < 0 || z < 0 || x >= grid.Width || z >= grid.Depth)
-                        continue;
-                    NavigationBlock block = grid.BlockAt(x, z);
-                    Color color;
-                    if (block.HasFlag(NavigationBlock.Prefab)) color = new Color(1f, 0.2f, 0.15f, 0.5f);
-                    else if (block.HasFlag(NavigationBlock.Hole)) color = new Color(0.2f, 0.45f, 1f, 0.5f);
-                    else if (block.HasFlag(NavigationBlock.Manual)) color = new Color(1f, 0.2f, 0.9f, 0.5f);
-                    else if (block != NavigationBlock.None) color = new Color(0.3f, 0.3f, 0.3f, 0.5f);
-                    else if (!(grid.CanStep(x, z, 0) && grid.CanStep(x, z, 1) && grid.CanStep(x, z, 2) && grid.CanStep(x, z, 3)))
-                        color = new Color(1f, 0.6f, 0.1f, 0.45f);
-                    else color = new Color(0.4f, 1f, 0.5f, 0.12f);
-                    Vector3 c = grid.CellCenter(x, z) + Vector3.up * 0.06f;
-                    int start = vertices.Count;
-                    vertices.Add(c + new Vector3(-half, 0, -half)); vertices.Add(c + new Vector3(-half, 0, half));
-                    vertices.Add(c + new Vector3(half, 0, half)); vertices.Add(c + new Vector3(half, 0, -half));
-                    for (int i = 0; i < 4; i++) colors.Add(color);
-                    triangles.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
-                }
-            Mesh mesh = gridOverlay.sharedMesh;
-            mesh.Clear();
-            mesh.indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
-            mesh.SetVertices(vertices);
-            mesh.SetColors(colors);
-            mesh.SetTriangles(triangles, 0);
-            mesh.RecalculateBounds();
+            var cells = new RectInt(cx - reach, cz - reach, reach * 2 + 1, reach * 2 + 1);
+            MapNavDebug.BuildMesh(gridOverlay.sharedMesh, grid, grid.GetView(Profile), gridOverlayMode, cells, 0.06f, 1, occupantScratch, 0.05f);
         }
 
         private void SetupCamera()
@@ -639,7 +689,7 @@ namespace PWTA.MapTool
                 ? "WASD/arrows move (camera-relative), Shift run"
                 : "W/S throttle and reverse, A/D steer, Space brake");
             hud.AppendLine("Left click: grid A* route · Right drag: orbit · Wheel: zoom");
-            hud.AppendLine("R reset · G grid overlay · L lights · Esc cancel route · H hide");
+            hud.AppendLine($"R reset · G grid overlay ({gridOverlayMode}, Shift+G next) · L lights · Esc cancel route · H hide");
             hud.AppendLine("Middle click / F: shock wave on foliage");
             Vector3 p = transform.position;
             hud.AppendLine($"Position {p.x:0.0}, {p.y:0.00}, {p.z:0.0}   Speed {Mathf.Abs(speed):0.0} m/s");
@@ -647,9 +697,13 @@ namespace PWTA.MapTool
                 hud.AppendLine(GroundInfo(p));
             if (grid != null && grid.TryGetCell(p, out int cx, out int cz))
             {
-                string steps = "";
-                for (int d = 0; d < 4; d++) steps += grid.CanStep(cx, cz, d) ? "" : "ENWS"[d].ToString();
-                hud.AppendLine($"Grid cell {cx}, {cz}: {grid.BlockAt(cx, cz)}{(steps.Length > 0 ? $", no step toward {steps}" : "")}");
+                hud.AppendLine(MapNavDebug.Describe(grid, grid.GetView(Profile), cx, cz, occupantScratch));
+                var objects = grid.Objects;
+                if (objects != null && objects.TryFindNearest(p, MapNavKind.All, 3, out int nearest))
+                {
+                    var record = objects.Get(nearest);
+                    hud.AppendLine($"Nearest {record.kind} '{record.label}' {objects.Distance(nearest, new Vector2(p.x, p.z)):0.0} m");
+                }
             }
             if (hasDestination)
                 hud.AppendLine($"Route: {RemainingDistance():0.0} m left, waypoint {routeIndex + 1}/{route.Count}");

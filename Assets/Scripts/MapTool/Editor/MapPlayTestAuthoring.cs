@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace PWTA.MapTool
 {
-    /// <summary>Adds the play-mode tester to a map and makes sure the map has a navigation grid before Play.</summary>
+    /// <summary>Adds the play-mode tester to a map and makes sure the map has a current navigation grid before Play.</summary>
     [InitializeOnLoad]
     public static class MapPlayTestAuthoring
     {
@@ -62,12 +62,12 @@ namespace PWTA.MapTool
                 if (map == null)
                     continue;
                 var navigation = map.GetComponent<MapNavigation>();
-                if (navigation != null && navigation.Grid != null)
+                if (navigation != null && navigation.Grid != null && !navigation.Grid.NeedsRebake)
                     continue;
                 try
                 {
                     var grid = MapNavigationAuthoring.Bake(map);
-                    Debug.Log($"Map play tester: baked the missing navigation grid for '{map.name}' ({grid.Width} × {grid.Depth} cells). Save the map to keep it.", map);
+                    Debug.Log($"Map play tester: baked the missing or outdated navigation grid for '{map.name}' ({grid.Width} × {grid.Depth} cells). Save the map to keep it.", map);
                 }
                 catch (Exception error)
                 {

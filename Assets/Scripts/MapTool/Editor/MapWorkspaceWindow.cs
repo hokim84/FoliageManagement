@@ -17,7 +17,7 @@ namespace PWTA.MapTool
         private MapFoliageWorkspacePanel foliage;
         private MapNavigationWorkspacePanel navigation;
 
-        [MenuItem("Playwith/TA/Map Tool/Map Workspace")]
+        [MenuItem("Map Tool/Map Workspace")]
         public static void Open()
         {
             var window = GetWindow<MapWorkspaceWindow>("Map Workspace");
@@ -256,14 +256,5 @@ namespace PWTA.MapTool
             Field<VisualElement>(name).EnableInClassList("is-hidden", !visible);
 
         private T Field<T>(string name) where T : VisualElement => rootVisualElement.Q<T>(name);
-
-        public static void OpenGrassBuilder()
-        {
-            Open();
-            var window = GetWindow<MapWorkspaceWindow>();
-            var foldout = window.Field<Foldout>("foliageTools");
-            if (foldout != null)
-                foldout.value = true;
-        }
     }
 }

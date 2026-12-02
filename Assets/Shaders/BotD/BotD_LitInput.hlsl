@@ -57,6 +57,8 @@ CBUFFER_START(UnityPerMaterial)
     float _ShockResponse;
     float _ShockDamping;
     float _ShockFrequencyScale;
+    // How strongly characters and vehicles push the plant aside (FoliageInteraction). 0 = never.
+    float _InteractionResponse;
     // Double-sided foliage and transmission, replacing what HDRP did for these materials.
     float4 _TransmissionColor;
     float _TransmissionStrength;
@@ -71,6 +73,7 @@ TEXTURE2D(_DetailMap);      SAMPLER(sampler_DetailMap);
 TEXTURE2D(_DetailMask);     SAMPLER(sampler_DetailMask);
 
 #define BOTD_SHOCK_RESPONSE float3(_ShockResponse, _ShockDamping, _ShockFrequencyScale)
+#define BOTD_INTERACTION_RESPONSE _InteractionResponse
 #include "Assets/Shaders/BotD/BotD_Wind_ShaderGraph.cginc"
 
 #define BOTD_OBJECT_POSITION_WS GetAbsolutePositionWS(UNITY_MATRIX_M._m03_m13_m23)

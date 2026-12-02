@@ -96,7 +96,6 @@ namespace PWTA.MapTool
     public sealed class MapGroundSurface : MonoBehaviour
     {
         [SerializeField] private TerrainLayer mudLayer;
-        [SerializeField] private Texture2D tread;
         [SerializeField, Range(128, 4096)] private int resolution = 1024;
         [SerializeField, Range(0, 1)] private float wetness = 0.7f;
         [SerializeField, Min(0)] private float rutDepth = 0.025f;
@@ -126,7 +125,6 @@ namespace PWTA.MapTool
 
         private Terrain terrain;
         private Texture2D mask;
-        private Color32[] treadPixels;
         private MaterialPropertyBlock properties;
         private bool dirty;
 
@@ -167,13 +165,6 @@ namespace PWTA.MapTool
             Initialize();
         }
 
-        public void SetSurface(TerrainLayer layer, Texture2D treadPattern)
-        {
-            mudLayer = layer;
-            tread = treadPattern;
-            Initialize();
-        }
-
         private void OnEnable() => Initialize();
 
         private void OnValidate()
@@ -186,7 +177,6 @@ namespace PWTA.MapTool
         {
             terrain = GetComponent<Terrain>();
             properties ??= new MaterialPropertyBlock();
-            treadPixels = tread != null && tread.isReadable ? tread.GetPixels32() : null;
             if (Application.IsPlaying(gameObject) && mask == null)
             {
                 int dimension = Mathf.Min(Mathf.ClosestPowerOfTwo(resolution), SystemInfo.maxTextureSize);
@@ -244,11 +234,10 @@ namespace PWTA.MapTool
             terrain.SetSplatMaterialPropertyBlock(properties);
         }
 
-        // The caller supplies consecutive ground contacts and cumulative rolling distance.
-        public void StampSegment(Vector3 from, Vector3 to, float width, float repeatDistance,
-            float distanceAtStart, float pressure = 1)
+        /// <summary>Presses a track of <paramref name="width"/> meters between two consecutive ground contacts.</summary>
+        public void StampSegment(Vector3 from, Vector3 to, float width, float pressure = 1)
         {
-            if (mask == null || width <= 0 || repeatDistance <= 0 || pressure <= 0)
+            if (mask == null || width <= 0 || pressure <= 0)
                 return;
 
             var start = new Vector2(from.x, from.z);
@@ -257,7 +246,6 @@ namespace PWTA.MapTool
             if (length < 0.0001f)
                 return;
             Vector2 forward = delta / length;
-            Vector2 right = new Vector2(forward.y, -forward.x);
             Vector3 origin = terrain.GetPosition();
             Vector3 size = terrain.terrainData.size;
             int dimension = mask.width;
@@ -282,10 +270,7 @@ namespace PWTA.MapTool
                     float edge = Mathf.Clamp01(1 - (world - nearest).magnitude / radius);
                     if (edge <= 0)
                         continue;
-                    float across = Vector2.Dot(offset, right) / width + 0.5f;
-                    float phase = Mathf.Repeat((distanceAtStart + along) / repeatDistance, 1);
-                    float pattern = SampleTread(across, phase);
-                    int value = Mathf.RoundToInt(255 * Mathf.Clamp01(pressure * Mathf.SmoothStep(0, 1, edge * 2) * pattern));
+                    int value = Mathf.RoundToInt(255 * Mathf.Clamp01(pressure * Mathf.SmoothStep(0, 1, edge * 2)));
                     int index = z * dimension + x;
                     if (value <= pixels[index])
                         continue;
@@ -295,14 +280,6 @@ namespace PWTA.MapTool
             }
         }
 
-        private float SampleTread(float across, float phase)
-        {
-            if (treadPixels == null)
-                return 1;
-            int x = Mathf.Clamp((int)(across * tread.width), 0, tread.width - 1);
-            int y = Mathf.Clamp((int)(phase * tread.height), 0, tread.height - 1);
-            return treadPixels[y * tread.width + x].r / 255f;
-        }
 
         private void LateUpdate()
         {

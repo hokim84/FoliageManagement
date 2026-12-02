@@ -51,7 +51,9 @@ namespace PWTA.MapTool
                 {
                     label = record.label, prefab = (GameObject)record.asset, surface = surfaces[channel], density = record.density,
                     minimumSpacing = Mathf.Max(0.15f, record.placement.minimumSpacing), maximumSlope = record.placement.maximumSlope,
-                    scaleRange = record.scaleRange
+                    scaleRange = record.scaleRange,
+                    // Trees become prefab objects (editable one by one, bakeable to terrain trees); grass stays instanced.
+                    output = record.kind == MapResourceKind.Tree ? MapFoliageOutput.PrefabObjects : MapFoliageOutput.Instanced
                 });
             }
             var tracks = map.Terrain.GetComponent<MapGroundSurface>();

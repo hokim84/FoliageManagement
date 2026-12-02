@@ -10,6 +10,7 @@ namespace PWTA.MapTool
     {
         private readonly Foldout root;
         private readonly DropdownField regionField;
+        private readonly EnumField outputField;
         private readonly List<MapFoliageRegion> regions = new List<MapFoliageRegion>();
         private MapTerrainRoot map;
         private MapFoliageLayer Layer => map != null ? map.GetComponent<MapFoliageLayer>() : null;
@@ -18,6 +19,22 @@ namespace PWTA.MapTool
         {
             this.root = root;
             regionField = root.Q<DropdownField>("foliageRegion");
+            outputField = root.Q<EnumField>("foliageOutput");
+            outputField.Init(MapFoliageOutput.Instanced);
+            regionField.RegisterValueChangedCallback(_ => ShowOutput());
+            outputField.RegisterValueChangedCallback(e => run(() =>
+            {
+                var region = CurrentRegion();
+                var value = (MapFoliageOutput)e.newValue;
+                if (region.output == value)
+                    return;
+                Undo.RecordObject(Layer, "Set foliage region output");
+                region.output = value;
+                EditorUtility.SetDirty(Layer);
+                message(value == MapFoliageOutput.PrefabObjects
+                    ? "Generate the region again to turn its instances into prefab objects under the Foliage Trees root."
+                    : "Generate the region again to turn its objects back into layer instances.", HelpBoxMessageType.Info);
+            }));
             root.Q<Button>("selectFoliageRules").clicked += () => run(() =>
             {
                 var layer = MapFoliageAuthoring.GetOrCreate(map);
@@ -35,13 +52,25 @@ namespace PWTA.MapTool
             });
             root.Q<Button>("previewFoliage").clicked += () => run(() =>
             {
-                int count = MapFoliageAuthoring.Preview(map, Layer, CurrentRegion()).Count;
-                message($"{count} candidates after terrain and exclusion checks.", HelpBoxMessageType.Info);
+                var region = CurrentRegion();
+                int count = MapFoliageAuthoring.Preview(map, Layer, region).Count;
+                bool objects = region.output == MapFoliageOutput.PrefabObjects;
+                message($"{count} candidates after terrain and exclusion checks." +
+                    (objects ? $" Prefab objects are limited to {MapFoliageAuthoring.MaximumObjects:N0} per region." : ""),
+                    objects && count > MapFoliageAuthoring.MaximumObjects ? HelpBoxMessageType.Warning : HelpBoxMessageType.Info);
             });
             root.Q<Button>("generateFoliage").clicked += () => run(() =>
             {
-                int count = MapFoliageAuthoring.Generate(map, Layer, CurrentRegion());
-                message($"Generated {count} instances in this region. Save the map to keep them.", HelpBoxMessageType.Info);
+                var region = CurrentRegion();
+                int count = MapFoliageAuthoring.Generate(map, Layer, region);
+                bool objects = region.output == MapFoliageOutput.PrefabObjects;
+                string text = $"Generated {count} {(objects ? "prefab objects" : "layer instances")} in this region. Save the map to keep them.";
+                string problem = objects ? MapFoliageAuthoring.TerrainTreeProblem(region.prefab) : null;
+                if (problem != null)
+                    text += $" These objects cannot be baked into terrain trees: {problem}";
+                if (!objects && Layer.TerrainBaked)
+                    text += " The layer is baked into terrain trees and not drawn: bake to terrain again to see the change.";
+                message(text, problem != null || !objects && Layer.TerrainBaked ? HelpBoxMessageType.Warning : HelpBoxMessageType.Info);
             });
             root.Q<Button>("plantFoliage").clicked += () => run(() =>
             {
@@ -52,11 +81,20 @@ namespace PWTA.MapTool
                     data.IsHole((int)(offset.x / data.size.x * data.holesResolution),
                         (int)(offset.z / data.size.z * data.holesResolution)))
                     throw new ArgumentException("Place the Scene view pivot on the terrain.");
-                GameObject prefab = CurrentRegion().prefab;
-                MapFoliageAuthoring.ValidatePrefab(prefab);
+                var region = CurrentRegion();
+                MapFoliageAuthoring.ValidatePrefab(region.prefab);
                 point.y = map.Terrain.SampleHeight(point) + map.Terrain.GetPosition().y;
-                MapFoliageAuthoring.AddManual(map, new[] { new MapFoliageInstance { prefab = prefab, position = point, scale = 1 } });
-                message("Planted one manual instance.", HelpBoxMessageType.Info);
+                if (region.output == MapFoliageOutput.PrefabObjects)
+                {
+                    // A hand-planted object: no region, so regenerating the region leaves it alone.
+                    var planted = MapFoliageAuthoring.SpawnObject(MapFoliageAuthoring.GetOrCreateTreeRoot(map), region.prefab, point, 0, 1, "", region.objectClearance);
+                    Selection.activeGameObject = planted.gameObject;
+                    message("Planted one prefab object under the Foliage Trees root.", HelpBoxMessageType.Info);
+                    return;
+                }
+                MapFoliageAuthoring.AddManual(map, new[] { new MapFoliageInstance { prefab = region.prefab, position = point, scale = 1 } });
+                message(Layer.TerrainBaked ? "Planted one manual layer instance. The layer is baked into terrain trees: bake again to see it."
+                    : "Planted one manual layer instance.", Layer.TerrainBaked ? HelpBoxMessageType.Warning : HelpBoxMessageType.Info);
             });
             root.Q<Button>("excludeFoliage").clicked += () => run(() =>
             {
@@ -64,6 +102,25 @@ namespace PWTA.MapTool
                 float width = root.Q<FloatField>("foliageEraseSize").value;
                 MapFoliageAuthoring.Exclude(map, new Rect(point.x - width / 2, point.z - width / 2, width, width));
                 message("Excluded this area from automatic foliage.", HelpBoxMessageType.Info);
+            });
+            root.Q<Button>("bakeTerrainTrees").clicked += () => run(() =>
+            {
+                var report = MapFoliageTerrainBake.Bake(MapFoliageAuthoring.GetOrCreateTreeRoot(map));
+                message($"Baked {report.bakedLayerInstances} layer instances and {report.bakedObjects} tree objects into terrain trees " +
+                    $"({report.totalTerrainTrees} in total). Options and the full report: Foliage Trees root.",
+                    report.warnings.Count > 0 || report.skipped.Count > 0 ? HelpBoxMessageType.Warning : HelpBoxMessageType.Info);
+            });
+            root.Q<Button>("unbakeTerrainTrees").clicked += () => run(() =>
+            {
+                var treeRoot = MapFoliageAuthoring.FindTreeRoot(map) ??
+                    throw new InvalidOperationException("Nothing is baked: this map has no Foliage Trees root.");
+                var report = MapFoliageTerrainBake.Unbake(treeRoot);
+                message($"Removed {report.removedPrevious} baked terrain trees; the layer and tree objects are drawn again.", HelpBoxMessageType.Info);
+            });
+            root.Q<Button>("selectTreeRoot").clicked += () => run(() =>
+            {
+                Selection.activeGameObject = MapFoliageAuthoring.GetOrCreateTreeRoot(map).gameObject;
+                message("Tree objects, terrain bake options, analysis and the last report are in the Foliage Trees inspector.", HelpBoxMessageType.Info);
             });
             root.RegisterValueChangedCallback(_ => Refresh());
             Undo.postprocessModifications += AfterInspectorChange;
@@ -90,6 +147,14 @@ namespace PWTA.MapTool
             regionField.SetEnabled(regions.Count > 0);
             foreach (string name in new[] { "previewFoliage", "generateFoliage", "plantFoliage" })
                 root.Q<Button>(name).SetEnabled(regions.Count > 0);
+            ShowOutput();
+        }
+
+        private void ShowOutput()
+        {
+            bool any = regionField.index >= 0 && regionField.index < regions.Count;
+            outputField.SetEnabled(any);
+            outputField.SetValueWithoutNotify(any ? regions[regionField.index].output : MapFoliageOutput.Instanced);
         }
 
         private UndoPropertyModification[] AfterInspectorChange(UndoPropertyModification[] modifications)

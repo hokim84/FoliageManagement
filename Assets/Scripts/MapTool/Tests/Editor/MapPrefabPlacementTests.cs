@@ -12,18 +12,10 @@ namespace PWTA.MapTool
         [Test]
         public void SearchCheckPlaceAndReopenLinkedPrefabs()
         {
-            string name = $"PlacementTest-{Guid.NewGuid():N}";
-            string folder = $"{MapWorkspace.MapsFolder}/{name}";
-            Scene original = SceneManager.GetActiveScene();
-            Scene scene = default;
-            try
+            MapTestMaps.WithFlatMap("PlacementTest", f =>
             {
-                var recipe = TerrainHeightRecipe.Default;
-                recipe.amplitude = 0;
-                string scenePath = MapWorkspace.Create(name, 129, recipe);
-                scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
-                SceneManager.SetActiveScene(scene);
-                MapTerrainRoot map = MapWorkspace.ActiveMap;
+                string folder = f.Folder;
+                MapTerrainRoot map = f.Map;
 
                 string prefabPath = $"{folder}/House.prefab";
                 var source = new GameObject("Wooden house");
@@ -70,7 +62,7 @@ namespace PWTA.MapTool
                     Is.EqualTo(MapPlacementFailure.TooSteep));
 
                 var first = MapPrefabAuthoring.Place(map, entry.Id, new Vector3(20, 0, 20), 90);
-                Assert.That(first.transform.position.y, Is.EqualTo(recipe.baseHeight).Within(0.002f));
+                Assert.That(first.transform.position.y, Is.EqualTo(TerrainHeightRecipe.Default.baseHeight).Within(0.002f));
                 Assert.That(first.EntrancePosition.x, Is.EqualTo(22).Within(0.001f));
                 Assert.That(first.EntranceForward.x, Is.EqualTo(1).Within(0.001f));
                 Assert.That(MapPrefabAuthoring.Preview(map, entry.Id, new Vector3(23, 0, 20), 45).Failure,
@@ -87,11 +79,8 @@ namespace PWTA.MapTool
 
                 string firstId = first.Id;
                 string entryId = entry.Id;
-                MapWorkspace.Save(map);
-                EditorSceneManager.CloseScene(scene, true);
-                scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
-                SceneManager.SetActiveScene(scene);
-                map = MapWorkspace.ActiveMap;
+                f.Reopen();
+                map = f.Map;
                 var placements = map.GetComponentsInChildren<MapPrefabPlacement>();
                 Assert.That(placements, Has.Length.EqualTo(3));
                 var reopened = Array.Find(placements, placement => placement.Id == firstId);
@@ -101,15 +90,7 @@ namespace PWTA.MapTool
                 Assert.That(reopened.EntrancePosition.x, Is.EqualTo(22).Within(0.001f));
                 Assert.That(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(reopened.gameObject),
                     Is.EqualTo(prefabPath));
-            }
-            finally
-            {
-                if (original.IsValid() && original.isLoaded)
-                    SceneManager.SetActiveScene(original);
-                if (scene.IsValid() && scene.isLoaded)
-                    EditorSceneManager.CloseScene(scene, true);
-                AssetDatabase.DeleteAsset(folder);
-            }
+            });
         }
     }
 }

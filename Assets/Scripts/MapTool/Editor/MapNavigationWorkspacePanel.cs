@@ -34,18 +34,22 @@ namespace PWTA.MapTool
             });
             panel.Q<Button>("findRoute").clicked += () => run(PreviewRoute);
             panel.Q<Button>("checkRoutes").clicked += () => run(CheckRoutes);
-            panel.Q<Toggle>("showNavigation").RegisterValueChangedCallback(_ => SceneView.RepaintAll());
+            // The grid itself is drawn by the shared Scene view overlay (MapNavDebugDrawer); this toggle mirrors it.
+            var showGrid = panel.Q<Toggle>("showNavigation");
+            showGrid.SetValueWithoutNotify(MapNavDebugSettings.Enabled);
+            showGrid.RegisterValueChangedCallback(e => MapNavDebugSettings.Enabled = e.newValue);
+            MapNavDebugSettings.Changed += SyncToggle;
             panel.Q<Button>("blockAtPivot").clicked += () => run(() =>
             {
                 var view = SceneView.lastActiveSceneView;
                 if (view == null)
-                    throw new InvalidOperationException("Open a Scene view to place the mask.");
+                    throw new InvalidOperationException("Open a Scene view to place the block.");
                 float width = panel.Q<FloatField>("manualBlockWidth").value;
                 Vector3 center = view.pivot;
                 MapNavigationAuthoring.AddManualBlock(map,
                     new Rect(center.x - width / 2, center.z - width / 2, width, width));
                 Bake();
-                Show("Added manual mask. Select the map root to edit or remove it.");
+                Show("Added a manual block. Edit or remove it in Manual Blocks XZ on the map root.");
             });
             var body = panel.Q<EnumField>("playTesterBody");
             body.Init(MapPlayTester.BodyKind.Character);
@@ -81,7 +85,13 @@ namespace PWTA.MapTool
             }
         }
 
-        public void Dispose() => SceneView.duringSceneGui -= Draw;
+        public void Dispose()
+        {
+            SceneView.duringSceneGui -= Draw;
+            MapNavDebugSettings.Changed -= SyncToggle;
+        }
+
+        private void SyncToggle() => panel.Q<Toggle>("showNavigation")?.SetValueWithoutNotify(MapNavDebugSettings.Enabled);
 
         private MapNavigationGrid Bake()
         {
@@ -91,44 +101,45 @@ namespace PWTA.MapTool
             return grid;
         }
 
+        /// <summary>The baked grid, baking first only when there is none or it is out of date.</summary>
+        private MapNavigationGrid BakedGrid()
+        {
+            var navigation = map.GetComponent<MapNavigation>();
+            return navigation != null && navigation.Grid != null && !navigation.Grid.NeedsRebake ? navigation.Grid : Bake();
+        }
+
         private void PreviewRoute()
         {
-            var grid = Bake();
-            var path = new List<Vector3>();
-            if (grid.TryFindPath(World(from.value), World(to.value), path))
+            routes.Clear();
+            var grid = BakedGrid();
+            var route = MapNavigationAuthoring.CheckRoute(grid, map.GetComponent<MapNavigation>().GetProfile(null), World(from.value), World(to.value));
+            if (route.reachable)
             {
-                routes.Add(path);
-                Show($"Route found across {path.Count} cells.");
+                routes.Add(route.path);
+                Show($"Route found: {route.path.Count} cells, {route.Meters:0.#} m.");
             }
             else
             {
-                Show($"No route. Start mask: {grid.BlockAt(World(from.value))}. End mask: {grid.BlockAt(World(to.value))}.",
-                    HelpBoxMessageType.Warning);
+                Show($"No route ({route.Reason}). Start: {route.startBlock}. End: {route.destinationBlock}.", HelpBoxMessageType.Warning);
             }
+            SceneView.RepaintAll();
         }
 
         private void CheckRoutes()
         {
-            var grid = Bake();
-            var settings = map.GetComponent<MapNavigation>();
-            var start = World(settings.entranceXZ);
+            routes.Clear();
+            BakedGrid();
+            var checks = MapNavigationAuthoring.CheckConnections(map, map.GetComponent<MapNavigation>().GetProfile(null));
             var missing = new List<string>();
-            Check("Plaza", World(settings.plazaXZ));
-            foreach (var placement in map.GetComponentsInChildren<MapPrefabPlacement>())
-                if (placement.Settings.hasEntrance)
-                    Check(placement.name, placement.EntrancePosition);
+            foreach (var route in checks)
+                if (route.reachable)
+                    routes.Add(route.path);
+                else
+                    missing.Add($"{route.name} ({route.destination.x:0.##}, {route.destination.z:0.##})");
             Show(missing.Count == 0 ? $"All {routes.Count} destinations are reachable."
                 : $"Reachable: {routes.Count}. Unreachable: {string.Join(", ", missing)}.",
                 missing.Count == 0 ? HelpBoxMessageType.Info : HelpBoxMessageType.Warning);
-
-            void Check(string label, Vector3 destination)
-            {
-                var path = new List<Vector3>();
-                if (grid.TryFindPath(start, destination, path))
-                    routes.Add(path);
-                else
-                    missing.Add($"{label} ({destination.x:0.##}, {destination.z:0.##})");
-            }
+            SceneView.RepaintAll();
         }
 
         private void Draw(SceneView view)
@@ -136,50 +147,11 @@ namespace PWTA.MapTool
             if (Event.current.type != EventType.Repaint || map == null ||
                 !map.TryGetComponent<MapNavigation>(out var settings) || settings.Grid == null)
                 return;
-            var grid = settings.Grid;
             using (new Handles.DrawingScope(Color.cyan))
             {
                 foreach (var path in routes)
                     for (int i = 1; i < path.Count; i++)
                         Handles.DrawLine(path[i - 1] + Vector3.up * 0.18f, path[i] + Vector3.up * 0.18f, 3);
-                if (!panel.Q<Toggle>("showNavigation").value)
-                    return;
-
-                // Keep the overlay responsive when zoomed out by limiting it to a region around the pivot.
-                Vector3 pivot = view.pivot;
-                Vector3 first = grid.CellCenter(0, 0);
-                int centerX = Mathf.RoundToInt((pivot.x - first.x) / grid.CellSize);
-                int centerZ = Mathf.RoundToInt((pivot.z - first.z) / grid.CellSize);
-                float half = grid.CellSize * 0.42f;
-                var quad = new Vector3[4];
-                for (int z = Mathf.Max(0, centerZ - 30); z < Mathf.Min(grid.Depth, centerZ + 31); z++)
-                    for (int x = Mathf.Max(0, centerX - 30); x < Mathf.Min(grid.Width, centerX + 31); x++)
-                    {
-                        var reason = grid.BlockAt(x, z);
-                        Vector3 center = grid.CellCenter(x, z) + Vector3.up * 0.12f;
-                        if (reason != NavigationBlock.None)
-                        {
-                            Color color = Color.gray;
-                            if ((reason & NavigationBlock.Prefab) != 0) color = Color.red;
-                            if ((reason & NavigationBlock.Hole) != 0) color = Color.blue;
-                            if ((reason & NavigationBlock.Manual) != 0) color = Color.magenta;
-                            color.a = 0.42f;
-                            quad[0] = center + new Vector3(-half, 0, -half);
-                            quad[1] = center + new Vector3(-half, 0, half);
-                            quad[2] = center + new Vector3(half, 0, half);
-                            quad[3] = center + new Vector3(half, 0, -half);
-                            Handles.DrawSolidRectangleWithOutline(quad, color, Color.clear);
-                            continue;
-                        }
-
-                        using (new Handles.DrawingScope(new Color(1, 0.55f, 0)))
-                        {
-                            if (!grid.CanStep(x, z, 0) && grid.BlockAt(x + 1, z) == NavigationBlock.None)
-                                Handles.DrawLine(center + new Vector3(half, 0, -half), center + new Vector3(half, 0, half));
-                            if (!grid.CanStep(x, z, 1) && grid.BlockAt(x, z + 1) == NavigationBlock.None)
-                                Handles.DrawLine(center + new Vector3(-half, 0, half), center + new Vector3(half, 0, half));
-                        }
-                    }
             }
         }
 
