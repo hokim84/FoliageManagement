@@ -19,6 +19,8 @@ namespace PWTA.Game
         private Material litTemplate, deathSpark;
         private Transform root;
         private float lastImpactWave = float.NegativeInfinity;
+        // The world's scene's foliage effects, found on the first wave in Play.
+        private FoliageEffects foliage;
 
         /// <summary>The render pipeline's default lit material, copied: the base of every lit game material.</summary>
         public Material LitTemplate
@@ -38,6 +40,8 @@ namespace PWTA.Game
         public Transform Root => root != null ? root : root = World.CreateRoot("Effects");
         /// <summary>Foliage shock waves started by shots and impacts.</summary>
         public int FoliageWaves { get; private set; }
+
+        private FoliageEffects Foliage => foliage != null ? foliage : foliage = FoliageEffects.For(World.gameObject.scene);
         public int SparkCount => sparks.Count;
         public int DebrisCount => debris.Count;
 
@@ -128,7 +132,7 @@ namespace PWTA.Game
             if (shock.Strength <= 0)
                 return false;
             if (Application.isPlaying)
-                FoliageShockwave.Trigger(at, shock.Strength, shock.Radius, shock.Speed, shock.Decay);
+                Foliage?.Shockwaves.Trigger(at, shock.Strength, shock.Radius, shock.Speed, shock.Decay);
             FoliageWaves++;
             return true;
         }
@@ -140,7 +144,7 @@ namespace PWTA.Game
                 return false;
             lastImpactWave = World.Now;
             if (Application.isPlaying)
-                FoliageShockwave.Trigger(at, strength, 4, 18, 4);
+                Foliage?.Shockwaves.Trigger(at, strength, 4, 18, 4);
             FoliageWaves++;
             return true;
         }

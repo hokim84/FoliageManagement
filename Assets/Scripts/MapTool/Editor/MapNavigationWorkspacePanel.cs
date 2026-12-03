@@ -35,11 +35,12 @@ namespace PWTA.MapTool
             });
             panel.Q<Button>("findRoute").clicked += () => run(PreviewRoute);
             panel.Q<Button>("checkRoutes").clicked += () => run(CheckRoutes);
-            // The grid itself is drawn by the shared Scene view overlay (MapNavDebugDrawer); this toggle mirrors it.
+            // The grid itself is drawn by each Scene view's overlay (MapNavDebugDrawer); this toggle mirrors the setting,
+            // read again twice a second since the overlay or the menu may change it.
             var showGrid = panel.Q<Toggle>("showNavigation");
             showGrid.SetValueWithoutNotify(MapNavDebugSettings.Enabled);
             showGrid.RegisterValueChangedCallback(e => MapNavDebugSettings.Enabled = e.newValue);
-            MapNavDebugSettings.Changed += SyncToggle;
+            showGrid.schedule.Execute(SyncToggle).Every(500);
             panel.Q<Button>("blockAtPivot").clicked += () => run(() =>
             {
                 var view = SceneView.lastActiveSceneView;
@@ -87,7 +88,6 @@ namespace PWTA.MapTool
         public void Dispose()
         {
             SceneView.duringSceneGui -= Draw;
-            MapNavDebugSettings.Changed -= SyncToggle;
         }
 
         private void SyncToggle() => panel.Q<Toggle>("showNavigation")?.SetValueWithoutNotify(MapNavDebugSettings.Enabled);

@@ -65,7 +65,7 @@
 | `MonsterManager` | 생성(`Spawn(count, kind, health)`), 몬스터 틱, 죽음과 부활, `Startle`, `Nearest`, `All`·`AliveCount`·`Kills`, `Killed` 이벤트 |
 | `TurretManager` | 씬 포탑 등록과 틱 |
 | `ItemManager` | 드롭(`DropFrom`, `Drop`), 매 틱 각 `Item`을 움직이고 획득·만료를 받아 세기와 풀, 종류별 머티리얼, `Collected`·`PickedUp`·`TotalValue`, `ItemCollected` 이벤트 |
-| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`), `FoliageWaves` |
+| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves` |
 
 ## 엔티티와 팀
 

@@ -51,8 +51,6 @@ namespace PWTA.MapTool
         public static readonly Color Closed = new Color(0.18f, 0.18f, 0.2f, 0.6f);
         public static readonly Color Actor = new Color(1f, 0.72f, 0.05f, 0.75f);
 
-        private static readonly List<INaviActor> actorScratch = new List<INaviActor>();
-
         /// <summary>Alpha of cells that are closed only because they lie inside an occupant's clearance ring.</summary>
         public const float RingAlpha = 0.3f;
         /// <summary>Alpha of cells an occupant actually stands on.</summary>
@@ -141,7 +139,7 @@ namespace PWTA.MapTool
             if ((reason & NavigationBlock.Actor) != 0)
             {
                 // Full colour where an actor stands, pale in its clearance ring.
-                if (grid.Objects != null && grid.Objects.GetActorsInRadius(grid.CellCenter(x, z), grid.CellSize * 0.5f, actorScratch) > 0)
+                if (grid.Objects != null && grid.Objects.HasActorInRadius(grid.CellCenter(x, z), grid.CellSize * 0.5f))
                     return Actor;
                 Color ring = Actor;
                 ring.a = RingAlpha;
@@ -218,10 +216,11 @@ namespace PWTA.MapTool
                 }
             }
             float reach = view.profile != null ? view.profile.Clearance : grid.CellSize;
-            if (grid.Objects != null && grid.Objects.GetActorsInRadius(center, reach, actorScratch) > 0)
+            var actors = new List<INaviActor>();
+            if (grid.Objects != null && grid.Objects.GetActorsInRadius(center, reach, actors) > 0)
             {
-                text.Append($"\nMoving actors ({actorScratch.Count}):");
-                foreach (var actor in actorScratch)
+                text.Append($"\nMoving actors ({actors.Count}):");
+                foreach (var actor in actors)
                 {
                     if (!grid.Objects.TryGetActorOccupant(actor, out var occupant))
                         continue;

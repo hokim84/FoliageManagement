@@ -91,6 +91,7 @@ Map Resource Manager의 **+ Import folder**로 폴더를 스캔해 후보를 검
 
 ## 최근 변경
 
+- **2026-12-04 정적 상태 제거와 큰 클래스 나누기**: 식생 충격파·밀림이 씬마다 `FoliageEffects`에 있고, 네비게이션 오버레이는 Scene 뷰마다 자기 drawer로 그립니다. `MapCapture`, `MapNavigationGrid`, `MapObjectIndex`를 책임별 클래스로 나눴습니다(공개 API와 결과는 같음).
 - **2026-12-03 HUD 지형 읽기 분리**: 발밑 경사·표면·길은 `GroundProbe`가 읽고, HUD는 보여 주기만 합니다.
 - **2026-12-03 스스로 움직이는 객체와 캡슐화**: 총알(`Bullet`), 아이템(`Item`), 효과(`Debris`, `Flash`)가 자기 `Tick`과 상태 전이를 갖고, 관리자는 만들기·풀·세기만 합니다. 정의 에셋과 월드·포탑·몸체·카메라 설정은 private 직렬화 필드와 읽기 프로퍼티가 되었습니다.
 - **2026-12-03 Player 분리와 대상 계약**: `Player`를 `GridMotor`·`RouteFollower`·`PlayerAim`·`StatusLine`과 명령 처리 컴포넌트로 나눴습니다. 포탑과 조준은 `Monster` 대신 `ITarget` 계약으로 대상을 찾습니다.

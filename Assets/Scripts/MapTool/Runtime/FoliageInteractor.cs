@@ -7,7 +7,7 @@ namespace PWTA.MapTool
     /// just walked. The lean grows gradually toward the object, plants on the path itself point the
     /// way it went, and everything straightens again over <see cref="Recovery"/> seconds. Only
     /// materials whose BotD/Lit Character Push (_InteractionResponse) is above 0 react.
-    /// See <see cref="FoliageInteraction"/>.
+    /// It joins its scene's <see cref="FoliageEffects"/> when enabled (see <see cref="FoliageInteraction"/>).
     /// </summary>
     [ExecuteAlways]
     [AddComponentMenu("Map Tool/Foliage Interactor")]
@@ -31,6 +31,8 @@ namespace PWTA.MapTool
         private float segmentStartTime;
         private Vector3 lastPosition;
         private bool hasSegmentStart;
+        // The scene's push field, found when enabled.
+        private FoliageInteraction field;
 
         public float Radius { get => radius; set => radius = Mathf.Max(0.05f, value); }
         public float Strength { get => strength; set => strength = Mathf.Max(0f, value); }
@@ -44,21 +46,36 @@ namespace PWTA.MapTool
         private void OnEnable()
         {
             hasSegmentStart = false;
-            FoliageInteraction.Register(this);
+            Join();
+        }
+
+        // Registers with the scene's push field (null while the scene is still loading: LateUpdate tries again).
+        private void Join()
+        {
+            field = FoliageEffects.For(this)?.Interaction;
+            field?.Register(this);
         }
 
         private void OnDisable()
         {
-            FoliageInteraction.Unregister(this);
-            // Let the plants under it straighten instead of snapping back.
-            FoliageInteraction.AddTrailSegment(SegmentStart, PushPosition, radius, strength, verticalReach, recovery);
+            if (field != null)
+            {
+                field.Unregister(this);
+                // Let the plants under it straighten instead of snapping back.
+                field.AddTrailSegment(SegmentStart, PushPosition, radius, strength, verticalReach, recovery);
+            }
+            field = null;
             hasSegmentStart = false;
         }
 
         private void LateUpdate()
         {
+            if (field == null)
+                Join();
+            if (field == null)
+                return;
             Vector3 position = PushPosition;
-            float now = FoliageInteraction.Now;
+            float now = field.Now;
             // A jump in one frame (teleport, reset) leaves no trail along the jump.
             if (!hasSegmentStart || (position - lastPosition).magnitude >= 5f * radius)
             {
@@ -77,11 +94,11 @@ namespace PWTA.MapTool
             {
                 // Moving at this speed, a trail lasting `recovery` seconds spans speed * recovery meters.
                 float speed = moved / elapsed;
-                length = Mathf.Max(length, speed * recovery / FoliageInteraction.TrailBudget);
+                length = Mathf.Max(length, speed * recovery / field.TrailBudget);
             }
             if (moved < length)
                 return;
-            FoliageInteraction.AddTrailSegment(segmentStart, position, radius, strength, verticalReach, recovery);
+            field.AddTrailSegment(segmentStart, position, radius, strength, verticalReach, recovery);
             segmentStart = position;
             segmentStartTime = now;
         }

@@ -4,43 +4,6 @@ using UnityEngine;
 
 namespace PWTA.MapTool
 {
-    /// <summary>Why a cell is closed to a mover. Several reasons can apply at once.</summary>
-    [Flags]
-    public enum NavigationBlock : byte
-    {
-        None = 0,
-        Boundary = 1,
-        Hole = 2,
-        /// <summary>Footprint of a <see cref="MapPrefabPlacement"/>.</summary>
-        Prefab = 4,
-        Manual = 8,
-        /// <summary>A tree, rock, bush or other occupant that the profile cannot pass.</summary>
-        Obstacle = 16,
-        /// <summary>A surface the profile cannot enter (deep water, or shallow water for vehicles).</summary>
-        Surface = 32,
-        /// <summary>A moving <see cref="INaviActor"/> the profile cannot pass.</summary>
-        Actor = 64
-    }
-
-    /// <summary>Everything one bake writes; see <see cref="MapNavigationGrid.SetBakedData"/>.</summary>
-    public sealed class MapNavBakeData
-    {
-        public Vector3 origin;
-        public float cellSize;
-        public int width, depth;
-        public Vector2 terrainSize;
-        public float[] heights;
-        public byte[] slopes, edgeSlopeEast, edgeSlopeNorth, surfaces, cover, holes;
-        /// <summary>The map's objects; the grid stamps their outlines and follows their changes.</summary>
-        public MapObjectIndex objects;
-        public List<MapNavProfile> profiles;
-        /// <summary>
-        /// Per occupant kind (bit order of <see cref="MapNavKind"/>), the height an occupant had to exceed to be recorded:
-        /// the lowest Max Step of the profiles blocked by that kind, or infinity when none is.
-        /// </summary>
-        public float[] recordedStep;
-    }
-
     /// <summary>
     /// Baked navigation data of a map, in two layers plus the objects it reads:
     /// <list type="bullet">
@@ -49,24 +12,14 @@ namespace PWTA.MapTool
     /// whose outlines the views stamp and whose changes they follow;</item>
     /// <item>views: per <see cref="MapNavProfile"/>, which cells that mover may use and what they cost, built on demand.</item>
     /// </list>
+    /// The asset keeps the data and the views; the work is done by parts it makes over the data: the terrain reader
+    /// (<c>MapNavTerrain</c>), the view builder, the connected-area labeler and the router (folder Navigation/).
     /// Grids baked by an older Map Tool (<see cref="NeedsRebake"/>) answer no queries until they are baked again.
     /// </summary>
-    /// <summary>Connected-area labels of one baked profile (see <see cref="MapNavigationGrid.AreaAt"/>).</summary>
-    [Serializable]
-    internal sealed class MapNavAreaBake
-    {
-        /// <summary><see cref="MapNavProfile.SettingsHash"/> of the profile the labels belong to.</summary>
-        public int profileHash;
-        public int count;
-        /// <summary>Per cell, its area (1..count), 0 for closed cells.</summary>
-        public ushort[] labels;
-    }
-
     public sealed class MapNavigationGrid : ScriptableObject
     {
         public const int CurrentVersion = 3;
-        /// <summary>Slopes are stored in half degrees.</summary>
-        private const float SlopeScale = 2f;
+        private const float SlopeScale = MapNavTerrain.SlopeScale;
 
         [SerializeField] private Vector3 origin;
         [SerializeField] private float cellSize;
@@ -99,13 +52,13 @@ namespace PWTA.MapTool
         }
 
         [NonSerialized] private Dictionary<int, MapNavView> views;
-        [NonSerialized] private List<int> pathCells;
-        [NonSerialized] private int[] floodStack;
-
-        // Scratch for region restamps; the index the views are subscribed to.
-        [NonSerialized] private List<int> partScratch;
-        [NonSerialized] private List<MapNavOccupant> actorScratch;
+        // The index the views are subscribed to.
         [NonSerialized] private MapObjectIndex subscribed;
+        // Parts made over the serialized data on first use, dropped when the data changes.
+        [NonSerialized] private MapNavTerrain terrain;
+        [NonSerialized] private MapNavViewBuilder builder;
+        [NonSerialized] private MapNavAreaLabeler labeler;
+        [NonSerialized] private MapNavRouter router;
 
         public int Width => width;
         public int Depth => depth;
@@ -120,6 +73,22 @@ namespace PWTA.MapTool
         public int ObjectsVersion => objects != null ? objects.Version : 0;
         /// <summary>The first profile when the grid was baked; used when a query passes no profile.</summary>
         public MapNavProfile DefaultProfile => profiles != null && profiles.Count > 0 ? profiles[0] : MapNavProfile.Character();
+
+        private MapNavTerrain Terrain => terrain ??= new MapNavTerrain(origin, cellSize, width, depth, terrainSize, heights,
+            edgeSlopeEast, edgeSlopeNorth, surfaces, cover, holes);
+        private MapNavViewBuilder Builder => builder ??= new MapNavViewBuilder(Terrain, objects);
+        private MapNavAreaLabeler Labeler => labeler ??= new MapNavAreaLabeler(Terrain);
+        private MapNavRouter Router => router ??= new MapNavRouter(this, Terrain);
+
+        // The data changed: the parts read the old arrays, and the views were built from them.
+        private void ForgetParts()
+        {
+            terrain = null;
+            builder = null;
+            labeler = null;
+            router = null;
+            views = null;
+        }
 
         // ------------------------------------------------------------------------------------------ data
 
@@ -153,7 +122,7 @@ namespace PWTA.MapTool
             recordedStep = data.recordedStep != null ? (float[])data.recordedStep.Clone() : null;
             bakedAreas = new List<MapNavAreaBake>();
             version = CurrentVersion;
-            views = null;
+            ForgetParts();
             Subscribe();
         }
 
@@ -199,7 +168,7 @@ namespace PWTA.MapTool
             return true;
         }
 
-        private void OnValidate() => views = null;
+        private void OnValidate() => ForgetParts();
 
         private void OnEnable() => Subscribe();
 
@@ -235,7 +204,7 @@ namespace PWTA.MapTool
             bool state = objects == null || !objects.IsActor(change.id);
             foreach (var view in views.Values)
             {
-                RestampRegion(view, change.area);
+                Builder.Restamp(view, change.area);
                 if (state)
                 {
                     view.areas = null;
@@ -323,209 +292,12 @@ namespace PWTA.MapTool
             views ??= new Dictionary<int, MapNavView>();
             int key = profile.SettingsHash();
             if (!views.TryGetValue(key, out var view))
-                views[key] = view = BuildView(profile.Clone());
+                views[key] = view = Builder.Build(profile.Clone());
             return view;
         }
 
         /// <summary>Forgets every built view, e.g. after editing a profile in place.</summary>
         public void ClearViews() => views = null;
-
-        private MapNavView BuildView(MapNavProfile profile)
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            int count = width * depth;
-            var reasons = new byte[count];
-            var costs = new float[count];
-            var steps = new byte[count];
-            float radius = profile.radius;
-            float clearance = profile.Clearance;
-
-            for (int z = 0; z < depth; z++)
-                for (int x = 0; x < width; x++)
-                {
-                    float localX = (x + 0.5f) * cellSize, localZ = (z + 0.5f) * cellSize;
-                    if (localX < radius || localX + radius >= terrainSize.x || localZ < radius || localZ + radius >= terrainSize.y)
-                        reasons[z * width + x] |= (byte)NavigationBlock.Boundary;
-                }
-            for (int i = 0; i < count; i++)
-            {
-                float surfaceCost = profile.SurfaceCost((MapNavSurface)surfaces[i]);
-                if (holes[i] != 0)
-                    StampSquare(reasons, i % width, i / width, clearance, NavigationBlock.Hole);
-                if (surfaceCost <= 0)
-                    StampSquare(reasons, i % width, i / width, clearance, NavigationBlock.Surface);
-                costs[i] = (surfaceCost > 0 ? surfaceCost : 1) +
-                    profile.coverCost * Mathf.Clamp01(CoverDensity(i) / 4f);
-            }
-
-            var terrainReasons = (byte[])reasons.Clone();
-            var everything = new RectInt(0, 0, width, depth);
-            StampObjects(reasons, profile, CellRect(everything), everything);
-            ComputeSteps(reasons, steps, profile, 0, 0, width - 1, depth - 1);
-            return new MapNavView(width, depth, cellSize, reasons, terrainReasons, steps, costs, profile, (float)clock.Elapsed.TotalMilliseconds);
-        }
-
-        /// <summary>
-        /// Recomputes the step masks of the cells in [minX..maxX] x [minZ..maxZ]: first the four straight steps (limited by
-        /// step height and slope), then the diagonals of the same cells grown by one, since a diagonal depends on the
-        /// straight steps of its neighbours. Callers pass the changed cells grown by one, so every affected mask is redone.
-        /// </summary>
-        private void ComputeSteps(byte[] reasons, byte[] steps, MapNavProfile profile, int minX, int minZ, int maxX, int maxZ)
-        {
-            minX = Mathf.Max(0, minX); minZ = Mathf.Max(0, minZ);
-            maxX = Mathf.Min(width - 1, maxX); maxZ = Mathf.Min(depth - 1, maxZ);
-            for (int z = minZ; z <= maxZ; z++)
-                for (int x = minX; x <= maxX; x++)
-                {
-                    int index = z * width + x;
-                    int mask = 0;
-                    if (x + 1 < width && Connectable(index, index + 1, edgeSlopeEast[index], profile, reasons)) mask |= 1 << 0;
-                    if (z + 1 < depth && Connectable(index, index + width, edgeSlopeNorth[index], profile, reasons)) mask |= 1 << 1;
-                    if (x > 0 && Connectable(index, index - 1, edgeSlopeEast[index - 1], profile, reasons)) mask |= 1 << 2;
-                    if (z > 0 && Connectable(index, index - width, edgeSlopeNorth[index - width], profile, reasons)) mask |= 1 << 3;
-                    steps[index] = (byte)mask;
-                }
-            if (!profile.diagonal)
-                return;
-            // Diagonal steps only where both L-shaped routes around the corner are open, so paths never cut corners.
-            int dMinX = Mathf.Max(0, minX - 1), dMinZ = Mathf.Max(0, minZ - 1);
-            int dMaxX = Mathf.Min(width - 1, maxX + 1), dMaxZ = Mathf.Min(depth - 1, maxZ + 1);
-            for (int z = dMinZ; z <= dMaxZ; z++)
-                for (int x = dMinX; x <= dMaxX; x++)
-                {
-                    int index = z * width + x;
-                    int mask = steps[index] & 0x0F;
-                    if (NorthEastOpen(steps, x, z)) mask |= 1 << 4;
-                    if (NorthWestOpen(steps, x, z)) mask |= 1 << 5;
-                    if (NorthEastOpen(steps, x - 1, z - 1)) mask |= 1 << 6;
-                    if (NorthWestOpen(steps, x + 1, z - 1)) mask |= 1 << 7;
-                    steps[index] = (byte)mask;
-                }
-        }
-
-        /// <summary>Both routes from (x, z) to (x + 1, z + 1) open: east then north, and north then east.</summary>
-        private bool NorthEastOpen(byte[] steps, int x, int z)
-        {
-            if (x < 0 || z < 0 || x + 1 >= width || z + 1 >= depth)
-                return false;
-            int index = z * width + x;
-            return Has(steps, index, 0) && Has(steps, index + 1, 1) && Has(steps, index, 1) && Has(steps, index + width, 0);
-        }
-
-        /// <summary>Both routes from (x, z) to (x - 1, z + 1) open: west then north, and north then west.</summary>
-        private bool NorthWestOpen(byte[] steps, int x, int z)
-        {
-            if (x < 1 || z < 0 || x >= width || z + 1 >= depth)
-                return false;
-            int index = z * width + x;
-            return Has(steps, index, 2) && Has(steps, index - 1, 1) && Has(steps, index, 1) && Has(steps, index + width, 2);
-        }
-
-        private static bool Has(byte[] steps, int index, int direction) => (steps[index] & 1 << direction) != 0;
-
-        private bool Connectable(int a, int b, byte edgeSlope, MapNavProfile profile, byte[] reasons, int ignore = 0)
-        {
-            if ((reasons[a] & ~ignore) != 0 || (reasons[b] & ~ignore) != 0)
-                return false;
-            float delta = Mathf.Abs(heights[a] - heights[b]);
-            if (delta > profile.maxStep || Mathf.Atan2(delta, cellSize) * Mathf.Rad2Deg > profile.maxSlope)
-                return false;
-            bool road = surfaces[a] == (byte)MapNavSurface.Road && surfaces[b] == (byte)MapNavSurface.Road;
-            return road || edgeSlope / SlopeScale <= profile.maxSlope;
-        }
-
-        private void StampSquare(byte[] reasons, int cx, int cz, float clearance, NavigationBlock reason)
-        {
-            float half = cellSize * 0.5f;
-            int reach = Mathf.CeilToInt((clearance + half) / cellSize);
-            for (int z = Mathf.Max(0, cz - reach); z <= Mathf.Min(depth - 1, cz + reach); z++)
-                for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(width - 1, cx + reach); x++)
-                {
-                    float dx = Mathf.Max(Mathf.Abs(x - cx) * cellSize - half, 0);
-                    float dz = Mathf.Max(Mathf.Abs(z - cz) * cellSize - half, 0);
-                    if (dx * dx + dz * dz <= clearance * clearance)
-                        reasons[z * width + x] |= (byte)reason;
-                }
-        }
-
-        private void StampOccupant(byte[] reasons, in MapNavOccupant occupant, float clearance, NavigationBlock reason) =>
-            StampOccupant(reasons, occupant, clearance, reason, new RectInt(0, 0, width, depth));
-
-        /// <summary>Marks the cells of <paramref name="clip"/> whose centre is within the clearance of the occupant's outline.</summary>
-        private void StampOccupant(byte[] reasons, in MapNavOccupant occupant, float clearance, NavigationBlock reason, RectInt clip)
-        {
-            Rect bounds = occupant.Bounds(clearance);
-            int minX = Mathf.Max(clip.xMin, Mathf.FloorToInt((bounds.xMin - origin.x) / cellSize));
-            int maxX = Mathf.Min(clip.xMax - 1, Mathf.FloorToInt((bounds.xMax - origin.x) / cellSize));
-            int minZ = Mathf.Max(clip.yMin, Mathf.FloorToInt((bounds.yMin - origin.z) / cellSize));
-            int maxZ = Mathf.Min(clip.yMax - 1, Mathf.FloorToInt((bounds.yMax - origin.z) / cellSize));
-            for (int z = minZ; z <= maxZ; z++)
-                for (int x = minX; x <= maxX; x++)
-                {
-                    var center = new Vector2(origin.x + (x + 0.5f) * cellSize, origin.z + (z + 0.5f) * cellSize);
-                    if (occupant.Distance(center) <= clearance)
-                        reasons[z * width + x] |= (byte)reason;
-                }
-        }
-
-        // ------------------------------------------------------------------------------ object stamps
-
-        private static NavigationBlock ReasonFor(in MapNavOccupant part) =>
-            part.source == MapNavSource.Actor ? NavigationBlock.Actor
-            : part.source == MapNavSource.Placement ? NavigationBlock.Prefab
-            : part.source == MapNavSource.Manual ? NavigationBlock.Manual : NavigationBlock.Obstacle;
-
-        /// <summary>World X/Z rectangle covered by a block of cells.</summary>
-        private Rect CellRect(RectInt cells) =>
-            Rect.MinMaxRect(origin.x + cells.xMin * cellSize, origin.z + cells.yMin * cellSize,
-                origin.x + cells.xMax * cellSize, origin.z + cells.yMax * cellSize);
-
-        /// <summary>
-        /// Stamps, into the cells of <paramref name="clip"/>, every active object part and moving actor the profile cannot
-        /// pass whose clearance reaches into <paramref name="region"/> (the clip's world rectangle).
-        /// </summary>
-        private void StampObjects(byte[] reasons, MapNavProfile profile, Rect region, RectInt clip)
-        {
-            if (objects == null)
-                return;
-            float clearance = profile.Clearance;
-            var reach = new Rect(region.xMin - clearance, region.yMin - clearance, region.width + clearance * 2, region.height + clearance * 2);
-            partScratch ??= new List<int>();
-            objects.GetActivePartsInRect(reach, partScratch);
-            foreach (int index in partScratch)
-            {
-                var part = objects.GetPart(index);
-                if (profile.Blocks(part))
-                    StampOccupant(reasons, part, clearance, ReasonFor(part), clip);
-            }
-            actorScratch ??= new List<MapNavOccupant>();
-            objects.GetActiveActorOccupants(reach, actorScratch);
-            foreach (var occupant in actorScratch)
-                if (profile.Blocks(occupant))
-                    StampOccupant(reasons, occupant, clearance, NavigationBlock.Actor, clip);
-        }
-
-        /// <summary>
-        /// Rebuilds the cells that an outline in <paramref name="changed"/> (world X/Z) can close for this view's profile:
-        /// terrain reasons, then every active object and actor touching them, then the step masks around them. The same
-        /// path serves an actor moving, an object removed or put back, and an object made passable.
-        /// </summary>
-        private void RestampRegion(MapNavView view, Rect changed)
-        {
-            float grow = view.profile.Clearance + cellSize;
-            int minX = Mathf.Max(0, Mathf.FloorToInt((changed.xMin - grow - origin.x) / cellSize));
-            int maxX = Mathf.Min(width - 1, Mathf.FloorToInt((changed.xMax + grow - origin.x) / cellSize));
-            int minZ = Mathf.Max(0, Mathf.FloorToInt((changed.yMin - grow - origin.z) / cellSize));
-            int maxZ = Mathf.Min(depth - 1, Mathf.FloorToInt((changed.yMax + grow - origin.z) / cellSize));
-            if (minX > maxX || minZ > maxZ)
-                return;
-            for (int z = minZ; z <= maxZ; z++)
-                Array.Copy(view.terrainReasons, z * width + minX, view.reasons, z * width + minX, maxX - minX + 1);
-            var clip = new RectInt(minX, minZ, maxX - minX + 1, maxZ - minZ + 1);
-            StampObjects(view.reasons, view.profile, CellRect(clip), clip);
-            // Neighbours of changed cells change their steps toward them; ComputeSteps redoes diagonals one ring further.
-            ComputeSteps(view.reasons, view.edges, view.profile, minX - 1, minZ - 1, maxX + 1, maxZ + 1);
-        }
 
         // ------------------------------------------------------------------- queries (null profile = default)
 
@@ -535,129 +307,28 @@ namespace PWTA.MapTool
         public bool IsWalkable(MapNavProfile profile, Vector3 world) => BlockAt(profile, world) == NavigationBlock.None;
 
         /// <summary>A* from cell to cell; the path holds cell centres from start to end. Uses the profile's costs and diagonal moves.</summary>
-        public bool TryFindPath(MapNavProfile profile, Vector3 from, Vector3 to, List<Vector3> path)
-        {
-            if (path == null)
-                throw new ArgumentNullException(nameof(path));
-            path.Clear();
-            var view = GetView(profile);
-            if (!TryCell(from, out int startX, out int startZ) || !TryCell(to, out int endX, out int endZ) ||
-                !view.Open(startX, startZ) || !view.Open(endX, endZ))
-                return false;
-            // Different connected areas: no route can exist, so skip a search that would flood the whole start area.
-            EnsureAreas(view);
-            if (view.areas[startZ * width + startX] != view.areas[endZ * width + endX])
-                return false;
-            pathCells ??= new List<int>();
-            if (!view.FindPath(startZ * width + startX, endZ * width + endX, pathCells))
-                return false;
-            foreach (int index in pathCells)
-                path.Add(CellCenter(index % width, index / width));
-            return true;
-        }
+        public bool TryFindPath(MapNavProfile profile, Vector3 from, Vector3 to, List<Vector3> path) =>
+            Router.TryFindPath(profile, from, to, path);
 
         /// <summary>
         /// True when a straight move stays on open cells and every cell crossing is allowed by the profile's slope and
         /// step limits. A crossing through a cell corner passes if either side route is open.
         /// </summary>
-        public bool CanTraverse(MapNavProfile profile, Vector3 from, Vector3 to)
-        {
-            var view = GetView(profile);
-            if (!TryCell(from, out int x, out int z) || !TryCell(to, out int endX, out int endZ) || !view.Open(x, z))
-                return false;
-            float dx = to.x - from.x, dz = to.z - from.z;
-            int stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
-            int directionX = dx > 0 ? 0 : 2, directionZ = dz > 0 ? 1 : 3;
-            float localX = (from.x - origin.x) / cellSize, localZ = (from.z - origin.z) / cellSize;
-            float tDeltaX = Mathf.Abs(dx) > 1e-6f ? cellSize / Mathf.Abs(dx) : float.PositiveInfinity;
-            float tDeltaZ = Mathf.Abs(dz) > 1e-6f ? cellSize / Mathf.Abs(dz) : float.PositiveInfinity;
-            float tMaxX = float.IsInfinity(tDeltaX) ? float.PositiveInfinity
-                : (dx > 0 ? x + 1 - localX : localX - x) * tDeltaX;
-            float tMaxZ = float.IsInfinity(tDeltaZ) ? float.PositiveInfinity
-                : (dz > 0 ? z + 1 - localZ : localZ - z) * tDeltaZ;
-            const float corner = 1e-5f;
-            for (int guard = width + depth + 4; (x != endX || z != endZ) && guard > 0; guard--)
-            {
-                if (tMaxX < tMaxZ - corner)
-                {
-                    if (!Open(view, x, z, directionX)) return false;
-                    x += stepX; tMaxX += tDeltaX;
-                }
-                else if (tMaxZ < tMaxX - corner)
-                {
-                    if (!Open(view, x, z, directionZ)) return false;
-                    z += stepZ; tMaxZ += tDeltaZ;
-                }
-                else
-                {
-                    bool viaX = Open(view, x, z, directionX) && Open(view, x + stepX, z, directionZ);
-                    bool viaZ = Open(view, x, z, directionZ) && Open(view, x, z + stepZ, directionX);
-                    if (!viaX && !viaZ) return false;
-                    x += stepX; z += stepZ; tMaxX += tDeltaX; tMaxZ += tDeltaZ;
-                }
-            }
-            return x == endX && z == endZ;
-        }
+        public bool CanTraverse(MapNavProfile profile, Vector3 from, Vector3 to) => Router.CanTraverse(profile, from, to);
 
         /// <summary>
         /// Centre of the nearest open cell within a radius in meters, searching outward ring by ring. With
         /// <paramref name="reachableFrom"/>, only cells in the same connected area as that point count (no filter when the
         /// point itself is on a closed cell).
         /// </summary>
-        public bool TryFindOpenCell(MapNavProfile profile, Vector3 world, float radius, out Vector3 cell, Vector3? reachableFrom = null)
-        {
-            var view = GetView(profile);
-            cell = world;
-            int wanted = 0;
-            if (reachableFrom.HasValue && TryCell(reachableFrom.Value, out int fromX, out int fromZ))
-            {
-                EnsureAreas(view);
-                wanted = view.areas[fromZ * width + fromX];
-            }
-            int cx = Mathf.FloorToInt((world.x - origin.x) / cellSize), cz = Mathf.FloorToInt((world.z - origin.z) / cellSize);
-            int rings = Mathf.CeilToInt(radius / cellSize);
-            float best = float.PositiveInfinity;
-            for (int ring = 0; ring <= rings; ring++)
-            {
-                for (int z = cz - ring; z <= cz + ring; z++)
-                    for (int x = cx - ring; x <= cx + ring; x++)
-                    {
-                        if (Mathf.Max(Mathf.Abs(x - cx), Mathf.Abs(z - cz)) != ring || !view.Open(x, z) ||
-                            wanted != 0 && view.areas[z * width + x] != wanted)
-                            continue;
-                        Vector3 center = CellCenter(x, z);
-                        float distance = new Vector2(center.x - world.x, center.z - world.z).sqrMagnitude;
-                        if (distance < best) { best = distance; cell = center; }
-                    }
-                if (best < float.PositiveInfinity)
-                    return true;
-            }
-            return false;
-        }
+        public bool TryFindOpenCell(MapNavProfile profile, Vector3 world, float radius, out Vector3 cell, Vector3? reachableFrom = null) =>
+            Router.TryFindOpenCell(profile, world, radius, out cell, reachableFrom);
 
         /// <summary>
         /// Replaces a cell-centre path with straight segments that <see cref="CanTraverse(MapNavProfile, Vector3, Vector3)"/>
         /// accepts, starting from <paramref name="start"/>. The last point stays the path's end.
         /// </summary>
-        public void Smooth(MapNavProfile profile, Vector3 start, List<Vector3> path)
-        {
-            if (path == null || path.Count == 0)
-                return;
-            var result = new List<Vector3>();
-            Vector3 anchor = start;
-            int index = 0;
-            while (index < path.Count)
-            {
-                int far = index;
-                for (int next = index + 1; next < path.Count && CanTraverse(profile, anchor, path[next]); next++)
-                    far = next;
-                result.Add(path[far]);
-                anchor = path[far];
-                index = far + 1;
-            }
-            path.Clear();
-            path.AddRange(result);
-        }
+        public void Smooth(MapNavProfile profile, Vector3 start, List<Vector3> path) => Router.Smooth(profile, start, path);
 
         // ------------------------------------------------------------------------------------- connected areas
 
@@ -712,95 +383,16 @@ namespace PWTA.MapTool
             ClearViews();
             foreach (var profile in profiles)
             {
-                var view = GetView(profile);
-                LabelAreas(view, out int[] labels, out int count);
-                if (count >= ushort.MaxValue)
-                    continue;
-                var packed = new ushort[labels.Length];
-                for (int i = 0; i < labels.Length; i++)
-                    packed[i] = (ushort)labels[i];
-                bakedAreas.Add(new MapNavAreaBake { profileHash = profile.SettingsHash(), count = count, labels = packed });
+                MapNavAreaBake baked = Labeler.Bake(GetView(profile));
+                if (baked != null)
+                    bakedAreas.Add(baked);
             }
             ClearViews();
         }
 
         /// <summary>Gives the view its areas: baked labels when they match the profile and the objects are as baked, else a flood fill.</summary>
-        private void EnsureAreas(MapNavView view)
-        {
-            if (view.areas != null)
-                return;
-            int cells = width * depth;
-            MapNavAreaBake baked = null;
-            if (bakedAreas != null && (objects == null || !objects.HasStateChanges))
-            {
-                int hash = view.profile.SettingsHash();
-                foreach (var entry in bakedAreas)
-                    if (entry != null && entry.profileHash == hash && entry.labels != null && entry.labels.Length == cells)
-                    {
-                        baked = entry;
-                        break;
-                    }
-            }
-            int count;
-            int[] labels;
-            if (baked != null)
-            {
-                count = baked.count;
-                labels = new int[cells];
-                for (int i = 0; i < cells; i++)
-                    labels[i] = baked.labels[i];
-            }
-            else
-                LabelAreas(view, out labels, out count);
-            var sizes = new int[count + 1];
-            foreach (int label in labels)
-                sizes[label]++;
-            sizes[0] = 0;
-            view.areas = labels;
-            view.areaSizes = sizes;
-            view.areasBaked = baked != null;
-        }
-
-        /// <summary>
-        /// Flood fill of the cells open for the view's profile, moving actors ignored, over straight steps allowed by step
-        /// height and slope. Straight steps are enough: a diagonal step needs both routes around its corner open.
-        /// </summary>
-        private void LabelAreas(MapNavView view, out int[] labels, out int count)
-        {
-            int cells = width * depth;
-            labels = new int[cells];
-            count = 0;
-            if (floodStack == null || floodStack.Length < cells)
-                floodStack = new int[cells];
-            byte[] reasons = view.reasons;
-            var profile = view.profile;
-            const int ignore = (int)NavigationBlock.Actor;
-            for (int seed = 0; seed < cells; seed++)
-            {
-                if (labels[seed] != 0 || (reasons[seed] & ~ignore) != 0)
-                    continue;
-                int label = ++count;
-                int top = 0;
-                labels[seed] = label;
-                floodStack[top++] = seed;
-                while (top > 0)
-                {
-                    int cell = floodStack[--top];
-                    int x = cell % width, z = cell / width;
-                    if (x + 1 < width && labels[cell + 1] == 0 && Connectable(cell, cell + 1, edgeSlopeEast[cell], profile, reasons, ignore))
-                    { labels[cell + 1] = label; floodStack[top++] = cell + 1; }
-                    if (x > 0 && labels[cell - 1] == 0 && Connectable(cell, cell - 1, edgeSlopeEast[cell - 1], profile, reasons, ignore))
-                    { labels[cell - 1] = label; floodStack[top++] = cell - 1; }
-                    if (z + 1 < depth && labels[cell + width] == 0 && Connectable(cell, cell + width, edgeSlopeNorth[cell], profile, reasons, ignore))
-                    { labels[cell + width] = label; floodStack[top++] = cell + width; }
-                    if (z > 0 && labels[cell - width] == 0 && Connectable(cell, cell - width, edgeSlopeNorth[cell - width], profile, reasons, ignore))
-                    { labels[cell - width] = label; floodStack[top++] = cell - width; }
-                }
-            }
-        }
-
-        private bool Open(MapNavView view, int x, int z, int direction) =>
-            view.CanStep(x, z, direction) && view.Open(x + MapNavView.DX[direction], z + MapNavView.DZ[direction]);
+        private void EnsureAreas(MapNavView view) =>
+            Labeler.Ensure(view, bakedAreas, objects == null || !objects.HasStateChanges);
 
         private bool TryCell(Vector3 world, out int x, out int z)
         {

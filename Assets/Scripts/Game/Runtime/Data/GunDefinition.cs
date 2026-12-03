@@ -4,7 +4,7 @@ using PWTA.MapTool;
 
 namespace PWTA.Game
 {
-    /// <summary>A foliage shock wave's settings (see <see cref="FoliageShockwave.Trigger"/>). A value: make a new one to change it.</summary>
+    /// <summary>A foliage shock wave's settings (see <see cref="FoliageShockwaves.Trigger"/>). A value: make a new one to change it.</summary>
     [Serializable]
     public struct FoliageShock
     {
@@ -15,7 +15,7 @@ namespace PWTA.Game
         [SerializeField, Tooltip("Meters from the muzzle tip, along the shot: x right, y up, z forward down the barrel.")]
         private Vector3 offset;
 
-        public FoliageShock(float strength, float radius, float speed, float decay = FoliageShockwave.DefaultDecay, Vector3 offset = default)
+        public FoliageShock(float strength, float radius, float speed, float decay = FoliageShockwaves.DefaultDecay, Vector3 offset = default)
         {
             this.strength = strength;
             this.radius = radius;
@@ -45,8 +45,8 @@ namespace PWTA.Game
             return muzzle + Quaternion.LookRotation(direction, up) * offset;
         }
 
-        public static FoliageShock Default => new FoliageShock(FoliageShockwave.DefaultStrength, FoliageShockwave.DefaultRadius,
-            FoliageShockwave.DefaultSpeed);
+        public static FoliageShock Default => new FoliageShock(FoliageShockwaves.DefaultStrength, FoliageShockwaves.DefaultRadius,
+            FoliageShockwaves.DefaultSpeed);
     }
 
     /// <summary>

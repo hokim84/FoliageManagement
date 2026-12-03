@@ -162,9 +162,10 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - 구운 뒤 레이어를 고치면 보이지 않으므로 경고한다. 분석 경고, `needsTerrainTreeBake`, Workspace 메시지에서 알린다.
   - **Import**는 터레인 나무를 같은 위치의 프리팹 오브젝트로 되돌린다.
 - **흔들림(BotD/Lit 바람 코드)**: 바람 외에 두 가지가 식생을 기울인다. 레이어 렌더러, 프리팹 오브젝트, 터레인 나무 모두 같은 머티리얼로 반응한다.
-  - 충격파 `FoliageShockwave.Trigger`: 동시에 4개. 종류별 반응은 Shock Amplitude / Damping / Frequency Scale.
+  - 두 효과의 상태는 씬마다 `FoliageEffects` 컴포넌트가 갖는다. `FoliageEffects.For(scene)`가 씬 루트에서 찾고, 없으면 숨은 오브젝트(저장하지 않음)로 만든다. 셰이더 전역값은 활성 씬의 것만 카메라 렌더 직전에 올린다. 정적 상태는 없다.
+  - 충격파 `FoliageEffects.For(scene).Shockwaves.Trigger`: 동시에 4개. 새 충격파가 가장 오래된 것을 밀어낸다. 종류별 반응은 Shock Amplitude / Damping / Frequency Scale.
   - 밀어내기 `FoliageInteractor` 컴포넌트: 오브젝트와 지나온 경로 주변의 식생이 거리에 따라 점점 기울고, 지나간 자리는 `recovery`초에 걸쳐 선다.
-    - 경로는 선분으로 보낸다(`FoliageInteraction`, 전역 슬롯 16개).
+    - 경로는 선분으로 보낸다(`FoliageEffects.Interaction`, 셰이더 슬롯 16개). 인터랙터는 켜질 때 자기 씬의 효과에 등록한다.
     - 바깥쪽 기울기는 중심선 0 → 반경 40%에서 최대 → 반경 끝 0이다. 중심선 근처는 진행 방향으로 눕는다.
     - 기울기는 세기 × Character Push에 비례하고 1에서 최대다. 충격파와 따로 계산하며 잎 떨림을 키우지 않는다.
     - 반응 크기는 머티리얼의 Character Push(`_InteractionResponse`)로 정한다. 0이면 반응하지 않는다(나무).
@@ -177,6 +178,16 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 ### 구조
 
 맵 위 물체는 길찾기와 따로 **맵 오브젝트 색인**(`MapObjectIndex`, 아래 참고)에 있다. 그리드(`MapNavigationGrid`)는 지형 층을 굽고, 색인을 읽어 프로필 뷰를 만든다. 길찾기는 그리드 A*로 한다(NavMesh 전환은 검토 후 하지 않기로 했다).
+
+그리드 에셋은 구운 데이터와 뷰 캐시만 갖고, 일은 그 데이터 위에 만든 부품이 한다(`Runtime/Navigation/`). 공개 API는 그리드에 그대로 있다.
+
+| 부품 | 맡는 일 |
+| --- | --- |
+| `MapNavTerrain` | 지형 층 읽기: 칸 좌표, 표면, 은신, 구멍, 이웃 칸으로 갈 수 있는지(단차·경사·길) |
+| `MapNavViewBuilder` | 프로필 뷰 만들기(경계, 구멍, 표면, 물체 외곽, 움직이는 물체, 걸음 마스크)와 물체가 바뀐 구역 다시 찍기 |
+| `MapNavAreaLabeler` | 연결 구역: 구운 라벨 쓰기 또는 채우기, 굽기용 압축 |
+| `MapNavRouter` | A* 경로, 직선 통과, 가장 가까운 열린 칸, 경로 다듬기 |
+| `MapNavProfile`, `MapNavView`, `MapNavBakeData` | 프로필, 프로필별 뷰, 굽기 입력 |
 
 1. **지형 층**(굽기): 칸마다 높이, 경사, 경계 경사(동·북), 표면, 은신 밀도, 구멍.
    - 표면 우선순위: 길 > `MapNavArea` 메시(물 등) > 가장 강한 스플랫 레이어(`surfaceRules`, 없으면 레이어 이름으로 추정)
@@ -277,9 +288,9 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 
 뷰는 처음 질의할 때 프로필마다 30~40 ms 걸려 만든다. 굽지 않고, 필요한 프로필만 씬을 불러올 때 만든다.
 
-- `MapNavigation.PreloadProfiles(names)`: 게임이 맵 씬을 불러오기 전에 필요한 프로필 이름을 넘긴다. 다음 요청이나 `ClearPreloadProfiles()` 전까지 유지되고, Play를 시작할 때마다 비워진다(도메인 리로드를 꺼도 남지 않음).
 - `MapNavigation.preloadProfiles`(인스펙터): 이 맵에서 항상 쓰는 프로필.
-- `MapNavigation.Awake`(Play 중, 그리드가 있을 때)가 두 목록을 합쳐 `Prepare(names)`로 뷰와 연결 구역을 만든다. 모르는 이름은 경고 후 건너뛴다.
+- `MapNavigation.Awake`(Play 중, 그리드가 있을 때)가 이 목록으로 `Prepare(names)`를 불러 뷰와 연결 구역을 만든다. 모르는 이름은 경고 후 건너뛴다.
+- 그 밖의 프로필은 쓰는 쪽이 직접 `Prepare(names)`를 부른다(예: 플레이어). 씬 밖에서 이름을 미리 넘기던 정적 `PreloadProfiles`는 없앴다.
 - 플레이어(`Player`)는 Awake에서 Character 프로필을 준비한다. 첫 클릭에서 멈칫하지 않는다.
 
 ### 맵 오브젝트 색인
@@ -291,6 +302,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - 피벗 위치와 yaw, 출입구(배치에 있으면 위치·앞 방향)
   - 외곽 부품(`MapNavOccupant`)의 범위. 막는 프로필이 없는 물체는 부품이 0개다.
 - **공간 색인**: 4 m 버킷(CSR). 그리드 칸 크기와 상관없다.
+- **움직이는 물체**: `MapActorRegistry`(`Runtime/Navigation/`)가 id, 마지막 외곽, 무시 범위를 갖는다. 색인의 `UpdatePosition`·`RemoveActor`·`IgnoreActor`·`GetActorsInRadius` 등은 여기로 넘긴다.
 - **씬 연결**: 맵 루트의 `MapObjectRoot`가 색인을 참조하고 id별 씬 오브젝트를 갖는다(에셋은 씬 오브젝트를 참조할 수 없다).
   - `Resolve(id, out sourceIndex)`: 배치·나무 오브젝트 → GameObject, 터레인 나무 → Terrain과 나무 인덱스, 레이어 인스턴스 → 레이어와 인스턴스 인덱스, 움직이는 물체 → 그 컴포넌트
   - OnEnable·OnDisable에서 런타임 상태를 지운다. 도메인 리로드를 꺼도 Play 사이에 상태가 남지 않는다.
@@ -331,6 +343,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 ### 디버그 표시
 
 `MapNavDebug`가 색, 범례, 칸 설명, 오버레이 메시를 한곳에서 정한다.
+- Scene 뷰마다 `MapNavDebugOverlay`가 하나씩 있고, 그 뷰를 그리는 `MapNavDebugDrawer`(메시, 머티리얼, 마우스 아래 칸)를 갖는다. 설정은 `MapNavDebugSettings`가 EditorPrefs에 바로 읽고 쓴다(메모리 상태 없음).
 - 사용하는 곳: Scene 뷰 오버레이, `map_capture mode=navigation`, 플레이 테스터의 G 오버레이와 HUD
 - 쓰지 않는 곳: Workspace 창. 범례는 Scene 뷰 패널에 있다는 안내만 있다.
 
@@ -405,6 +418,8 @@ Unity 에디터와 MCP가 같은 저작 코드를 호출한다. AI는 프롬프�
   - `height`, `slope`, `surface`, `foliage`, `navigation`: 분석 이미지
   - 탑뷰 계열은 북쪽(+Z)이 위이고, 월드 격자, 바닥 면적, 출입구, 입구·광장 표시를 그린다.
   - `output_path`를 주면 파일로 저장한다.
+  - 모드마다 클래스가 있다(`Editor/Capture/`: `TopCapture`, `ViewCapture`, `HeightCapture`, `SlopeCapture`, `SurfaceCapture`, `FoliageCapture`, `NavigationCapture`). `MapCapture`는 모드를 찾아 그리게 하고 탑뷰면 격자·배치를 덧그린다. 새 모드는 `MapCaptureMode`를 상속한 클래스를 만들고 목록에 한 줄 더하면 된다.
+  - 공용 도구: `CaptureCamera`(임시 카메라 렌더), `CaptureFrame`(월드 좌표 선·점, 배치 외곽, 좌표 격자와 숫자), `CaptureShading`(음영, 높이 색, 등고선, 레이어 평균색).
 
 ### 폐광 마을 예제
 

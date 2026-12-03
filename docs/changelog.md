@@ -2,6 +2,36 @@
 
 새 항목이 위에 옵니다. 현재 동작은 [map-tool-spec.md](map-tool-spec.md)에 정리되어 있고, 이 문서는 바뀐 내용과 당시의 측정·검증 기록을 남깁니다.
 
+## 2026-12-04: 정적 상태 제거와 큰 클래스 나누기
+
+- **목적**: `CLAUDE.md` 객체지향 지침 6번(전역 상태 없음)과 1번(책임 하나, 300줄)을 Map Tool에 적용한다.
+- **정적 가변 상태 제거**
+  - `FoliageShockwave`(정적 클래스)를 지우고 인스턴스 클래스 `FoliageShockwaves`를 만들었다. `FoliageInteraction`도 인스턴스가 되었다. 둘 다 시계(`Func<float>`)를 받아 테스트에서 시간을 정할 수 있다.
+  - 새 `FoliageEffects` 컴포넌트가 씬마다 두 효과를 갖고, 활성 씬의 것만 셰이더 전역값을 올린다. `FoliageEffects.For(scene)`가 찾거나 숨은 오브젝트(저장 안 함)로 만든다.
+    - `FoliageInteractor`는 켜질 때 자기 씬의 효과에 등록한다. 게임의 `EffectManager`·`PlayerDebugTools`는 월드 씬의 효과로 충격파를 보낸다.
+  - `MapNavigation`의 정적 `PreloadProfiles`·`ClearPreloadProfiles`를 없앴다. 인스펙터 `preloadProfiles`와 `Prepare(names)`만 남는다.
+  - `MapNavDebug`의 정적 스크래치 리스트를 없앴다. 움직이는 물체 확인은 새 `MapObjectIndex.HasActorInRadius`로 한다.
+  - 네비게이션 오버레이: 정적 메시·머티리얼·캐시·이벤트를 가진 클래스를 셋으로 나눴다.
+    - `MapNavDebugSettings`: EditorPrefs 읽기·쓰기만 한다(메모리 상태 없음).
+    - `MapNavDebugDrawer`: 한 Scene 뷰를 그리는 인스턴스. 메시, 머티리얼, 마우스 아래 칸을 갖는다.
+    - `MapNavDebugOverlay`: Scene 뷰마다 하나. 자기 drawer를 만들고 닫힐 때 정리한다.
+    - Workspace의 격자 토글은 이벤트 대신 0.5초마다 설정을 다시 읽는다.
+  - `MapFoliageTreeRootEditor`의 정적 접기 상태는 `SessionState`로 옮겼다.
+- **큰 클래스 나누기**(공개 API는 그대로)
+  - `MapCapture`(840줄, 모드 문자열로 `switch`) → 모드별 클래스 7개와 `CaptureCamera`·`CaptureFrame`·`CaptureShading`(`Editor/Capture/`). `MapCapture`는 92줄.
+  - `MapNavigationGrid`(817줄) → 데이터·뷰 캐시·질의 창구 409줄. 일은 `MapNavTerrain`·`MapNavViewBuilder`·`MapNavAreaLabeler`·`MapNavRouter`(`Runtime/Navigation/`)가 한다.
+  - `MapObjectIndex`(696줄) → 549줄. 움직이는 물체는 `MapActorRegistry`로 옮겼다.
+  - 한 파일에 있던 형식을 나눴다: `MapNavProfile`·`MapNavView`(`MapNavOccupancy.cs`에서), `MapGroundSettings`(`MapGroundSurface.cs`에서). MonoBehaviour와 에셋 형식은 원래 파일에 남아 GUID가 그대로다.
+- **테스트**: 새 `FoliageEffectsTests` 3개(충격파 만료와 교체, 두 효과가 상태를 나누지 않음, 인터랙터가 자기 씬 효과에 등록). Game과 MapTool Edit Mode 테스트 94개가 모두 통과했다(MapCaptureTests 제외).
+- **검증**
+  - 캡처 7종(256 px, Hillside)의 PNG 해시가 나누기 전과 같다. 범례·지표도 같고, 시간 값(`viewBuildMs`)만 다르다.
+  - Hillside Play: 걷기 2.91 m, 경로 도착, 조준, H·L·G 전환, 몬스터 8, 포탑 처치, 처치 드롭과 자석 획득, 충격파(3→4), 밀림(인터랙터 1 등록, 활성 1)이 그대로였다. 에러 없음. 씬은 바뀌지 않았다.
+  - Scene 뷰 오버레이가 자기 drawer로 격자 메시(25,921칸)를 만든다.
+- **남긴 것**
+  - 300줄이 넘는 에디터 정적 도구(`MapPipelineCommands.Generation` 610, `MapFoliageTerrainBake` 542, `MapFoliageAuthoring` 425, `MapObjectCollector` 377, `MapNavigationAuthoring` 373, `MapAtmosphere` 372, `MapResourceManagerWindow` 369, `MapPipelineCommands` 363, `MapNavFootprintFit` 325, `MapFoliageTreeRootEditor` 329, `MapGround` 317)와 `MapRoad` 466: 한 기능의 단계가 모인 것이라 이번에는 나누지 않았다.
+  - `MapObjectIndex`의 버킷 색인은 직렬화 필드라 옮기면 구운 에셋을 다시 구워야 해서 남겼다.
+  - `MapNavDebugSettings`는 정적이지만 EditorPrefs만 읽고 쓴다.
+
 ## 2026-12-03: HUD에서 지형 읽기 분리
 
 - **목적**: `CLAUDE.md` 객체지향 지침을 어긴 곳 중 5번. `GameHud`가 패널을 그리면서 지형의 경사, 알파맵 레이어, 길까지 직접 읽었다.

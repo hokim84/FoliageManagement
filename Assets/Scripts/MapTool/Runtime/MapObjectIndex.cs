@@ -64,21 +64,10 @@ namespace PWTA.MapTool
         [SerializeField] private int[] bucketStart = Array.Empty<int>();
         [SerializeField] private int[] bucketRecords = Array.Empty<int>();
 
-        /// <summary>A registered moving actor and the outline it was last stamped with.</summary>
-        private sealed class ActorEntry
-        {
-            public int id;
-            public INaviActor actor;
-            public MapNavOccupant occupant;
-            /// <summary>Open <see cref="IgnoreActor"/> scopes; while above 0 it blocks nobody.</summary>
-            public int ignored;
-        }
-
         // Runtime only, never saved. Reset by MapObjectRoot when its scene starts or stops.
         [NonSerialized] private bool[] inactive;
         [NonSerialized] private sbyte[] blocksOverride;
-        [NonSerialized] private List<ActorEntry> actors;
-        [NonSerialized] private int nextActorSerial;
+        [NonSerialized] private MapActorRegistry actors;
         [NonSerialized] private int version;
         [NonSerialized] private Dictionary<string, int> byKey;
         [NonSerialized] private int[] visited;
@@ -94,6 +83,16 @@ namespace PWTA.MapTool
         public int PartCount => parts?.Length ?? 0;
         /// <summary>Goes up on every change that can move a path: state, actors. Compare it to know when to replan.</summary>
         public int Version => version;
+
+        private MapActorRegistry Actors => actors ??= new MapActorRegistry(() => Count, OnActorChanged);
+
+        private void OnActorChanged(int id, Rect area, bool moved, bool blocking)
+        {
+            if (moved)
+                version++;
+            if (blocking)
+                Changed?.Invoke(new MapObjectChange(id, area));
+        }
 
         // ------------------------------------------------------------------------------------------ bake
 
@@ -178,29 +177,29 @@ namespace PWTA.MapTool
 
         // ------------------------------------------------------------------------------------------ objects
 
-        public bool IsValid(int id) => id >= 0 && id < Count || FindActorById(id) != null;
-        public bool IsActor(int id) => id >= Count && FindActorById(id) != null;
+        public bool IsValid(int id) => id >= 0 && id < Count || Actors.Contains(id);
+        public bool IsActor(int id) => id >= Count && Actors.Contains(id);
 
         /// <summary>The object with this id. A moving actor is described from its last outline (one part, partStart -1).</summary>
         public MapObjectRecord Get(int id)
         {
             if (id >= 0 && id < Count)
                 return records[id];
-            var entry = FindActorById(id) ?? throw new ArgumentOutOfRangeException(nameof(id), $"No object {id}.");
-            var occupant = entry.occupant;
+            if (!Actors.TryGet(id, out var actor, out var occupant))
+                throw new ArgumentOutOfRangeException(nameof(id), $"No object {id}.");
             return new MapObjectRecord
             {
                 sourceKey = occupant.sourceKey, source = MapNavSource.Actor, kind = occupant.kind, label = occupant.label,
-                position = new Vector3(occupant.center.x, entry.actor.NavPosition.y, occupant.center.y), yaw = occupant.yaw,
+                position = new Vector3(occupant.center.x, actor.NavPosition.y, occupant.center.y), yaw = occupant.yaw,
                 partStart = -1, partCount = 1
             };
         }
 
         /// <summary>The moving actor behind an id, or null for baked objects.</summary>
-        public INaviActor GetActor(int id) => FindActorById(id)?.actor;
+        public INaviActor GetActor(int id) => Actors.ActorOf(id);
 
         /// <summary>Id of a moving actor on the index, or -1.</summary>
-        public int IdOf(INaviActor actor) => FindActor(actor)?.id ?? -1;
+        public int IdOf(INaviActor actor) => Actors.IdOf(actor);
 
         /// <summary>Id of the baked object with this source key (placement ID, tree:&lt;i&gt;, ...), or -1.</summary>
         public int FindBySourceKey(string sourceKey)
@@ -239,8 +238,8 @@ namespace PWTA.MapTool
                 for (int p = records[id].partStart; p < records[id].partStart + records[id].partCount; p++)
                     results.Add(GetPart(p));
             }
-            else if (FindActorById(id) is ActorEntry entry)
-                results.Add(entry.occupant);
+            else if (Actors.TryGet(id, out _, out var occupant))
+                results.Add(occupant);
             return results.Count;
         }
 
@@ -249,8 +248,8 @@ namespace PWTA.MapTool
         {
             if (id >= 0 && id < Count)
                 return recordBounds[id];
-            var entry = FindActorById(id) ?? throw new ArgumentOutOfRangeException(nameof(id), $"No object {id}.");
-            return entry.occupant.Bounds(0);
+            return Actors.TryGet(id, out _, out var occupant)
+                ? occupant.Bounds(0) : throw new ArgumentOutOfRangeException(nameof(id), $"No object {id}.");
         }
 
         /// <summary>Distance from a world X/Z point to the object's outline (0 inside; to its pivot when it has no parts).</summary>
@@ -266,8 +265,8 @@ namespace PWTA.MapTool
                     best = Mathf.Min(best, parts[p].Distance(point));
                 return best;
             }
-            var entry = FindActorById(id) ?? throw new ArgumentOutOfRangeException(nameof(id), $"No object {id}.");
-            return entry.occupant.Distance(point);
+            return Actors.TryGet(id, out _, out var actorOutline)
+                ? actorOutline.Distance(point) : throw new ArgumentOutOfRangeException(nameof(id), $"No object {id}.");
         }
 
         // ------------------------------------------------------------------------------------------ state
@@ -325,7 +324,7 @@ namespace PWTA.MapTool
         {
             inactive = null;
             blocksOverride = null;
-            actors = null;
+            actors?.Clear();
             version++;
             RuntimeReset?.Invoke();
         }
@@ -397,10 +396,7 @@ namespace PWTA.MapTool
                     }
                 results.Sort();
             }
-            if (actors != null)
-                foreach (var entry in actors)
-                    if ((entry.occupant.kind & kinds) != 0 && Overlaps(entry.occupant.Bounds(0), area))
-                        results.Add(entry.id);
+            Actors.AddOverlapping(area, kinds, results);
             return results.Count;
         }
 
@@ -486,85 +482,31 @@ namespace PWTA.MapTool
         }
 
         // Closed rectangles: a zero-size rectangle (an object with no parts, a point query) still overlaps what touches it.
-        private static bool Overlaps(Rect a, Rect b) => a.xMin <= b.xMax && b.xMin <= a.xMax && a.yMin <= b.yMax && b.yMin <= a.yMax;
+        internal static bool Overlaps(Rect a, Rect b) => a.xMin <= b.xMax && b.xMin <= a.xMax && a.yMin <= b.yMax && b.yMin <= a.yMax;
 
-        private static Rect Union(Rect a, Rect b) =>
+        internal static Rect Union(Rect a, Rect b) =>
             Rect.MinMaxRect(Mathf.Min(a.xMin, b.xMin), Mathf.Min(a.yMin, b.yMin), Mathf.Max(a.xMax, b.xMax), Mathf.Max(a.yMax, b.yMax));
 
         // ------------------------------------------------------------------------------------------ moving actors
 
-        public int ActorCount
-        {
-            get
-            {
-                PruneDestroyedActors();
-                return actors?.Count ?? 0;
-            }
-        }
+        /// <summary>Moving actors on the map (kept by a <see cref="MapActorRegistry"/>).</summary>
+        public int ActorCount => Actors.Count;
 
         /// <summary>
         /// Puts <paramref name="actor"/> on the map where it is now: adds it on the first call (it gets an id), afterwards
         /// moves its outline. Does nothing when the outline has not changed. A destroyed actor is removed instead.
         /// </summary>
-        public void UpdatePosition(INaviActor actor)
-        {
-            if (actor == null)
-                throw new ArgumentNullException(nameof(actor));
-            if (IsDestroyed(actor))
-            {
-                RemoveActor(actor);
-                return;
-            }
-            PruneDestroyedActors();
-            actors ??= new List<ActorEntry>();
-            var entry = FindActor(actor);
-            var occupant = ToOccupant(actor, entry?.occupant.label);
-            Rect changed;
-            if (entry == null)
-            {
-                entry = new ActorEntry { id = Count + nextActorSerial++, actor = actor, occupant = occupant };
-                actors.Add(entry);
-                changed = occupant.Bounds(0);
-            }
-            else
-            {
-                if (SameOutline(entry.occupant, occupant))
-                    return;
-                changed = Union(entry.occupant.Bounds(0), occupant.Bounds(0));
-                entry.occupant = occupant;
-            }
-            version++;
-            if (entry.ignored == 0)
-                Changed?.Invoke(new MapObjectChange(entry.id, changed));
-        }
+        public void UpdatePosition(INaviActor actor) => Actors.Update(actor);
 
         /// <summary>Takes <paramref name="actor"/> off the map. False when it was not on it.</summary>
-        public bool RemoveActor(INaviActor actor)
-        {
-            if (actors == null || actor == null)
-                return false;
-            for (int i = 0; i < actors.Count; i++)
-                if (ReferenceEquals(actors[i].actor, actor))
-                {
-                    RemoveActorAt(i);
-                    return true;
-                }
-            return false;
-        }
+        public bool RemoveActor(INaviActor actor) => Actors.Remove(actor);
 
         /// <summary>
         /// Lifts <paramref name="actor"/>'s outline until the returned scope is disposed, so its own path queries are not
         /// blocked by itself: <c>using (objects.IgnoreActor(this)) grid.TryFindPath(...)</c>. Scopes nest.
         /// </summary>
-        public ActorIgnoreScope IgnoreActor(INaviActor actor)
-        {
-            var entry = FindActor(actor);
-            if (entry == null)
-                return default;
-            if (entry.ignored++ == 0)
-                Changed?.Invoke(new MapObjectChange(entry.id, entry.occupant.Bounds(0)));
-            return new ActorIgnoreScope(this, actor);
-        }
+        public ActorIgnoreScope IgnoreActor(INaviActor actor) =>
+            Actors.BeginIgnore(actor) ? new ActorIgnoreScope(this, actor) : default;
 
         /// <summary>Ends an <see cref="IgnoreActor"/> scope: the actor blocks again.</summary>
         public readonly struct ActorIgnoreScope : IDisposable
@@ -580,117 +522,28 @@ namespace PWTA.MapTool
 
             public void Dispose()
             {
-                if (index == null)
-                    return;
-                var entry = index.FindActor(actor);
-                if (entry != null && entry.ignored > 0 && --entry.ignored == 0)
-                    index.Changed?.Invoke(new MapObjectChange(entry.id, entry.occupant.Bounds(0)));
+                if (index != null)
+                    index.Actors.EndIgnore(actor);
             }
         }
 
         /// <summary>The outline <paramref name="actor"/> was last put on the map with. False when it is not on it.</summary>
-        public bool TryGetActorOccupant(INaviActor actor, out MapNavOccupant occupant)
-        {
-            var entry = FindActor(actor);
-            occupant = entry?.occupant ?? default;
-            return entry != null;
-        }
+        public bool TryGetActorOccupant(INaviActor actor, out MapNavOccupant occupant) => Actors.TryGetOccupant(actor, out occupant);
+
+        /// <summary>True when a moving actor stands within <paramref name="radius"/> of the point.</summary>
+        public bool HasActorInRadius(Vector3 world, float radius) => Actors.AnyWithin(world, radius);
 
         /// <summary>Moving actors of the given kinds within <paramref name="radius"/> of the point, nearest first.</summary>
-        public int GetActorsInRadius(Vector3 world, float radius, List<INaviActor> results, MapNavKind kinds = MapNavKind.All)
-        {
-            results.Clear();
-            PruneDestroyedActors();
-            if (actors == null)
-                return 0;
-            var point = new Vector2(world.x, world.z);
-            var found = new List<ActorEntry>();
-            foreach (var entry in actors)
-                if ((entry.occupant.kind & kinds) != 0 && entry.occupant.Distance(point) <= radius)
-                    found.Add(entry);
-            found.Sort((a, b) => a.occupant.Distance(point).CompareTo(b.occupant.Distance(point)));
-            foreach (var entry in found)
-                results.Add(entry.actor);
-            return results.Count;
-        }
+        public int GetActorsInRadius(Vector3 world, float radius, List<INaviActor> results, MapNavKind kinds = MapNavKind.All) =>
+            Actors.GetInRadius(world, radius, results, kinds);
 
         /// <summary>
         /// Outlines of the moving actors that currently block (not inside an <see cref="IgnoreActor"/> scope) whose bounds
         /// overlap the area. Clears and fills <paramref name="results"/>.
         /// </summary>
-        public int GetActiveActorOccupants(Rect area, List<MapNavOccupant> results)
-        {
-            results.Clear();
-            if (actors != null)
-                foreach (var entry in actors)
-                    if (entry.ignored == 0 && !IsDestroyed(entry.actor) && Overlaps(entry.occupant.Bounds(0), area))
-                        results.Add(entry.occupant);
-            return results.Count;
-        }
+        public int GetActiveActorOccupants(Rect area, List<MapNavOccupant> results) => Actors.GetBlocking(area, results);
 
         /// <summary>Drops actors whose Unity object was destroyed without <see cref="RemoveActor"/>.</summary>
-        public void PruneDestroyedActors()
-        {
-            if (actors == null)
-                return;
-            for (int i = actors.Count - 1; i >= 0; i--)
-                if (IsDestroyed(actors[i].actor))
-                    RemoveActorAt(i);
-        }
-
-        private void RemoveActorAt(int index)
-        {
-            var entry = actors[index];
-            actors.RemoveAt(index);
-            version++;
-            if (entry.ignored == 0)
-                Changed?.Invoke(new MapObjectChange(entry.id, entry.occupant.Bounds(0)));
-        }
-
-        private ActorEntry FindActor(INaviActor actor)
-        {
-            if (actors == null || actor == null)
-                return null;
-            foreach (var entry in actors)
-                if (ReferenceEquals(entry.actor, actor))
-                    return entry;
-            return null;
-        }
-
-        private ActorEntry FindActorById(int id)
-        {
-            if (actors == null || id < Count)
-                return null;
-            foreach (var entry in actors)
-                if (entry.id == id)
-                    return entry;
-            return null;
-        }
-
-        // A destroyed component is still a C# reference; Unity's == says it is gone.
-        private static bool IsDestroyed(INaviActor actor) => actor is UnityEngine.Object unityObject && unityObject == null;
-
-        private static MapNavOccupant ToOccupant(INaviActor actor, string label)
-        {
-            Vector3 position = actor.NavPosition;
-            Vector2 half = actor.NavHalfExtents;
-            return new MapNavOccupant
-            {
-                kind = actor.NavKind,
-                shape = actor.NavShape,
-                source = MapNavSource.Actor,
-                blocks = true,
-                center = new Vector2(position.x, position.z),
-                halfExtents = new Vector2(Mathf.Max(0, half.x), Mathf.Max(0, half.y)),
-                yaw = actor.NavYaw,
-                height = actor.NavHeight,
-                label = label ?? (actor is UnityEngine.Object unityObject ? unityObject.name : actor.GetType().Name),
-                sourceKey = "actor"
-            };
-        }
-
-        private static bool SameOutline(in MapNavOccupant a, in MapNavOccupant b) =>
-            a.kind == b.kind && a.shape == b.shape && a.center == b.center && a.halfExtents == b.halfExtents &&
-            a.yaw == b.yaw && a.height == b.height;
+        public void PruneDestroyedActors() => actors?.Prune();
     }
 }

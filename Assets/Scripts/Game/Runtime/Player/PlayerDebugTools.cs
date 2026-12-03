@@ -19,9 +19,10 @@ namespace PWTA.Game
         [SerializeField, Min(2)] private float gridOverlayRadius = 10;
         [SerializeField, Tooltip("What the overlay colours cells by. Shift+G cycles.")] private MapNavDebugMode gridOverlayMode = MapNavDebugMode.Blocking;
         [Header("Foliage shock wave (middle click or F at the cursor)")]
-        [SerializeField, Min(0)] private float shockStrength = FoliageShockwave.DefaultStrength;
-        [SerializeField, Min(1)] private float shockRadius = FoliageShockwave.DefaultRadius;
-        [SerializeField, Min(1)] private float shockSpeed = FoliageShockwave.DefaultSpeed;
+        [SerializeField, Min(0)] private float shockStrength = FoliageShockwaves.DefaultStrength;
+        [SerializeField, Min(1)] private float shockRadius = FoliageShockwaves.DefaultRadius;
+        [SerializeField, Min(1)] private float shockSpeed = FoliageShockwaves.DefaultSpeed;
+        private FoliageEffects foliage;
 
         private Player owner;
         private LineRenderer routeLine, marker, aimLine;
@@ -68,7 +69,9 @@ namespace PWTA.Game
         {
             if (!Physics.Raycast(ray, out RaycastHit hit, 2000, ~0, QueryTriggerInteraction.Ignore))
                 return false;
-            FoliageShockwave.Trigger(hit.point + Vector3.up * 0.5f, shockStrength, shockRadius, shockSpeed);
+            if (foliage == null)
+                foliage = FoliageEffects.For(this); // the scene's effects, found on the first wave
+            foliage?.Shockwaves.Trigger(hit.point + Vector3.up * 0.5f, shockStrength, shockRadius, shockSpeed);
             return true;
         }
 
