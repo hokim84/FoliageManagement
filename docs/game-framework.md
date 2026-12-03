@@ -22,7 +22,7 @@
   - `Projectiles/`: `Bullet`(날아가는 한 발), `ProjectileLook`(탄 에셋별 머티리얼)
   - `Items/`: `Item`(땅에 떨어진 아이템 하나)
   - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃)
-  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerAim`, `StatusLine`, `PlayerBody`, `GameCamera`, `GameHud`, `PlayerDebugTools`
+  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `StatusLine`, `PlayerBody`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `PlayerDebugTools`
   - `Data/`: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`, `Gun`, `IGunHolder`
 - `Runtime/AssemblyInfo.cs`가 `PWTA.Game.Editor`와 `PWTA.Game.Tests`에 internal을 연다. 정의 에셋과 월드 설정의 `internal set`은 이 두 곳(에셋 만들기, 테스트)만 쓴다.
 - 테스트 어셈블리는 `MapTestMaps`·`TestMap`(MapTool 테스트의 internal)을 `InternalsVisibleTo`로 쓴다. 씬 준비는 `GameTestSceneSetup`이 한다(`MapTestSceneSetup`을 물려받음. SetUpFixture는 자기 어셈블리에만 걸린다).
@@ -91,20 +91,38 @@
 | 부품(일반 클래스) | 맡는 것 |
 | --- | --- |
 | `GridMotor` | 프로필 하나로 그리드 위를 움직인다: `TryMove`(막히면 X나 Z로 미끄러짐), `Stand`(땅 높이, 세우기), `OpenSpotNear`. `ForMapOf`가 맵과 프로필(`Character`, 없으면 첫 프로필)을 찾고, `Preload`가 Awake에서 뷰를 미리 만든다. |
-| `RouteFollower` | `PlanTo`(A*, 막힌 칸이면 4 m 안 같은 구역의 열린 칸, 없으면 거절과 빨간 고리), `Advance`(경로 따라 걷기, 도착하면 "Arrived."), `ReplanIfBlocked`, `Remaining` |
+| `RouteFollower` | `PlanTo`(A*, 막힌 칸이면 4 m 안 같은 구역의 열린 칸, 없으면 거절과 빨간 고리), `DirectionFrom`(다음 지점 쪽 방향), `Advance(body, distance)`(경로선을 따라 그 거리만큼 걷기, 도착하면 "Arrived."), `ReplanIfBlocked`, `Remaining` |
+| `PlayerMovement` | 이동량을 몸에 적용한다(`IGroundTraveler.Travel`). 경로 중이면 이동량의 길이만큼 경로선을 따라가고(방향은 무시해서 계획한 경로를 벗어나지 않음), 아니면 `GridMotor.TryMove`로 그리드가 허락하는 곳만 간다. 그 뒤 땅에 세운다. 바라보는 방향(`Heading`, `Turn`), 총 반동(`Push`, `Settle`), 실제 지면 속도(`Speed`, `Measure`)도 맡는다. |
+| `ScriptedStride` | `IStride`. 의도한 속도 × dt를 바로 `Travel`로 넘긴다. 캡슐, 루트 모션이 꺼진 모델, 테스트가 쓴다. |
 | `PlayerAim` | 커서 광선이 가리키는 것: 적대 `ITarget`이면 그 가운데, 땅이면 0.5 m 위, 허공이면 광선 위 사거리 너머. `Target`, `Point`, `Yaw` |
 | `StatusLine` | 상태 메시지와 표시 시간. HUD가 보여 준다. |
 
-`Player`에는 이동 속도, 총과 반동, 자석, 걷기(카메라 기준 WASD, 커서 쪽 보기, 뒷걸음 0.75배)가 남는다. 테스트용 진입점은 `Step`, `SetDestination`, `AimAt`, `Shoot`, `ResetToSpawn`이다.
+`Player`에는 이동 속도, 총, 자석, 걷기(카메라 기준 WASD, 커서 쪽 보기, 뒷걸음 0.75배)가 남는다. 테스트용 진입점은 `Step`, `SetDestination`, `AimAt`, `Shoot`, `ResetToSpawn`이다.
+
+- **이동 순서**(매 프레임 `Step`)
+  1. `Player`가 의도한 속도(WASD 또는 경로 다음 지점 쪽, `walkSpeed`·`runSpeed` × 총 무게 × 뒷걸음)와 heading을 정한다.
+  2. `PlayerBody.Animate`가 그 속도를 Animator 매개변수로 넣는다.
+  3. `PlayerBody.Stride.Step`이 이동량을 만든다.
+  4. `PlayerMovement.Settle`이 반동을 적용하고 몸을 세운다.
+- **이동량 공급원**(`IStride`)은 `PlayerBody.Build`가 한 번 고른다. 모델 Animator의 Apply Root Motion이 켜져 있으면 `RootMotionStride`이고, 아니면 `ScriptedStride`다.
+  - `RootMotionStride`는 Animator와 같은 오브젝트에 붙는다. `OnAnimatorMove`에서 `animator.deltaPosition`을 `PlayerMovement.Travel`로 넘긴다(Update 뒤, 카메라 LateUpdate 전).
+  - 이 컴포넌트가 `OnAnimatorMove`를 처리하므로 Animator가 모델을 직접 옮기지 않는다. 모델은 몸체 발밑(로컬 0)에 남는다.
+  - 거리는 루트 모션에서, 방향은 의도한 속도에서 가져온다(`RootMotionAim`). 서 있을 때(의도 없음)는 클립의 남은 이동을 그대로 쓴다.
+    - 이유: 라이플 클립에는 옆·뒤 걷기가 없다. 그래서 느린 옆걸음에는 앞으로 걷기가 섞이고, 클립 자체의 방향이 최대 18° 비껴간다.
+  - 루트 모션이어도 그리드 제약, 경로, 반동은 그대로다. 실제 속도는 클립이 정한다. `walkSpeed`·`runSpeed`는 블렌드 트리에 넣는 요청 속도다.
+    - 측정값: 걷기 요청 2.9 → 2.5 m/s, 뒷걸음 2.2 → 1.8, 옆 2.9 → 3.0~3.2, 달리기 5.9 → 5.4.
+  - 벽에 막히면 이동은 거부되지만 다리는 걷는 모션을 계속 재생한다.
 
 같은 오브젝트의 다른 부분은 각자 컴포넌트다. 없으면 Awake에서 붙인다(`RequireComponent`).
 
 | 컴포넌트 | 맡는 것 | 설정 |
 | --- | --- | --- |
-| `PlayerBody` | 캐릭터 모델(또는 캡슐), Animator 구동, 조명, 식생 밀기 | `characterPrefab`, `pushRadius`·`pushStrength`·`pushRecovery`, `lightsOn` |
+| `PlayerBody` | 캐릭터 모델(또는 캡슐), Animator 구동, 이동량 공급원(`Stride`) 선택, 조명, 식생 밀기 | `characterPrefab`, `pushRadius`·`pushStrength`·`pushRecovery`, `lightsOn` |
 | `GameHud` | 화면 왼쪽 위 패널(H). 패널 위 클릭은 월드로 가지 않는다(`Covers`). | `showHud` |
-| `PlayerDebugTools` | 경로선과 목적지 고리, 조준선, G 격자 오버레이, 커서 위치 충격파 | `showGrid`, 반경, 모드, 충격파 세기·반경·속도 |
-| `GameCamera` | 3인칭 궤도 카메라(오른쪽 드래그, 휠). `GameCamera.Follow`가 메인 카메라에 붙인다. | |
+| `GunSights` | 총 상태 표시: 총구에서 커서 쪽 조준선(대상 위면 끝이 빨강, 25 m), 장전 중에는 조준선을 감추고 발밑에 원형 쿨타이머(반경 0.85 m, 흐린 바탕 고리 위로 노란 호가 화면 위쪽에서 시계 방향으로 참). 선은 플레이어의 자식이라 함께 지워진다. `Refresh(GunSightState)`로 플레이어 없이 테스트한다. | 조준선 길이·폭·색, 링 반경·폭·색 |
+| `PlayerDebugTools` | 경로선과 목적지 고리, G 격자 오버레이, 커서 위치 충격파 | `showGrid`, 반경, 모드, 충격파 세기·반경·속도 |
+| `GameCamera` | 3인칭 궤도 카메라(오른쪽 드래그, 휠). `GameCamera.Follow`가 메인 카메라에 붙이고, 월드 지형(`WorldGround`) 위 0.6 m 아래로는 내려가지 않는다. 테스트는 `Attach`와 `Step(CameraControls, dt)`로 움직인다. | `framing`, `groundClearance` |
+| `CameraFraming` | 화면 구도 계산(상태 없음). ① 커서 쪽으로 시점 밀기: 화면 중심 15% 안은 그대로. 커서가 가장자리까지의 70%(`limitPull`)에 오면 캐릭터가 화면 가장자리에서 1/3 안쪽 경계(가운데 1/3)에 닿는다. 어느 방향이든 같고, 미는 거리는 카메라 거리의 60%(`maxSlide`)까지라 경계가 더 먼 경우(낮은 각도에서 아래쪽 커서)에는 캐릭터가 안쪽에 머문다. 캐릭터는 이 경계를 넘지 않는다. ② 커서가 그보다 더 나가면 나간 만큼 궤도 각도에서 10°로 서서히(초당 1.5) 낮춰 앞을 본다. 방향과 상관없다. 좌우로는 돌지 않는다(조준이 커서 화면 위치로 정해져, 돌면 조준이 따라 밀리기 때문). 낮추는 정도는 커서 위치로만 정해져 되먹임이 없다. ③ 줌인(10 m보다 가까움): 최대 14° 낮추되 6° 아래로는 안 내리고, 한계 안에서 앞을 본다. 오른쪽 드래그 중에는 밀린 시점을 유지한다. | 위 값 모두(`screenMargin`, `limitPull`, `maxSlide`, `forwardPitch`, `forwardSharpness` 포함) |
 
 - **입력**: `PlayerInput.Read()`가 키보드·마우스를 `PlayerCommands`에 담는다. `Player.Step(commands, dt)`가 그것대로 한 프레임 움직인다. 테스트나 AI는 장치 없이 명령을 직접 넣는다.
 - **명령 처리**: `Step`은 매 프레임 명령과 커서 광선을 같은 오브젝트의 모든 `IPlayerCommandHandler`에 넘긴다. HUD는 H, `PlayerBody`는 L, `PlayerDebugTools`는 G·Shift+G·F/가운데 클릭을 스스로 처리한다. 새 도구는 이 인터페이스를 구현한 컴포넌트를 붙이면 되고, `Player`는 고치지 않는다.
@@ -117,23 +135,69 @@
   - 몸체 발밑에 놓이고 몸체가 바라보는 방향을 본다. 콜라이더는 지운다(클릭과 총알이 지나가게).
   - 프리팹의 BotD `PlayerCharacter`는 남아 있지만, `PlayerController`가 없어 아무 일도 하지 않는다.
 - 프리팹의 T-Pose 모델에 Animator(`Assets/Characters/MainCharacter.controller`)가 있다. `Planting Day/Set Up Main Character Animation` 메뉴(`MainCharacterSetup.Run`, Game.Editor)가 다시 만든다. 매개변수 이름은 `PlayerBody`의 상수다.
-  - 아바타: Mixamo 클립은 Generic이다. T-Pose.fbx에서 만든 아바타를 쓰고, 루트 노드는 `mixamorig:Hips`다.
-  - 제자리 재생: 클립의 엉덩이 이동은 루트 모션으로 빠지고, Animator가 이를 버린다(`applyRootMotion` 끔). 몸체는 그리드 이동만 따른다.
-  - 재생은 Animator가 맡는다. 코드는 매개변수만 넣고 레이어 가중치나 상태를 직접 바꾸지 않는다. 레이어 두 개:
+  - 아바타: **Humanoid**. T-Pose.fbx에서 만든 아바타를 쓴다(mixamorig 뼈가 자동으로 매핑된다). 클립은 이 아바타를 복사해 쓴다.
+    - Generic을 쓰지 않는 이유(2026-12-04 시험)
+      - 루트 노드가 없으면 엉덩이 이동이 포즈에 남는다. 모델이 한 주기 동안 2.2 m 앞서 갔다가 되돌아왔다.
+      - 엉덩이를 루트 노드로 두면 이동이 클립마다 그 클립 엉덩이의 방향 기준이 된다. Walk Forward는 40° 왼쪽, Run Right는 거의 앞으로 갔고, 모델이 0.9 m 파묻혔다.
+  - 루트 모션
+    - 걷기·달리기 클립은 몸 중심의 XZ 이동을 루트 모션으로 뺀다. 이 값이 몸체를 옮긴다(`applyRootMotion` 켬, 위 "이동량 공급원" 참고).
+    - 제자리 클립(Rifle Idle, Firing Rifle, Reloading, Death From Right)은 XZ를 포즈에 굽는다(Bake Into Pose). 서 있을 때 4초간 이동 0.000 m.
+    - 회전은 모든 클립에서 포즈에 굽고, 기준은 Original이다. Mixamo 클립은 모두 +Z를 보고 만들어져서 방향이 일정하다. Body Orientation 기준이면 Walk Forward가 17° 비껴갔다. 몸을 돌리는 것은 코드다.
+    - 높이는 포즈에 굽고 기준은 Feet다(발이 땅에 닿음). 몸체 높이는 그리드가 정한다.
+  - 재생은 Animator가 맡는다. 코드는 매개변수만 넣고 레이어 가중치나 상태를 직접 바꾸지 않는다(상체 조준 IK는 Animator 뒤에 뼈를 돌린다, 아래). 레이어 두 개:
 
     | 레이어 | 마스크·혼합 | 상태 | 매개변수 |
     | --- | --- | --- | --- |
-    | Locomotion(기본) | 전신 | `Locomotion` 2D 블렌드 트리 하나 | `MoveX`, `MoveZ`, `MoveScale` |
-    | Actions | 척추 위(`MainCharacter Upper Body.mask`), Override, 가중치 1 | `Empty`(기본), `Fire`, `Reload` | `Fire`·`Reload` 트리거, `ReloadSpeed` |
+    | Locomotion(기본) | 전신 | `Idle`(기본), `Move`(2D 블렌드 트리) | `Moving`, `MoveX`, `MoveZ`, `MoveScale` |
+    | Actions | 상체(`MainCharacter Upper Body.mask`, Humanoid 부위: 몸통·머리·팔·손. 루트와 다리 제외), Override, 가중치 1 | `Hold`(기본), `Fire`, `Reload` | `Fire`·`Reload` 트리거, `ReloadSpeed` |
 
-  - Locomotion: Freeform Directional 2D. Rifle Idle (0,0), Walk Forward (0,1.84), Rifle Run (0,4.13), Run Backward (0,−4.6), Run Left/Right (∓4.6,0). 좌표는 클립 자체의 지면 속도(m/s)다.
-    - 입력은 몸체의 실제 지면 속도를 몸체 기준으로 바꾼 값이다(`MoveX`, `MoveZ`, 0.08초 감쇠). 4.4 m/s보다 빠르면 `MoveScale`만큼 재생이 빨라진다.
+  - Locomotion
+    - `Idle`: Rifle Idle 전체(8.6초). `Moving`이 켜지면 `Move`로 0.15초에 넘어가고, 꺼지면 0.2초에 돌아온다. `PlayerBody`는 의도한 속도가 0.05 m/s를 넘으면 `Moving`을 켠다.
+    - `Move`: Freeform Directional 2D.
+      - 가운데: Rifle Idle Anchor(Rifle Idle의 처음 20프레임, 0.67초).
+      - 바깥: Walk Forward (0,1.84), Rifle Run (0,4.13), Run Backward (0,−4.61), Run Left/Right (∓4.61,0).
+      - 좌표는 Play 모드에서 클립 하나씩 잰 루트 모션 속도(m/s)다. `AnimationClip.averageSpeed`는 걷기를 8%, 달리기를 34% 낮게 보고해서 쓰지 않는다.
+    - Idle을 트리 가운데에 두지 않는 이유: 블렌드 트리는 섞인 클립의 주기를 맞춘다. 8.6초 Idle과 0.5초 달리기를 반반 섞으면 달리기와 그 루트 모션이 약 9배 느려졌다(뒷걸음 0.23 m/s). 짧은 Anchor는 주기가 달리기와 비슷하다.
+    - 가운데 점이 있어야 클립보다 느리게 갈 수 있다(뒷걸음 = 뒤로 달리기 반). 순수한 옆걸음에 다른 방향 클립이 섞이는 것도 줄어든다.
+    - 입력은 몸체가 **의도한** 지면 속도를 몸체 기준으로 바꾼 값이다(`MoveX`, `MoveZ`, 0.08초 감쇠). 실제 속도를 넣으면 루트 모션에서는 멈춘 몸이 영원히 출발하지 못한다(속도 0 → Idle → 이동 0). 4.4 m/s보다 빠르면 `MoveScale`만큼 재생이 빨라지고, 루트 모션도 그만큼 빨라진다.
   - Actions: 하체는 계속 Locomotion을 따르고, 상체만 이 레이어가 덮는다.
-    - `Empty`: 모션이 없고 Write Defaults가 꺼져 있어 아무것도 쓰지 않는다. 그래서 가중치 1이어도 Locomotion이 그대로 보인다.
-    - `Fire`: 쏠 때마다 `Fire` 트리거로 Firing Rifle(0.27초)을 처음부터 재생한다. 연사 중에는 계속 다시 시작해 총을 든 자세가 유지된다. 끝나면 0.2초에 걸쳐 `Empty`로 돌아간다.
-    - `Reload`: `Reload` 트리거로 Reloading(3.3초)을 재생한다. `ReloadSpeed` = 클립 길이 ÷ 총의 `reloadSeconds`라 장전 시간에 맞춰 끝난다(Rifle 2.2초면 1.5배). 끝나면 `Empty`로 돌아간다.
+    - `Hold`: 동작 사이의 상체. Rifle Idle 전체를 재생해 걷기·달리기 중에도 총을 든 대기 자세를 유지한다.
+      - 이 Humanoid에서는 모션 없는 빈 상태도 걷기 팔 흔들림을 보여 주지 않았다. 가중치 1인 Override 레이어는 빈 상태에서도 아래 레이어의 상체를 가린다.
+      - 그래서 상체 전용 Steady 레이어를 Actions 아래에 두는 방식은 효과가 0이었다.
+      - Idle의 고개 돌림(8.6초 중 몇 초 동안 약 40°)도 이동 중에 그대로 나온다.
+    - `Fire`: 쏠 때마다 `Fire` 트리거로 Firing Rifle(0.27초)을 처음부터 재생한다. 연사 중에는 계속 다시 시작해 총을 든 자세가 유지된다. 끝나면 0.2초에 걸쳐 `Hold`로 돌아간다.
+    - `Reload`: `Reload` 트리거로 Reloading(3.3초)을 재생한다. `ReloadSpeed` = 클립 길이 ÷ 총의 `reloadSeconds`라 장전 시간에 맞춰 끝난다(Rifle 2.2초면 1.5배). 끝나면 `Hold`로 돌아간다.
     - 두 트리거가 같은 프레임에 오면 Reload가 이긴다. 장전 중에는 총이 쏘지 않으므로 Fire가 장전을 끊지 않는다.
     - 모든 상태의 Write Defaults는 꺼져 있다.
+  - 상체 조준 IK(`UpperBodyAim`, Humanoid 모델에만 붙음)
+    - 문제: 마스크는 엉덩이를 덮지 않는다. 그래서 상체는 엉덩이를 따라 돈다.
+      - 걷기는 상체 전체가 20° 돌아간다.
+      - 옆 달리기는 57° 돌아간다.
+      - 달리기는 ±7° 흔들린다.
+      - 총이 조준점에서 벗어난다.
+    - 동작
+      - Animator가 포즈를 쓴 뒤(`LateUpdate`) 척추(Spine, Chest, UpperChest)를 고르게 나눠 돌린다.
+      - 기준은 엉덩이다. 엉덩이가 대기 자세 그대로 조준 방향을 본다고 치고 그만큼 돌린다.
+      - 상체 레이어가 만든 척추 자세는 그대로 남는다. 사격 클립의 앞숙임, 장전 자세가 그 예다.
+      - 처음에는 가슴을 대기 자세에 고정했다. 그러자 사격 때 총이 16° 들렸다.
+    - 다리와 엉덩이는 클립 그대로다. 발이 미끄러지지 않는다.
+    - 조준 방향(`SpineAim`)
+      - 조준점: `Player`의 커서 조준점(`PlayerAim.Point`). 없으면 몸체 정면이다.
+      - 좌우 비틀기는 몸체 기준 최대 70°까지다. 그래서 몸체가 아직 덜 돌았어도 상체가 먼저 커서를 본다.
+      - 위아래는 최대 30°까지다. 0.06초로 부드럽게 따라간다.
+    - 대기 엉덩이 자세는 `Bind`에서 `animator.Update(0)`로 기본 상태(Idle)를 한 번 평가해 읽는다.
+    - `PlayerBody`의 `upperBodyAimWeight`(0~1, 기본 1)로 세기를 정한다. 0이면 클립 그대로다.
+    - Play 모드 측정: 가슴의 좌우 방향(몸체 기준)
+
+      | 동작 | IK 끔 | IK 켬 |
+      | --- | --- | --- |
+      | 대기 | 0° | 2° |
+      | 걷기 | 15~23° | 1~2° |
+      | 달리기 | −7~10° | −1~0° |
+      | 옆 달리기 | 50~62° | 0~2° |
+      | 사격 | 4° | 4° |
+
+      사격 때 손 높이각(오른손→왼손)은 IK 끔 5°, IK 켬 7°다.
   - 새 동작(예: 던지기, 근접 공격)은 Actions에 상태와 트리거를 더하고, `PlayerBody`에 트리거를 거는 메서드를 둔다. 다리까지 바꿔야 하는 동작(구르기, 죽음)은 별도 레이어나 Locomotion 쪽 상태로 넣는다.
   - `MainCharacterSetup`은 컨트롤러 에셋을 지우지 않고 비운 뒤 다시 채운다. GUID가 그대로라 프리팹 연결이 유지된다.
   - Death From Right는 가져왔지만 아직 쓰지 않는다(플레이어 체력이 없다).
@@ -211,7 +275,7 @@
 
 ## 프리팹과 씬
 
-- `Assets/Characters/Prefab/PlayerCharacter.prefab`: `Player`(총 Rifle, 자석 3.5 m), `PlayerBody`(Character), `GameHud`, `PlayerDebugTools`. `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
+- `Assets/Characters/Prefab/PlayerCharacter.prefab`: `Player`(총 Rifle, 자석 3.5 m), `PlayerBody`(Character), `GameHud`, `PlayerDebugTools`(`GunSights`는 실행할 때 붙는다). `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
 - `Assets/Map Resources/Game World.prefab`: `GameWorld`(몬스터 Test Shape 8마리, 나머지 기본값).
 - `map_add_play_tester`(`MapPlayTestAuthoring.Place`)는 맵 아래에 플레이어가 없으면 Player 프리팹 인스턴스를 놓고, 씬에 Game World가 없으면 Game World 프리팹 인스턴스를 놓는다(`EnsureGameWorld`). 프리팹이 없으면 빈 오브젝트에 컴포넌트를 붙인다.
 - 모든 맵에 적용할 설정은 프리팹을, 한 맵만 다르게 할 설정은 인스턴스 오버라이드를 고친다.
@@ -233,5 +297,6 @@
 - `GameWorldTests`: 관리자 순서와 `Get<T>`, 종료 정리, 같은 팀 통과, 몬스터 종류별 드롭, 수집기별 자석, 포탑 처치 기록
 - `GroundProbeTests`: 메모리에 만든 지형에서 경사, 가장 강한 레이어와 비중, 지형 밖, 지형 없는 맵
 - `PlayerPartsTests`: 조준(적대 대상 잠금, 땅 0.5 m, 허공, 커서 없음), `CollectTargets`(살아 있고 활성인 적대 대상만), 처치 알림(`IKillCredit`), `RouteFollower`(벽 돌아가기, 막힌 칸 대체, 닿을 수 없는 곳 거절. 평지 테스트 맵)
+- `PlayerMovementTests`: `ScriptedStride`(의도한 속도 × dt, 높이 버림, 정지 시 이동 없음), `PlayerMovement`(벽 앞에서 멈춤, 경로 중에는 옆으로 가는 이동량도 경로선을 따라 도착, 반동 밀림), `RootMotionAim`(거리는 루트 모션, 방향은 의도, 서 있을 때는 클립 그대로). `RootMotionStride`는 Animator가 있어야 해서 Play 모드에서 확인한다.
 - `GunTests`(탄창: 빈 탄창 자동 장전·장전 중 사격 불가·수동 장전 조건·탄창 없는 총), `ItemTests`, `TurretTests`
 - `MonsterTests`: 평지 테스트 맵(`MapTestMaps.WithFlatMap`)에서 생성·배회·피격·부활. 이 맵을 만드는 테스트는 에디터 GPU 오류를 낸 적이 있어, 씬을 저장한 뒤 돌린다.

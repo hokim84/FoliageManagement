@@ -139,11 +139,10 @@ namespace PWTA.Game
                     Assert.That(route.PlanTo(body.position, f.At(64, 50)), Is.True);
                     Assert.That(route.Active, Is.True);
                     Assert.That(route.Points.Count, Is.GreaterThan(1), "it bends around the wall");
-                    float heading = 0;
                     for (int i = 0; i < 2000 && route.Active; i++)
                     {
-                        route.Advance(body, 4, 720, ref heading, 0.05f);
-                        motor.Stand(body, heading);
+                        route.Advance(body, 4 * 0.05f);
+                        motor.Stand(body, 0);
                         Assert.That(grid.IsWalkable(f.Character, body.position), Is.True, $"step {i} stays on open cells");
                     }
                     Assert.That(route.Active, Is.False);

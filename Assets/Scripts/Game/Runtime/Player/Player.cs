@@ -12,16 +12,23 @@ namespace PWTA.Game
     /// <para>
     /// The player puts its parts together and decides what happens each frame; the parts do the work:
     /// <see cref="GridMotor"/> (steps on the grid, stands on the ground), <see cref="RouteFollower"/> (planned walks),
+    /// <see cref="PlayerMovement"/> (puts ground steps on the body: heading, recoil, measured speed),
     /// <see cref="PlayerAim"/> (what the cursor points at), <see cref="StatusLine"/> (messages), and the components on the
     /// same object, added when missing: <see cref="PlayerBody"/> (look and animation), <see cref="GameHud"/> (panel) and
-    /// <see cref="PlayerDebugTools"/> (route, aim and grid overlays, shock waves). Those components handle their own
+    /// <see cref="GunSights"/> (aim guide, reload ring) and <see cref="PlayerDebugTools"/> (route and grid overlays, shock waves). Those components handle their own
     /// commands (<see cref="IPlayerCommandHandler"/>). Each frame <see cref="PlayerInput"/> reads the devices and
     /// <see cref="Step"/> acts on the commands. It joins the scene's <see cref="GameWorld"/> on Start (and makes a default
     /// one, with a warning, if the scene has none).
     /// </para>
+    /// <para>
+    /// Moving: the player works out the velocity it wants (WASD, or along the route) and the heading. The body's Animator
+    /// gets that velocity, and the body's <see cref="IStride"/> makes the steps: the code at once, or the walking clips'
+    /// root motion when the Animator applies it. Either way the steps go through <see cref="PlayerMovement"/>.
+    /// </para>
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayerBody), typeof(GameHud), typeof(PlayerDebugTools))]
+    [RequireComponent(typeof(GunSights))]
     public sealed class Player : GameEntity, IGunHolder
     {
         /// <summary>The navigation profile the character moves with (the map's first profile when it has none by this name).</summary>
@@ -36,8 +43,6 @@ namespace PWTA.Game
         [SerializeField, FormerlySerializedAs("characterMagnetRadius"), Min(0), Tooltip("Meters; items this close to the character fly to it.")]
         private float magnetRadius = 3.5f;
 
-        // 1/s: how fast the gun's push on the body dies out.
-        private const float RecoilDamping = 10;
         // Degrees per second the body turns: to the cursor, along a route, and to where it walks without a cursor.
         private const float AimTurnRate = 1440, RouteTurnRate = 720, WalkTurnRate = 720;
         // Walking away from where it faces is slower.
@@ -47,20 +52,20 @@ namespace PWTA.Game
         private PlayerBody look;
         private GameHud hud;
         private PlayerDebugTools tools;
+        private GunSights sights;
         private IPlayerCommandHandler[] handlers;
         private GameCamera view;
         private GridMotor motor;
         private RouteFollower route;
+        private PlayerMovement movement;
         private readonly PlayerAim aim = new PlayerAim(Team.Player);
         private readonly StatusLine status = new StatusLine();
 
         private Vector3 spawn;
-        private float heading, speed;
         // The world was made by this player (none in the scene), so it goes when the player does.
         private bool ownsWorld;
         private ItemCollector collector;
         private Gun weapon;
-        private Vector3 recoilVelocity;
 
         public override Team Team => Team.Player;
         public override Vector3 Center => transform.position + Vector3.up * CenterHeight;
@@ -72,9 +77,10 @@ namespace PWTA.Game
         public RouteFollower Route => route;
         public PlayerAim Aim => aim;
         public StatusLine Status => status;
-        public float Speed => speed;
+        /// <summary>Ground speed over the last frame (m/s).</summary>
+        public float Speed => movement != null ? movement.Speed : 0;
         /// <summary>Compass yaw the body faces.</summary>
-        public float Heading => heading;
+        public float Heading => movement != null ? movement.Heading : transform.eulerAngles.y;
         /// <summary>The player's item magnet (null until it joins a world).</summary>
         public ItemCollector Collector => collector;
         /// <summary>The gun the character carries (made from the gun asset on first use).</summary>
@@ -102,6 +108,7 @@ namespace PWTA.Game
             look = Ensure<PlayerBody>();
             hud = Ensure<GameHud>();
             tools = Ensure<PlayerDebugTools>();
+            sights = Ensure<GunSights>();
             handlers = GetComponents<IPlayerCommandHandler>();
             GridMotor.Preload(this, ProfileName);
         }
@@ -116,14 +123,14 @@ namespace PWTA.Game
         {
             motor = GridMotor.ForMapOf(this, ProfileName);
             route = new RouteFollower(motor, status);
-            heading = transform.eulerAngles.y;
+            movement = new PlayerMovement(transform, motor, route, transform.eulerAngles.y);
             spawn = transform.position;
             if (!motor.HasGrid)
                 status.Show("No navigation grid. Bake it in Map Workspace → Navigation (or map_bake_navigation).", 1e9f);
             ResetToSpawn();
-            look.Build();
-            view = GameCamera.Follow(transform, heading);
+            look.Build(movement);
             JoinWorld();
+            view = GameCamera.Follow(transform, Heading, World.Ground);
         }
 
         // The scene's world, or a default one (no monster kinds or drops set) when the scene has none.
@@ -158,9 +165,8 @@ namespace PWTA.Game
         public void ResetToSpawn()
         {
             transform.position = motor.OpenSpotNear(spawn, 20);
-            speed = 0;
             route.Clear();
-            motor.Stand(transform, heading);
+            movement.Teleported();
             look.Teleported();
         }
 
@@ -179,6 +185,7 @@ namespace PWTA.Game
         /// <summary>Acts on one frame of <paramref name="commands"/> and moves the body by <paramref name="dt"/> seconds.</summary>
         public void Step(in PlayerCommands commands, float dt)
         {
+            movement.Measure(dt);
             Gun.Tick(dt);
             route.ReplanIfBlocked(transform.position);
             if (commands.reset) ResetToSpawn();
@@ -196,25 +203,37 @@ namespace PWTA.Game
             else if (commands.fire)
                 Shoot(); // the gun keeps its own rate of fire
 
+            Vector3 intended = Vector3.zero;
             if (motor.HasGrid)
             {
                 if (commands.move != Vector2.zero)
                     route.Clear();
-                if (route.Active)
-                {
-                    speed = (commands.run ? runSpeed : walkSpeed) * Gun.MoveSpeedFactor;
-                    route.Advance(transform, speed, RouteTurnRate * Gun.TurnSpeedFactor, ref heading, dt);
-                    if (!route.Active)
-                        speed = 0;
-                }
-                else
-                    Walk(commands.move, commands.run, dt);
-                StepRecoil(dt);
-                motor.Stand(transform, heading);
+                intended = route.Active ? FollowRoute(commands.run, dt) : Walk(commands.move, commands.run, dt);
             }
-            look.Animate(heading, dt);
+            look.Animate(intended, Heading, aim.HasAim ? aim.Point : (Vector3?)null, dt);
+            if (motor.HasGrid)
+            {
+                // Code strides move the body now; root motion moves it when the Animator plays (after Update).
+                look.Stride?.Step(intended, dt);
+                movement.Settle(dt);
+            }
             tools.Refresh();
+            sights.Refresh(SightState());
         }
+
+        // The aim guide (none before joining a world) and the reload ring, which starts at the top of the screen.
+        private GunSightState SightState() => new GunSightState
+        {
+            HasAim = aim.HasAim && World != null,
+            Muzzle = Muzzle(),
+            AimPoint = aim.Point,
+            OnTarget = aim.Target != null,
+            Reloading = Gun.Reloading,
+            ReloadProgress = Gun.ReloadProgress,
+            Feet = transform.position,
+            RingStartYaw = view != null ? view.Yaw : Heading,
+            Ground = motor?.Grid,
+        };
 
         private Camera CameraOrMain() => view != null ? view.Camera : Camera.main;
 
@@ -227,29 +246,38 @@ namespace PWTA.Game
         }
 
         // The body turns to the cursor; WASD is relative to the camera (W away from it), so it can strafe and backpedal.
-        private void Walk(Vector2 move, bool fast, float dt)
+        // Returns the velocity it wants (the stride makes the steps).
+        private Vector3 Walk(Vector2 move, bool fast, float dt)
         {
-            speed = 0;
             if (aim.HasAim)
-                heading = Mathf.MoveTowardsAngle(heading, aim.Yaw, AimTurnRate * Gun.TurnSpeedFactor * dt);
+                movement.Turn(aim.Yaw, AimTurnRate * Gun.TurnSpeedFactor * dt);
             if (move == Vector2.zero)
-                return;
+                return Vector3.zero;
             Quaternion camera = Quaternion.Euler(0, view != null ? view.Yaw : 0, 0);
             Vector3 wish = (camera * Vector3.forward * move.y + camera * Vector3.right * move.x).normalized;
             bool backward = aim.HasAim && Vector3.Dot(wish, Quaternion.Euler(0, aim.Yaw, 0) * Vector3.forward) < -0.3f;
-            float step = (fast ? runSpeed : walkSpeed) * Gun.MoveSpeedFactor * (backward ? BackpedalFactor : 1) * dt;
-            if (motor.TryMove(transform, wish * step))
-                speed = step / dt;
             if (!aim.HasAim)
-                heading = Mathf.MoveTowardsAngle(heading, Mathf.Atan2(wish.x, wish.z) * Mathf.Rad2Deg, WalkTurnRate * dt);
+                movement.Turn(Yaw(wish), WalkTurnRate * dt);
+            return wish * ((fast ? runSpeed : walkSpeed) * Gun.MoveSpeedFactor * (backward ? BackpedalFactor : 1));
         }
+
+        // Along the route: the body turns toward the point it is heading for and wants to go there.
+        private Vector3 FollowRoute(bool fast, float dt)
+        {
+            Vector3 direction = route.DirectionFrom(transform.position);
+            if (direction != Vector3.zero)
+                movement.Turn(Yaw(direction), RouteTurnRate * Gun.TurnSpeedFactor * dt);
+            return direction * ((fast ? runSpeed : walkSpeed) * Gun.MoveSpeedFactor);
+        }
+
+        private static float Yaw(Vector3 direction) => Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
 
         // ---------- Shooting ----------
 
         /// <summary>Where rounds leave: the rifle at the model's shoulder, or the capsule's lower gun.</summary>
         public Vector3 Muzzle()
         {
-            float yaw = aim.HasAim ? aim.Yaw : heading;
+            float yaw = aim.HasAim ? aim.Yaw : Heading;
             bool model = look != null && look.HasModel;
             float up = model ? 1.4f : 1.1f;
             float ahead = model ? 0.7f : 0.45f;
@@ -265,25 +293,13 @@ namespace PWTA.Game
             if (World == null)
                 return false;
             Vector3 muzzle = Muzzle();
-            if (!Gun.TryFire(World, muzzle, aim.HasAim ? aim.Point - muzzle : Quaternion.Euler(0, heading, 0) * Vector3.forward))
+            if (!Gun.TryFire(World, muzzle, aim.HasAim ? aim.Point - muzzle : Quaternion.Euler(0, Heading, 0) * Vector3.forward))
                 return false;
             look.Fired();
             return true;
         }
 
         /// <summary>The gun kicked: the character is pushed back.</summary>
-        public void ApplyRecoil(Vector3 push) => recoilVelocity += new Vector3(push.x, 0, push.z);
-
-        // The kick slides the body back where the grid allows, dying out quickly. A route in progress is not pushed off.
-        private void StepRecoil(float dt)
-        {
-            if (route.Active || recoilVelocity.sqrMagnitude < 1e-4f)
-            {
-                recoilVelocity = Vector3.zero;
-                return;
-            }
-            motor.TryMove(transform, recoilVelocity * dt);
-            recoilVelocity *= Mathf.Exp(-RecoilDamping * dt);
-        }
+        public void ApplyRecoil(Vector3 push) => movement?.Push(push);
     }
 }

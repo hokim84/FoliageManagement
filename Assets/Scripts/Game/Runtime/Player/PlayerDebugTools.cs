@@ -7,7 +7,7 @@ namespace PWTA.Game
 {
     /// <summary>
     /// Map-testing aids around the <see cref="Player"/>: the planned route and its destination ring (red where a click was
-    /// refused), the aim line, the navigation grid overlay around the body (G; Shift+G changes what it colours), and a
+    /// refused), the navigation grid overlay around the body (G; Shift+G changes what it colours), and a
     /// foliage shock wave at the cursor (middle click or F). It handles those keys itself (<see cref="IPlayerCommandHandler"/>);
     /// the player calls <see cref="Refresh"/> after it moves.
     /// </summary>
@@ -25,7 +25,7 @@ namespace PWTA.Game
         private FoliageEffects foliage;
 
         private Player owner;
-        private LineRenderer routeLine, marker, aimLine;
+        private LineRenderer routeLine, marker;
         private Material lineMaterial;
         private MeshFilter gridOverlay;
         private Vector2Int overlayCell = new Vector2Int(int.MinValue, 0);
@@ -81,7 +81,6 @@ namespace PWTA.Game
             lineMaterial = new Material(unlit != null ? unlit : Shader.Find("Universal Render Pipeline/Unlit")) { hideFlags = HideFlags.DontSave };
             routeLine = Line("Route", 0.14f, false);
             marker = Line("Destination", 0.08f, true);
-            aimLine = Line("Aim", 0.025f, false);
             var overlay = new GameObject("Grid Overlay");
             gridOverlay = overlay.AddComponent<MeshFilter>();
             overlay.AddComponent<MeshRenderer>().sharedMaterial = lineMaterial;
@@ -101,7 +100,7 @@ namespace PWTA.Game
             return line;
         }
 
-        /// <summary>Redraws the route, the destination ring, the aim line and the grid overlay for the player's state.</summary>
+        /// <summary>Redraws the route, the destination ring and the grid overlay for the player's state.</summary>
         public void Refresh()
         {
             if (routeLine == null)
@@ -127,18 +126,6 @@ namespace PWTA.Game
                 else marker.positionCount = 0;
             }
             UpdateGridOverlay(grid);
-            PlayerAim aim = player.Aim;
-            if (aim.HasAim && player.World != null)
-            {
-                Vector3 muzzle = player.Muzzle();
-                aimLine.positionCount = 2;
-                aimLine.SetPosition(0, muzzle);
-                aimLine.SetPosition(1, muzzle + Vector3.ClampMagnitude(aim.Point - muzzle, 25));
-                aimLine.startColor = new Color(1f, 0.6f, 0.2f, 0.7f);
-                aimLine.endColor = aim.Target != null ? new Color(1f, 0.2f, 0.15f, 0.9f) : new Color(1f, 0.6f, 0.2f, 0.1f);
-            }
-            else
-                aimLine.positionCount = 0;
         }
 
         private void Circle(Vector3 center, Color color, MapNavigationGrid grid)
@@ -176,7 +163,6 @@ namespace PWTA.Game
             if (lineMaterial != null) Destroy(lineMaterial);
             if (routeLine != null) Destroy(routeLine.gameObject);
             if (marker != null) Destroy(marker.gameObject);
-            if (aimLine != null) Destroy(aimLine.gameObject);
             if (gridOverlay != null) { Destroy(gridOverlay.sharedMesh); Destroy(gridOverlay.gameObject); }
         }
     }

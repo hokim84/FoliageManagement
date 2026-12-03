@@ -3,33 +3,72 @@ using UnityEngine.InputSystem;
 
 namespace PWTA.Game
 {
-    /// <summary>Third-person orbit camera for <see cref="Player"/>: right drag orbits, the wheel zooms.</summary>
+    /// <summary>What the player does to the camera in one frame.</summary>
+    public struct CameraControls
+    {
+        /// <summary>Mouse movement while orbiting (pixels); zero when not orbiting.</summary>
+        public Vector2 Orbit;
+        /// <summary>Wheel steps: positive zooms in.</summary>
+        public float Zoom;
+        /// <summary>Cursor as -1..1 from the screen centre; null keeps the look-ahead where it is (orbiting, no mouse).</summary>
+        public Vector2? Cursor;
+    }
+
+    /// <summary>
+    /// Third-person orbit camera for <see cref="Player"/>: right drag orbits, the wheel zooms, the view leans towards the
+    /// cursor while the player stays in the middle of the screen, pulled further it tilts to look ahead, and close up it
+    /// tilts towards the horizon (<see cref="CameraFraming"/>). It stays above the ground.
+    /// </summary>
     [DisallowMultipleComponent, RequireComponent(typeof(Camera))]
     public sealed class GameCamera : MonoBehaviour
     {
+        private const float MinPitch = -10, MaxPitch = 85;
+
         [SerializeField] private Transform target;
-        [SerializeField, Range(-10, 85)] private float pitch = 24;
+        [SerializeField, Range(MinPitch, MaxPitch)] private float pitch = 24;
         [SerializeField] private float yaw;
         [SerializeField, Min(1)] private float distance = 11;
         [SerializeField] private Vector2 distanceRange = new Vector2(3, 60);
         [SerializeField, Min(0)] private float orbitSensitivity = 0.18f;
         [SerializeField, Min(0)] private float followSharpness = 10;
         [SerializeField] private float targetHeight = 1.4f;
+        [SerializeField] private CameraFraming framing = new CameraFraming();
+        [SerializeField, Min(0), Tooltip("The camera keeps at least this far above the ground.")]
+        private float groundClearance = 0.6f;
+
+        // Body point kept inside the screen limit, as a share of the target height.
+        private const float SubjectHeight = 0.6f;
 
         private Vector3 focus;
+        private Vector3 shift;
+        private Vector2 cursor;
+        private float ahead;
+        private float viewPitch;
+        private WorldGround ground;
 
         /// <summary>Compass yaw of the view; movement input is relative to it.</summary>
         public float Yaw => yaw;
+        /// <summary>The orbit's pitch, as dragged; the view may tilt lower (<see cref="ViewPitch"/>).</summary>
+        public float Pitch => pitch;
+        public float Distance => distance;
+        /// <summary>The pitch shown now, after the close-up tilt and looking ahead.</summary>
+        public float ViewPitch => viewPitch;
+        /// <summary>How far (0..1) the view has tilted to look ahead because the cursor pulled past the screen limit.</summary>
+        public float Ahead => ahead;
+        /// <summary>How far the view has slid from the player (cursor look-ahead and close-up lead).</summary>
+        public Vector3 Shift => shift;
         /// <summary>What it orbits (set by <see cref="Follow"/>).</summary>
         public Transform Target => target;
         public Camera Camera => GetComponent<Camera>();
 
+        private float Closeness => framing.Closeness(distance, distanceRange.x);
+
         /// <summary>
         /// The main camera (made when the scene has none) orbiting <paramref name="followed"/>, looking along
-        /// <paramref name="startYaw"/>, with URP post-processing on so the map's volume (tonemapping, bloom on emissive
-        /// rounds) shows in play.
+        /// <paramref name="startYaw"/>, kept above <paramref name="worldGround"/> when given, with URP post-processing on
+        /// so the map's volume (tonemapping, bloom on emissive rounds) shows in play.
         /// </summary>
-        public static GameCamera Follow(Transform followed, float startYaw)
+        public static GameCamera Follow(Transform followed, float startYaw, WorldGround worldGround = null)
         {
             Camera camera = Camera.main;
             if (camera == null)
@@ -44,46 +83,106 @@ namespace PWTA.Game
             var view = camera.GetComponent<GameCamera>();
             if (view == null)
                 view = camera.gameObject.AddComponent<GameCamera>();
-            view.target = followed;
-            view.yaw = startYaw;
-            view.SnapToTarget();
+            view.Attach(followed, startYaw, worldGround);
             return view;
         }
 
+        /// <summary>Orbits <paramref name="followed"/> from compass <paramref name="startYaw"/>, kept above <paramref name="worldGround"/> (none: no floor).</summary>
+        public void Attach(Transform followed, float startYaw, WorldGround worldGround = null)
+        {
+            target = followed;
+            yaw = startYaw;
+            ground = worldGround;
+            SnapToTarget();
+        }
+
+        /// <summary>Jumps to the target with no slide.</summary>
         public void SnapToTarget()
         {
             if (target == null)
                 return;
             focus = target.position + Vector3.up * targetHeight;
+            shift = Vector3.zero;
+            ahead = 0;
+            viewPitch = framing.Pitch(pitch, Closeness);
             Apply();
         }
 
         private void LateUpdate()
         {
+            if (target != null)
+                Step(ReadControls(), Time.unscaledDeltaTime);
+        }
+
+        private static CameraControls ReadControls()
+        {
+            var controls = new CameraControls();
+            var mouse = Mouse.current;
+            if (mouse == null)
+                return controls;
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                controls.Zoom = Mathf.Sign(scroll);
+            if (mouse.rightButton.isPressed)
+                controls.Orbit = mouse.delta.ReadValue();
+            else if (Application.isFocused)
+                controls.Cursor = CameraFraming.CursorFromScreen(mouse.position.ReadValue(), new Vector2(Screen.width, Screen.height));
+            return controls;
+        }
+
+        /// <summary>
+        /// One frame: orbit and zoom; slide towards the cursor as far as the player stays inside the screen limit; tilt to
+        /// look ahead by as much as the cursor pulls past it; then ease everything.
+        /// </summary>
+        public void Step(CameraControls controls, float dt)
+        {
             if (target == null)
                 return;
-            var mouse = Mouse.current;
-            if (mouse != null)
-            {
-                if (mouse.rightButton.isPressed)
-                {
-                    Vector2 delta = mouse.delta.ReadValue();
-                    yaw += delta.x * orbitSensitivity;
-                    pitch = Mathf.Clamp(pitch - delta.y * orbitSensitivity, -10, 85);
-                }
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                    distance = Mathf.Clamp(distance * Mathf.Pow(0.9f, Mathf.Sign(scroll)), distanceRange.x, distanceRange.y);
-            }
-            Vector3 wanted = target.position + Vector3.up * targetHeight;
-            focus = Vector3.Lerp(focus, wanted, 1 - Mathf.Exp(-followSharpness * Time.unscaledDeltaTime));
+            yaw += controls.Orbit.x * orbitSensitivity;
+            pitch = Mathf.Clamp(pitch - controls.Orbit.y * orbitSensitivity, MinPitch, MaxPitch);
+            if (Mathf.Abs(controls.Zoom) > 0.01f)
+                distance = Mathf.Clamp(distance * Mathf.Pow(0.9f, controls.Zoom), distanceRange.x, distanceRange.y);
+            if (controls.Cursor.HasValue)
+                cursor = controls.Cursor.Value;
+
+            Camera view = Camera;
+            float fov = view.fieldOfView, aspect = view.aspect;
+            Vector3 subject = target.position + Vector3.up * (targetHeight * SubjectHeight);
+            Vector3 wantedFocus = target.position + Vector3.up * targetHeight;
+            float closeness = Closeness;
+            float orbitPitch = framing.Pitch(pitch, closeness);
+            Vector3 lead = framing.Lead(yaw, closeness);
+
+            // Past the point where the player reaches the screen limit, the cursor tilts the camera instead.
+            float pull = framing.Pull(cursor);
+            ahead = Mathf.Lerp(ahead, framing.Overflow(pull), 1 - Mathf.Exp(-framing.ForwardSharpness * dt));
+            viewPitch = framing.AheadPitch(orbitPitch, ahead);
+
+            Vector3 toLimit = framing.SlideToLimit(cursor, subject, wantedFocus + lead, viewPitch, yaw, distance, fov, aspect);
+            Vector3 wantedShift = lead + toLimit * framing.SlideShare(pull);
+            focus = Vector3.Lerp(focus, wantedFocus, 1 - Mathf.Exp(-followSharpness * dt));
+            shift = Vector3.Lerp(shift, wantedShift, 1 - Mathf.Exp(-framing.ShiftSharpness * dt));
+            // Never let the player out of the limit, even while the slide eases or the pitch changes.
+            shift *= framing.AllowedShare(subject, focus, shift, viewPitch, yaw, distance, fov, aspect);
             Apply();
         }
 
         private void Apply()
         {
-            Quaternion rotation = Quaternion.Euler(pitch, yaw, 0);
-            transform.SetPositionAndRotation(focus - rotation * Vector3.forward * distance, rotation);
+            Vector3 lookAt = focus + shift;
+            Quaternion rotation = Quaternion.Euler(viewPitch, yaw, 0);
+            Vector3 position = lookAt - rotation * Vector3.forward * distance;
+            if (ground != null)
+            {
+                float floor = ground.Height(position, float.NegativeInfinity) + groundClearance;
+                if (position.y < floor)
+                {
+                    // Up a slope behind the player: rise above it and keep looking at the same point.
+                    position.y = floor;
+                    rotation = Quaternion.LookRotation(lookAt - position);
+                }
+            }
+            transform.SetPositionAndRotation(position, rotation);
         }
     }
 }

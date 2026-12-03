@@ -124,29 +124,39 @@ namespace PWTA.Game
         }
 
         /// <summary>
-        /// Walks <paramref name="body"/> along the route at <paramref name="speed"/> m/s for <paramref name="dt"/> seconds,
-        /// turning <paramref name="heading"/> toward each segment at <paramref name="turnRate"/> degrees a second. The route
-        /// ends (and the status says so) when the body arrives.
+        /// The ground direction (unit length) from <paramref name="from"/> to the point the body is heading for; zero when
+        /// there is no route or the body is on that point.
         /// </summary>
-        public void Advance(Transform body, float speed, float turnRate, ref float heading, float dt)
+        public Vector3 DirectionFrom(Vector3 from)
         {
-            float remaining = speed * dt;
+            if (!Active || Index >= points.Count)
+                return Vector3.zero;
+            var flat = new Vector3(points[Index].x - from.x, 0, points[Index].z - from.z);
+            float distance = flat.magnitude;
+            return distance > 1e-4f ? flat / distance : Vector3.zero;
+        }
+
+        /// <summary>
+        /// Walks <paramref name="body"/> <paramref name="distance"/> meters along the route, turning at its corners. The
+        /// route ends (and the status says so) when the body arrives.
+        /// </summary>
+        public void Advance(Transform body, float distance)
+        {
+            float remaining = distance;
             while (remaining > 0 && Index < points.Count)
             {
                 Vector3 position = body.position, target = points[Index];
                 var flat = new Vector3(target.x - position.x, 0, target.z - position.z);
-                float distance = flat.magnitude;
-                if (distance > 1e-4f && turnRate > 0)
-                    heading = Mathf.MoveTowardsAngle(heading, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, turnRate * dt);
-                if (distance <= remaining)
+                float toTarget = flat.magnitude;
+                if (toTarget <= remaining)
                 {
                     body.position = new Vector3(target.x, position.y, target.z);
-                    remaining -= distance;
+                    remaining -= toTarget;
                     Index++;
                 }
                 else
                 {
-                    body.position = position + flat / distance * remaining;
+                    body.position = position + flat / toTarget * remaining;
                     remaining = 0;
                 }
             }
