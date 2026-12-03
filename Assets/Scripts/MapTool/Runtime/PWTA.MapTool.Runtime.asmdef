@@ -4,6 +4,7 @@
     "references": [
         "Unity.Splines",
         "Unity.Mathematics",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Universal.Runtime"
     ]
 }

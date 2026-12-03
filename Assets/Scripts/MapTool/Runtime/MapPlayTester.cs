@@ -4,13 +4,16 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PWTA.MapTool
 {
     /// <summary>
     /// Play-mode terrain tester: a character or a vehicle that moves only where the map's baked
-    /// navigation grid allows. WASD/arrows drive it directly; a left click asks the grid's A* for a route
-    /// and follows it as straight segments. Heights come from the grid (terrain and road surfaces).
+    /// navigation grid allows. The character faces the mouse cursor and WASD moves relative to the camera (W away from
+    /// it); the vehicle drives with WASD. A left click (hold for auto fire) shoots toward the cursor at the wandering
+    /// <see cref="MapTestEnemy"/> shapes; Ctrl+left click asks the grid's A* for a route and follows it as straight
+    /// segments. Heights come from the grid (terrain and road surfaces).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MapPlayTester : MonoBehaviour
@@ -44,9 +47,16 @@ namespace PWTA.MapTool
         [SerializeField, Min(0.05f)] private float vehiclePushRadius = 2.4f;
         [SerializeField, Min(0)] private float vehiclePushStrength = 1.3f;
         [SerializeField, Min(0)] private float pushRecovery = 0.2f;
+        [Header("Shooting (left click toward the cursor)")]
+        [SerializeField] private bool spawnEnemies = true;
+        [SerializeField, Min(0)] private int enemyCount = 8;
+        [SerializeField, Min(1)] private int enemyHealth = 4;
+        [SerializeField, Min(0.02f), Tooltip("Seconds between shots while the button is held.")] private float fireInterval = 0.12f;
 
         private const float VehicleHalfLength = 1.5f, VehicleHalfWidth = 0.8f;
         private const float TrackWidth = 0.38f;
+        // Ground aim points are raised to an enemy's middle so shots fly level over the ground instead of into it.
+        private const float AimHeight = 0.5f;
         private static readonly Vector3[] RearWheels = { new Vector3(-0.78f, 0, -1.1f), new Vector3(0.78f, 0, -1.1f) };
 
         private MapTerrainRoot map;
@@ -83,6 +93,13 @@ namespace PWTA.MapTool
         private MeshFilter gridOverlay;
         private Vector2Int overlayCell = new Vector2Int(int.MinValue, 0);
         private Rect hudRect;
+        private MapPlayTesterCombat combat;
+        private LineRenderer aimLine;
+        private Vector3 aimPoint;
+        private float aimYaw, nextShot;
+        private bool hasAim;
+        private MapTestEnemy aimEnemy;
+        private MapTestTurret[] turrets = new MapTestTurret[0];
         private readonly StringBuilder hud = new StringBuilder();
 
         public BodyKind Body => body;
@@ -93,6 +110,10 @@ namespace PWTA.MapTool
         public bool HasDestination => hasDestination;
         public string Status => status;
         public float Speed => speed;
+        /// <summary>Bullets, enemies and hit counts (null before Start).</summary>
+        public MapPlayTesterCombat Combat => combat;
+        /// <summary>Compass yaw the body faces.</summary>
+        public float Heading => heading;
 
         // Builds both bodies' views while the scene loads, so the first click or Tab does not stall.
         private void Awake()
@@ -123,6 +144,22 @@ namespace PWTA.MapTool
             BuildHelpers();
             BuildBody();
             SetupCamera();
+            SetupCombat();
+        }
+
+        private void SetupCombat()
+        {
+            combat = new GameObject("Play Tester Combat").AddComponent<MapPlayTesterCombat>();
+            combat.Setup(transform, grid, characterProfile, map != null ? map.Terrain : null);
+            // Each shot sets off the same foliage wave as a middle click, at the body.
+            combat.fireShock = shockStrength;
+            combat.fireShockRadius = shockRadius;
+            combat.fireShockSpeed = shockSpeed;
+            if (spawnEnemies && enemyCount > 0)
+                combat.SpawnEnemies(enemyCount, enemyHealth);
+            turrets = FindObjectsByType<MapTestTurret>(FindObjectsSortMode.InstanceID);
+            foreach (var turret in turrets)
+                turret.Bind(combat);
         }
 
         private void OnDestroy()
@@ -132,6 +169,8 @@ namespace PWTA.MapTool
             if (lineMaterial != null) Destroy(lineMaterial);
             if (routeLine != null) Destroy(routeLine.gameObject);
             if (marker != null) Destroy(marker.gameObject);
+            if (aimLine != null) Destroy(aimLine.gameObject);
+            if (combat != null) Destroy(combat.gameObject);
             if (gridOverlay != null) { Destroy(gridOverlay.sharedMesh); Destroy(gridOverlay.gameObject); }
         }
 
@@ -274,8 +313,19 @@ namespace PWTA.MapTool
                 if (keyboard.fKey.wasPressedThisFrame && mouse != null)
                     ShockwaveAt(mouse.position.ReadValue());
             }
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !OverHud(mouse.position.ReadValue()))
-                ClickTo(mouse.position.ReadValue());
+            bool ctrl = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+            if (mouse != null)
+            {
+                Vector2 cursor = mouse.position.ReadValue();
+                UpdateAim(cursor);
+                if (ctrl && mouse.leftButton.wasPressedThisFrame && !OverHud(cursor))
+                    ClickTo(cursor);
+                else if (!ctrl && mouse.leftButton.isPressed && !OverHud(cursor) && Time.time >= nextShot)
+                {
+                    Shoot();
+                    nextShot = Time.time + fireInterval;
+                }
+            }
             if (mouse != null && mouse.middleButton.wasPressedThisFrame && !OverHud(mouse.position.ReadValue()))
                 ShockwaveAt(mouse.position.ReadValue());
 
@@ -297,6 +347,60 @@ namespace PWTA.MapTool
                 StampTracks();
             }
             UpdateHelpers();
+        }
+
+        // Where the cursor points: an enemy's middle, the ground hit raised by AimHeight, or far along the cursor ray when it
+        // hits nothing. No aim when it points at the body.
+        private void UpdateAim(Vector2 screen)
+        {
+            hasAim = false;
+            aimEnemy = null;
+            Camera camera = view != null ? view.GetComponent<Camera>() : Camera.main;
+            if (camera == null || OverHud(screen))
+                return;
+            Ray ray = camera.ScreenPointToRay(screen);
+            if (Physics.Raycast(ray, out RaycastHit hit, 2000, ~0, QueryTriggerInteraction.Ignore))
+            {
+                aimEnemy = hit.collider.GetComponentInParent<MapTestEnemy>();
+                aimPoint = aimEnemy != null ? aimEnemy.Center : hit.point + Vector3.up * AimHeight;
+            }
+            else
+            {
+                // Nothing under the cursor (sky): aim at the point on the cursor's ray a bullet range past the body, so the
+                // shot flies along the direction the cursor shows in 3D.
+                float reach = Vector3.Distance(ray.origin, transform.position) + (combat != null ? combat.bulletRange : 70);
+                aimPoint = ray.GetPoint(reach);
+            }
+            var flat = new Vector3(aimPoint.x - transform.position.x, 0, aimPoint.z - transform.position.z);
+            if (flat.sqrMagnitude < 0.25f)
+                return;
+            aimYaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+            hasAim = true;
+        }
+
+        private Vector3 Muzzle()
+        {
+            float yaw = hasAim ? aimYaw : heading;
+            return transform.position + Vector3.up * (body == BodyKind.Vehicle ? 1.75f : 1.1f)
+                + Quaternion.Euler(0, yaw, 0) * Vector3.forward * (body == BodyKind.Vehicle ? 0.6f : 0.45f);
+        }
+
+        /// <summary>Fires one bullet toward the aim point (straight ahead without one).</summary>
+        public void Shoot()
+        {
+            if (combat == null)
+                return;
+            Vector3 muzzle = Muzzle();
+            combat.Fire(muzzle, hasAim ? aimPoint - muzzle : Quaternion.Euler(0, heading, 0) * Vector3.forward);
+        }
+
+        /// <summary>Points the aim at a world point, as the cursor would (for tests and automation).</summary>
+        public void AimAt(Vector3 world)
+        {
+            aimPoint = world;
+            var flat = new Vector3(world.x - transform.position.x, 0, world.z - transform.position.z);
+            hasAim = flat.sqrMagnitude >= 0.25f;
+            if (hasAim) aimYaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
         }
 
         private void ClickTo(Vector2 screen)
@@ -326,16 +430,22 @@ namespace PWTA.MapTool
         private void DriveCharacter(Vector2 move, bool fast, float dt)
         {
             speed = 0;
+            // The body turns to the cursor; WASD is relative to the camera (W away from it), so it can strafe and backpedal.
+            if (hasAim)
+                heading = Mathf.MoveTowardsAngle(heading, aimYaw, 1440 * dt);
             if (move == Vector2.zero)
                 return;
             float yaw = view != null ? view.Yaw : 0;
             Vector3 forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
             Vector3 right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
             Vector3 wish = (forward * move.y + right * move.x).normalized;
-            float step = (fast ? runSpeed : walkSpeed) * dt;
+            // Moving away from where it faces is slower.
+            bool backward = hasAim && Vector3.Dot(wish, Quaternion.Euler(0, aimYaw, 0) * Vector3.forward) < -0.3f;
+            float step = (fast ? runSpeed : walkSpeed) * (backward ? 0.75f : 1) * dt;
             if (TryMove(wish * step))
                 speed = step / dt;
-            heading = Mathf.MoveTowardsAngle(heading, Mathf.Atan2(wish.x, wish.z) * Mathf.Rad2Deg, 720 * dt);
+            if (!hasAim)
+                heading = Mathf.MoveTowardsAngle(heading, Mathf.Atan2(wish.x, wish.z) * Mathf.Rad2Deg, 720 * dt);
         }
 
         // Straight move if the grid allows it, else slide along X or Z.
@@ -573,6 +683,7 @@ namespace PWTA.MapTool
             lineMaterial = new Material(unlit != null ? unlit : Shader.Find("Universal Render Pipeline/Unlit"));
             routeLine = Line("Route", 0.14f, false);
             marker = Line("Destination", 0.08f, true);
+            aimLine = Line("Aim", 0.025f, false);
             var overlay = new GameObject("Grid Overlay");
             gridOverlay = overlay.AddComponent<MeshFilter>();
             overlay.AddComponent<MeshRenderer>().sharedMaterial = lineMaterial;
@@ -612,6 +723,17 @@ namespace PWTA.MapTool
                 else marker.positionCount = 0;
             }
             UpdateGridOverlay();
+            if (hasAim && combat != null)
+            {
+                Vector3 muzzle = Muzzle();
+                aimLine.positionCount = 2;
+                aimLine.SetPosition(0, muzzle);
+                aimLine.SetPosition(1, muzzle + Vector3.ClampMagnitude(aimPoint - muzzle, 25));
+                aimLine.startColor = new Color(1f, 0.6f, 0.2f, 0.7f);
+                aimLine.endColor = aimEnemy != null ? new Color(1f, 0.2f, 0.15f, 0.9f) : new Color(1f, 0.6f, 0.2f, 0.1f);
+            }
+            else
+                aimLine.positionCount = 0;
         }
 
         private void Circle(Vector3 center, Color color)
@@ -654,6 +776,9 @@ namespace PWTA.MapTool
                 cameraObject.AddComponent<AudioListener>();
                 camera.farClipPlane = 1500;
             }
+            // Post-processing on, so the map's volume (tonemapping, bloom on emissive bullets) shows in play.
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset)
+                camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             view = camera.GetComponent<MapPlayTesterCamera>();
             if (view == null)
                 view = camera.gameObject.AddComponent<MapPlayTesterCamera>();
@@ -686,13 +811,26 @@ namespace PWTA.MapTool
             hud.Clear();
             hud.AppendLine($"<b>Map play tester — {body}</b>   (Tab: switch)");
             hud.AppendLine(body == BodyKind.Character
-                ? "WASD/arrows move (camera-relative), Shift run"
+                ? "Mouse: facing · WASD/arrows move (camera-relative), Shift run"
                 : "W/S throttle and reverse, A/D steer, Space brake");
-            hud.AppendLine("Left click: grid A* route · Right drag: orbit · Wheel: zoom");
+            hud.AppendLine("Left click (hold): shoot at the cursor · Ctrl+left click: grid A* route · Right drag: orbit · Wheel: zoom");
             hud.AppendLine($"R reset · G grid overlay ({gridOverlayMode}, Shift+G next) · L lights · Esc cancel route · H hide");
             hud.AppendLine("Middle click / F: shock wave on foliage");
             Vector3 p = transform.position;
             hud.AppendLine($"Position {p.x:0.0}, {p.y:0.00}, {p.z:0.0}   Speed {Mathf.Abs(speed):0.0} m/s");
+            if (combat != null)
+                hud.AppendLine($"Enemies {combat.AliveCount}/{combat.Enemies.Count} · shots {combat.Shots}, hits {combat.Hits}, kills {combat.Kills}"
+                    + (aimEnemy != null ? $" · aiming at {aimEnemy.name} ({aimEnemy.Health}/{aimEnemy.MaxHealth})" : ""));
+            foreach (var turret in turrets)
+            {
+                if (turret == null)
+                    continue;
+                var target = turret.Target;
+                string tracking = target != null
+                    ? $"{target.name} at {Vector2.Distance(new Vector2(target.transform.position.x, target.transform.position.z), new Vector2(turret.transform.position.x, turret.transform.position.z)):0} m"
+                    : "no target";
+                hud.AppendLine($"{turret.name}: {tracking} · shots {turret.Shots}, kills {turret.Kills}");
+            }
             if (map != null && map.Terrain != null)
                 hud.AppendLine(GroundInfo(p));
             if (grid != null && grid.TryGetCell(p, out int cx, out int cz))
