@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
+using PWTA.Game;
 
 namespace PWTA.MapTool
 {
@@ -51,11 +52,9 @@ namespace PWTA.MapTool
                 Bake();
                 Show("Added a manual block. Edit or remove it in Manual Blocks XZ on the map root.");
             });
-            var body = panel.Q<EnumField>("playTesterBody");
-            body.Init(MapPlayTester.BodyKind.Character);
             panel.Q<Button>("addPlayTester").clicked += () => run(() =>
             {
-                var tester = MapPlayTestAuthoring.Place(map, (MapPlayTester.BodyKind)body.value);
+                var tester = MapPlayTestAuthoring.Place(map);
                 Selection.activeGameObject = tester.gameObject;
                 Show("Added the play tester at the entrance. Press Play; a missing grid is baked first.");
             });

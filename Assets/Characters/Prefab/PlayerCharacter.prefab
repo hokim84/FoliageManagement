@@ -1,0 +1,101 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &703634863824736097
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2461111350572263413}
+  - component: {fileID: 5539249464362361207}
+  - component: {fileID: 8423349987030148380}
+  - component: {fileID: 2960517900153921145}
+  - component: {fileID: 8954257175419037420}
+  m_Layer: 0
+  m_Name: PlayerCharacter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2461111350572263413
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 703634863824736097}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5539249464362361207
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 703634863824736097}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6726eebd2321109478de2aa70c88c4a1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.MapPlayTester
+  walkSpeed: 3.5
+  runSpeed: 7
+  gun: {fileID: 11400000, guid: fa53bbabc18e1d54295ef4a41f627a95, type: 2}
+  magnetRadius: 3.5
+--- !u!114 &8423349987030148380
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 703634863824736097}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d481343b32b82a241ad48401c17bb7bf, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.PlayerBody
+  characterPrefab: {fileID: 5981054416200566472, guid: 6cde8abad09e1a843bb304146a72526a, type: 3}
+  pushRadius: 0.5
+  pushStrength: 1
+  pushRecovery: 0.2
+  lightsOn: 1
+--- !u!114 &2960517900153921145
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 703634863824736097}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 859cce75199746741a9337b78973a82c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.GameHud
+  showHud: 1
+--- !u!114 &8954257175419037420
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 703634863824736097}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3056c10b581a584c90bd1a3a2f0001b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.PlayerDebugTools
+  showGrid: 0
+  gridOverlayRadius: 10
+  gridOverlayMode: 0
+  shockStrength: 1.5
+  shockRadius: 40
+  shockSpeed: 45

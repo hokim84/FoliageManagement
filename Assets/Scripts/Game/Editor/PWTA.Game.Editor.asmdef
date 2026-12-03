@@ -1,0 +1,11 @@
+{
+    "name": "PWTA.Game.Editor",
+    "rootNamespace": "PWTA.Game",
+    "references": [
+        "PWTA.Game",
+        "PWTA.MapTool.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}

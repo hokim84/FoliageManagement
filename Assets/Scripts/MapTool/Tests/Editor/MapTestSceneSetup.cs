@@ -6,8 +6,12 @@ using UnityEngine.SceneManagement;
 
 namespace PWTA.MapTool
 {
+    /// <summary>
+    /// Saves the Edit Mode runner's untitled scene so tests can open scenes beside it. A set-up fixture covers only its own
+    /// namespace and assembly, so other test assemblies derive their own (see PWTA.Game.GameTestSceneSetup).
+    /// </summary>
     [SetUpFixture]
-    public sealed class MapTestSceneSetup
+    public class MapTestSceneSetup
     {
         private string scenePath;
 
