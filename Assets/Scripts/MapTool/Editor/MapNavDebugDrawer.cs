@@ -13,6 +13,7 @@ namespace PWTA.MapTool
     {
         private const float Lift = 0.08f;
         private const int MaxOutlines = 2000;
+        private const double ActorRedrawInterval = 0.1;
 
         private readonly List<int> scratch = new List<int>();
         private readonly List<MapNavOccupant> outlines = new List<MapNavOccupant>();
@@ -20,7 +21,9 @@ namespace PWTA.MapTool
         private readonly List<int> partIndices = new List<int>();
         private Mesh mesh;
         private Material material;
-        private (MapNavigationGrid grid, MapNavView view, MapNavDebugMode mode, RectInt cells, float opacity, int dirty) built;
+        private (MapNavigationGrid grid, MapNavView view, MapNavDebugMode mode, RectInt cells, float opacity,
+            int dirty, int objectsVersion, int actorVersion) built;
+        private double nextActorRedraw;
         private Vector2Int hoverCell = new Vector2Int(-1, -1);
 
         public int LastQuadCount { get; private set; }
@@ -111,15 +114,20 @@ namespace PWTA.MapTool
             var mode = MapNavDebugSettings.Mode;
             float opacity = MapNavDebugSettings.Opacity;
             int dirty = EditorUtility.GetDirtyCount(grid);
+            int objectsVersion = grid.ObjectsVersion;
+            int actorVersion = mode == MapNavDebugMode.Blocking ? grid.Objects?.ActorVersion ?? 0 : 0;
+            double now = EditorApplication.timeSinceStartup;
             if (mesh != null && built.grid == grid && built.view == view && built.mode == mode &&
-                built.cells.Equals(cells) && Mathf.Approximately(built.opacity, opacity) && built.dirty == dirty)
+                built.cells.Equals(cells) && Mathf.Approximately(built.opacity, opacity) && built.dirty == dirty &&
+                built.objectsVersion == objectsVersion && (built.actorVersion == actorVersion || now < nextActorRedraw))
                 return mesh;
             if (mesh == null)
                 mesh = new Mesh { name = "Navigation grid overlay", hideFlags = HideFlags.HideAndDontSave };
             var clock = System.Diagnostics.Stopwatch.StartNew();
             LastQuadCount = MapNavDebug.BuildMesh(mesh, grid, view, mode, cells, Lift, opacity, scratch);
             LastBuildMilliseconds = (float)clock.Elapsed.TotalMilliseconds;
-            built = (grid, view, mode, cells, opacity, dirty);
+            built = (grid, view, mode, cells, opacity, dirty, objectsVersion, actorVersion);
+            nextActorRedraw = now + ActorRedrawInterval;
             return mesh;
         }
 

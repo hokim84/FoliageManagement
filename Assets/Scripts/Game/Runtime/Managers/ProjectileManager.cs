@@ -94,7 +94,7 @@ namespace PWTA.Game
         /// <summary>Everything a ray from <paramref name="from"/> meets within <paramref name="distance"/>, nearest first (for bullets).</summary>
         internal int CastSorted(Vector3 from, Vector3 direction, float distance, out RaycastHit[] hits)
         {
-            int count = Physics.RaycastNonAlloc(from, direction, stepHits, distance, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.RaycastNonAlloc(from, direction, stepHits, distance, ~0, QueryTriggerInteraction.Collide);
             Array.Sort(stepHits, 0, count, byDistance);
             hits = stepHits;
             return count;

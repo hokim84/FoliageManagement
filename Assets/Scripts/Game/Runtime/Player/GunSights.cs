@@ -9,7 +9,8 @@ namespace PWTA.Game
     {
         /// <summary>The cursor points somewhere the gun can aim.</summary>
         public bool HasAim;
-        public Vector3 Muzzle;
+        /// <summary>The point on the character from which the aim guide is measured.</summary>
+        public Vector3 GuideOrigin;
         public Vector3 AimPoint;
         /// <summary>The aim rests on a target (the guide turns red at its end).</summary>
         public bool OnTarget;
@@ -25,9 +26,9 @@ namespace PWTA.Game
     }
 
     /// <summary>
-    /// The gun's state round the <see cref="Player"/>: the aim guide from the muzzle toward the cursor, hidden while
+    /// The gun's state round the <see cref="Player"/>: the aim guide from the character toward the cursor, hidden while
     /// reloading, and then a ring on the ground round the character that fills clockwise as the reload completes.
-    /// The player calls <see cref="Refresh"/> after it moves.
+    /// The player calls <see cref="Refresh"/> after the character and rifle poses have updated.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GunSights : MonoBehaviour
@@ -37,6 +38,8 @@ namespace PWTA.Game
 
         [Header("Aim guide")]
         [SerializeField, Min(1)] private float guideLength = 25;
+        [SerializeField, Min(0), Tooltip("Distance from the character along the aim line before the guide starts.")]
+        private float guideStartOffset = 1f;
         [SerializeField, Min(0.001f)] private float guideWidth = 0.025f;
         [SerializeField] private Color guideColor = new Color(1f, 0.6f, 0.2f, 0.7f);
         [SerializeField] private Color guideTargetColor = new Color(1f, 0.2f, 0.15f, 0.9f);
@@ -75,9 +78,17 @@ namespace PWTA.Game
 
         private void ShowGuide(in GunSightState state)
         {
+            Vector3 line = Vector3.ClampMagnitude(state.AimPoint - state.GuideOrigin, guideLength);
+            float length = line.magnitude;
+            if (length <= guideStartOffset)
+            {
+                guide.positionCount = 0;
+                return;
+            }
+
             guide.positionCount = 2;
-            guide.SetPosition(0, state.Muzzle);
-            guide.SetPosition(1, state.Muzzle + Vector3.ClampMagnitude(state.AimPoint - state.Muzzle, guideLength));
+            guide.SetPosition(0, state.GuideOrigin + line * (guideStartOffset / length));
+            guide.SetPosition(1, state.GuideOrigin + line);
             guide.startColor = guideColor;
             guide.endColor = state.OnTarget ? guideTargetColor : new Color(guideColor.r, guideColor.g, guideColor.b, 0.1f);
         }

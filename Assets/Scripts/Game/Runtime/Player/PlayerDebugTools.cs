@@ -14,6 +14,8 @@ namespace PWTA.Game
     [DisallowMultipleComponent]
     public sealed class PlayerDebugTools : MonoBehaviour, IPlayerCommandHandler
     {
+        private const float ActorRedrawInterval = 0.05f;
+
         [Header("Grid overlay (G)")]
         [SerializeField] private bool showGrid;
         [SerializeField, Min(2)] private float gridOverlayRadius = 10;
@@ -29,7 +31,9 @@ namespace PWTA.Game
         private Material lineMaterial;
         private MeshFilter gridOverlay;
         private Vector2Int overlayCell = new Vector2Int(int.MinValue, 0);
+        private int overlayObjectsVersion;
         private int overlayActorVersion;
+        private float nextActorRedraw;
         private readonly List<int> occupantScratch = new List<int>();
 
         public bool ShowGrid => showGrid;
@@ -149,10 +153,15 @@ namespace PWTA.Game
             renderer.enabled = showGrid && grid != null;
             if (!renderer.enabled || !grid.TryGetCell(transform.position, out int cx, out int cz))
                 return;
-            if (overlayCell == new Vector2Int(cx, cz) && overlayActorVersion == grid.ObjectsVersion)
+            int actorVersion = gridOverlayMode == MapNavDebugMode.Blocking ? grid.Objects?.ActorVersion ?? 0 : 0;
+            float now = Time.unscaledTime;
+            if (overlayCell == new Vector2Int(cx, cz) && overlayObjectsVersion == grid.ObjectsVersion &&
+                (overlayActorVersion == actorVersion || now < nextActorRedraw))
                 return;
             overlayCell = new Vector2Int(cx, cz);
-            overlayActorVersion = grid.ObjectsVersion;
+            overlayObjectsVersion = grid.ObjectsVersion;
+            overlayActorVersion = actorVersion;
+            nextActorRedraw = now + ActorRedrawInterval;
             int reach = Mathf.CeilToInt(gridOverlayRadius / grid.CellSize);
             var cells = new RectInt(cx - reach, cz - reach, reach * 2 + 1, reach * 2 + 1);
             MapNavDebug.BuildMesh(gridOverlay.sharedMesh, grid, grid.GetView(Owner.Motor.Profile), gridOverlayMode, cells, 0.06f, 1, occupantScratch, 0.05f);

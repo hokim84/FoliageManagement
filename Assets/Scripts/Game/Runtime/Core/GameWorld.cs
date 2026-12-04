@@ -13,9 +13,12 @@ namespace PWTA.Game
         [SerializeField, Min(0), Tooltip("Monsters spawned when Play starts.")] private int count = 8;
         [SerializeField, Tooltip("Meters from the player (min, max) where monsters spawn and respawn.")] private Vector2 spawnDistance = new Vector2(10, 30);
         [SerializeField, Min(0), Tooltip("Seconds before a killed monster comes back.")] private float respawnDelay = 3;
+        [SerializeField, Tooltip("Name of the scene's map placement that moving robot enemies approach.")]
+        private string homePlacement = "Foremans Cottage";
 
         public IReadOnlyList<MonsterDefinition> Kinds => kinds;
         public int Count => count;
+        public string HomePlacement => homePlacement;
         /// <summary>Meters from the player (min, max) where monsters spawn and respawn.</summary>
         public Vector2 SpawnDistance { get => spawnDistance; internal set => spawnDistance = value; }
         /// <summary>Seconds before a killed monster comes back.</summary>

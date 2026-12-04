@@ -109,9 +109,13 @@ namespace PWTA.Game
                 RaycastHit hit = hits[k];
                 if (shooter != null && hit.collider.transform.IsChildOf(shooter))
                     continue;
-                var target = hit.collider.GetComponentInParent<IDamageable>();
+                // A trigger only counts if it explicitly accepts projectile hits on the collider object.
+                var target = hit.collider.isTrigger ? hit.collider.GetComponent<IDamageable>() :
+                    hit.collider.GetComponentInParent<IDamageable>();
                 if (target == null)
                 {
+                    if (hit.collider.isTrigger)
+                        continue;
                     owner.Missed(this, hit.point, look, shooterPosition);
                     stop = hit.point;
                     return true;

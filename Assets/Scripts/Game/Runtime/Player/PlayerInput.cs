@@ -13,6 +13,8 @@ namespace PWTA.Game
         /// <summary>WASD: x right, y forward, relative to the camera.</summary>
         public Vector2 move;
         public bool run;
+        /// <summary>Starts a dive roll (Space).</summary>
+        public bool roll;
         /// <summary>Hold to shoot (the gun keeps its rate of fire).</summary>
         public bool fire;
         /// <summary>Reload the gun now (R); an empty magazine reloads by itself.</summary>
@@ -25,7 +27,7 @@ namespace PWTA.Game
         /// <summary>Plan a route to where the cursor points (Ctrl+click).</summary>
         public bool routeToCursor;
         // Debug tools.
-        public bool shockwaveAtCursor, toggleGrid, cycleGridMode, toggleHud, toggleLights;
+        public bool shockwaveAtCursor, toggleGrid, cycleGridMode, toggleHud;
     }
 
     /// <summary>Reads the keyboard and mouse into <see cref="PlayerCommands"/>.</summary>
@@ -41,12 +43,12 @@ namespace PWTA.Game
             if (keyboard != null)
             {
                 commands.reload = keyboard.rKey.wasPressedThisFrame;
+                commands.roll = keyboard.spaceKey.wasPressedThisFrame;
                 commands.reset = keyboard.backspaceKey.wasPressedThisFrame;
                 bool shift = keyboard.shiftKey.isPressed;
                 commands.toggleGrid = keyboard.gKey.wasPressedThisFrame && !shift;
                 commands.cycleGridMode = keyboard.gKey.wasPressedThisFrame && shift;
                 commands.toggleHud = keyboard.hKey.wasPressedThisFrame;
-                commands.toggleLights = keyboard.lKey.wasPressedThisFrame;
                 commands.cancelRoute = keyboard.escapeKey.wasPressedThisFrame;
                 commands.move.x = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0);
                 commands.move.y = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);

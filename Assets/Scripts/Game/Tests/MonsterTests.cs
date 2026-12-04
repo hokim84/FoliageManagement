@@ -42,6 +42,43 @@ namespace PWTA.Game
         private static float FlatDistance(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
 
         [Test]
+        public void NavigationMarksFollowLivingMonstersWithoutBlockingRoutes()
+        {
+            MapTestMaps.WithFlatMap("CombatTest", f => WithCombat(f, (grid, player, world) =>
+            {
+                var view = grid.GetView(f.Character);
+                int routeVersion = grid.ObjectsVersion;
+                world.Monsters.Spawn(1);
+                var enemy = world.Monsters.All[0];
+                Assert.That(grid.Objects.TryGetActorOccupant(enemy, out var marker), Is.True);
+                Assert.That(marker.label, Is.EqualTo(enemy.name));
+                Assert.That(marker.Radius, Is.GreaterThan(0));
+                Assert.That(marker.blocks, Is.False);
+
+                grid.TryGetCell(enemy.transform.position, out int oldX, out int oldZ);
+                Assert.That(MapNavDebug.CellColor(grid, view, oldX, oldZ, MapNavDebugMode.Blocking, null), Is.EqualTo(MapNavDebug.Actor));
+                int actorVersion = grid.Objects.ActorVersion;
+                Vector3 destination = f.At(25.25f, 25.25f);
+                enemy.transform.position = destination;
+                world.Tick(0);
+
+                grid.TryGetCell(destination, out int x, out int z);
+                Assert.That(grid.Objects.ActorVersion, Is.GreaterThan(actorVersion));
+                Assert.That(MapNavDebug.CellColor(grid, view, oldX, oldZ, MapNavDebugMode.Blocking, null), Is.Not.EqualTo(MapNavDebug.Actor));
+                Assert.That(MapNavDebug.CellColor(grid, view, x, z, MapNavDebugMode.Blocking, null), Is.EqualTo(MapNavDebug.Actor));
+                Assert.That(grid.CanTraverse(f.Character, destination, destination + Vector3.right * 2), Is.True);
+
+                enemy.TakeDamage(new DamageInfo(100, Team.Player));
+                Assert.That(grid.Objects.ActorCount, Is.Zero);
+                Assert.That(MapNavDebug.CellColor(grid, view, x, z, MapNavDebugMode.Blocking, null), Is.Not.EqualTo(MapNavDebug.Actor));
+                world.Tick(world.MonsterSettings.RespawnDelay + 0.1f);
+                Assert.That(grid.Objects.TryGetActorOccupant(enemy, out marker), Is.True);
+                Assert.That(marker.center, Is.EqualTo(new Vector2(enemy.transform.position.x, enemy.transform.position.z)));
+                Assert.That(grid.ObjectsVersion, Is.EqualTo(routeVersion));
+            }));
+        }
+
+        [Test]
         public void EnemiesSpawnOnOpenGroundAndWanderWithoutEnteringBlockedCells()
         {
             MapTestMaps.WithFlatMap("CombatTest", f => WithCombat(f, (grid, player, world) =>

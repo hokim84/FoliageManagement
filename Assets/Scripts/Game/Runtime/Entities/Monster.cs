@@ -1,3 +1,4 @@
+using PWTA.MapTool;
 using UnityEngine;
 
 namespace PWTA.Game
@@ -9,7 +10,7 @@ namespace PWTA.Game
     /// it run. Spawned and ticked by <see cref="MonsterManager"/>, which it tells when it dies.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Monster : GameEntity, ITarget
+    public sealed class Monster : GameEntity, ITarget, INaviActor
     {
         [SerializeField, Min(0.1f)] private float maxHealth = 4;
 
@@ -18,6 +19,10 @@ namespace PWTA.Game
         private Color color;
         private Vector3 baseScale;
         private float halfHeight;
+        private MonsterBehavior behavior;
+        private MapObjectIndex navigationObjects;
+        private Vector2 navigationHalfExtents;
+        private float navigationHeight;
 
         private Vector3 target;
         private bool hasTarget;
@@ -35,7 +40,7 @@ namespace PWTA.Game
         public bool Fleeing => World != null && World.Now < fleeUntil;
         /// <summary>The shape that carries the collider bullets hit.</summary>
         public Transform Shape => shape;
-        public override Vector3 Center => shape != null ? shape.position : transform.position;
+        public override Vector3 Center => behavior != null ? behavior.Center : shape != null ? shape.position : transform.position;
         public override Team Team => Team.Monster;
         /// <summary>Its kind: speeds and drops (null before it is built).</summary>
         public MonsterDefinition Definition { get; private set; }
@@ -43,11 +48,27 @@ namespace PWTA.Game
         public Vector3 Velocity { get; private set; }
         public Transform Body => transform;
 
+        MapNavKind INaviActor.NavKind => MapNavKind.Prop;
+        MapNavShape INaviActor.NavShape => MapNavShape.Circle;
+        Vector2 INaviActor.NavHalfExtents => navigationHalfExtents;
+        float INaviActor.NavHeight => navigationHeight;
+        Vector3 INaviActor.NavPosition => behavior != null ? behavior.Center : transform.position;
+        float INaviActor.NavYaw => 0;
+
         internal void Build(MonsterDefinition kind, float health, Material template)
         {
             Definition = kind;
-            PrimitiveType type = kind.PickShape();
             maxHealth = Mathf.Max(0.1f, health);
+            if (kind.BehaviorPrefab != null)
+            {
+                behavior = Instantiate(kind.BehaviorPrefab, transform, false);
+                shape = behavior.transform;
+                behavior.Bind(this);
+                BindNavigationMarker();
+                Revive();
+                return;
+            }
+            PrimitiveType type = kind.PickShape();
             color = kind.PickTint();
             material = new Material(template) { color = color, hideFlags = HideFlags.DontSave };
             var part = GameObject.CreatePrimitive(type);
@@ -61,7 +82,36 @@ namespace PWTA.Game
             shape.localScale = baseScale;
             part.GetComponent<MeshRenderer>().sharedMaterial = material;
             bobPhase = Random.value * 10;
+            BindNavigationMarker();
             Revive();
+        }
+
+        private void BindNavigationMarker()
+        {
+            navigationObjects = World.Ground.Grid?.Objects;
+            if (navigationObjects == null)
+                return;
+            // Keep the footprint stable as the primitive bobs or the robot animates.
+            var collider = shape.GetComponentInChildren<Collider>();
+            Vector3 extents = collider != null ? collider.bounds.extents : Vector3.zero;
+            navigationHalfExtents = new Vector2(Mathf.Max(extents.x, extents.z), 0);
+            navigationHeight = extents.y * 2;
+        }
+
+        private void UpdateNavigationMarker()
+        {
+            if (navigationObjects != null && Alive && isActiveAndEnabled)
+                navigationObjects.UpdatePosition(this, blocksMovement: false);
+        }
+
+        private void OnEnable() => UpdateNavigationMarker();
+
+        private void OnDisable() => RemoveNavigationMarker();
+
+        private void RemoveNavigationMarker()
+        {
+            if (navigationObjects != null)
+                navigationObjects.RemoveActor(this);
         }
 
         /// <summary>Full health, standing still, no reaction pending.</summary>
@@ -76,7 +126,11 @@ namespace PWTA.Game
             flash = punch = 0;
             gameObject.SetActive(true);
             Place(transform.position);
-            UpdateLook();
+            if (behavior != null)
+                behavior.Revive();
+            else
+                UpdateLook();
+            UpdateNavigationMarker();
         }
 
         /// <summary>
@@ -95,14 +149,18 @@ namespace PWTA.Game
             var push = new Vector3(damage.Direction.x, 0, damage.Direction.z);
             knockback += (push.sqrMagnitude > 1e-6f ? push.normalized : Vector3.zero) * 7;
             Startle(damage.SourcePosition, 2.2f);
-            if (!Alive && World != null)
-                World.Monsters.Died(this, damage.Source);
+            if (!Alive)
+            {
+                RemoveNavigationMarker();
+                if (World != null)
+                    World.Monsters.Died(this, damage.Source);
+            }
         }
 
         /// <summary>Runs away from a point for a while (a shot that hit it or landed close by).</summary>
         public void Startle(Vector3 from, float seconds = 1.5f)
         {
-            if (!Alive || World == null)
+            if (!Alive || World == null || behavior != null)
                 return;
             fleeFrom = from;
             fleeUntil = Mathf.Max(fleeUntil, World.Now + seconds);
@@ -115,6 +173,7 @@ namespace PWTA.Game
                 return;
             WorldGround ground = World.Ground;
             Vector3 position = transform.position;
+            Vector3 before = position;
             float now = World.Now;
 
             // Knockback first: it slides along the ground but never into blocked cells.
@@ -126,6 +185,17 @@ namespace PWTA.Game
                 else
                     knockback = Vector3.zero;
                 knockback *= Mathf.Exp(-6 * dt);
+            }
+
+            if (behavior != null)
+            {
+                Place(position);
+                behavior.Move(dt);
+                Place(transform.position);
+                Velocity = dt > 0 ? (transform.position - before) / dt : Vector3.zero;
+                UpdateNavigationMarker();
+                behavior.Act(dt);
+                return;
             }
 
             bool fleeing = now < fleeUntil;
@@ -152,13 +222,13 @@ namespace PWTA.Game
                     spin = Mathf.MoveTowardsAngle(spin, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, 360 * dt);
                 }
             }
-            Vector3 before = transform.position;
             Place(position);
             Velocity = dt > 0 ? (transform.position - before) / dt : Vector3.zero;
             flash = Mathf.MoveTowards(flash, 0, dt * 5);
             punch = Mathf.MoveTowards(punch, 0, dt * 4);
             bobPhase += dt * (fleeing ? 14 : 6);
             UpdateLook();
+            UpdateNavigationMarker();
         }
 
         // Wander: a random open point 3–8 m away in a straight line. Flee: away from the threat, turning aside if blocked.

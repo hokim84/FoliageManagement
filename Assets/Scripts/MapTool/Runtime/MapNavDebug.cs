@@ -38,7 +38,7 @@ namespace PWTA.MapTool
                 default:
                     return "Green tree · grey rock · olive bush · red building · brown prop (pale = clearance around it)\n" +
                         "Blue hole · cyan surface it cannot enter · magenta manual block · dark grey map edge · orange slope/step limit\n" +
-                        "Amber moving actor (pale = clearance around it)";
+                        "Amber moving actor or position marker (pale = clearance around a blocker)";
             }
         }
 
@@ -125,12 +125,16 @@ namespace PWTA.MapTool
                     return color;
                 }
                 default:
-                    return BlockingColor(grid, view, x, z, reason, scratch);
+                    return BlockingColor(grid, view, x, z, center, reason, scratch);
             }
         }
 
-        private static Color BlockingColor(MapNavigationGrid grid, MapNavView view, int x, int z, NavigationBlock reason, List<int> scratch)
+        private static Color BlockingColor(MapNavigationGrid grid, MapNavView view, int x, int z, Vector3 center, NavigationBlock reason,
+            List<int> scratch)
         {
+            // Half the cell diagonal also picks up markers whose centre is near a cell corner.
+            if (grid.Objects != null && grid.Objects.HasActorMarkerInRadius(center, grid.CellSize * 0.707107f))
+                return Actor;
             if (reason == NavigationBlock.None)
                 return view.StepLimited(x, z) ? StepLimited : Open;
             if ((reason & NavigationBlock.Hole) != 0) return Hole;
@@ -139,7 +143,7 @@ namespace PWTA.MapTool
             if ((reason & NavigationBlock.Actor) != 0)
             {
                 // Full colour where an actor stands, pale in its clearance ring.
-                if (grid.Objects != null && grid.Objects.HasActorInRadius(grid.CellCenter(x, z), grid.CellSize * 0.5f))
+                if (grid.Objects != null && grid.Objects.HasActorInRadius(center, grid.CellSize * 0.5f))
                     return Actor;
                 Color ring = Actor;
                 ring.a = RingAlpha;

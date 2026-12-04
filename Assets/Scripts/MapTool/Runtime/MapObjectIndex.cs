@@ -69,6 +69,7 @@ namespace PWTA.MapTool
         [NonSerialized] private sbyte[] blocksOverride;
         [NonSerialized] private MapActorRegistry actors;
         [NonSerialized] private int version;
+        [NonSerialized] private int actorVersion;
         [NonSerialized] private Dictionary<string, int> byKey;
         [NonSerialized] private int[] visited;
         [NonSerialized] private int visitGeneration;
@@ -83,14 +84,20 @@ namespace PWTA.MapTool
         public int PartCount => parts?.Length ?? 0;
         /// <summary>Goes up on every change that can move a path: state, actors. Compare it to know when to replan.</summary>
         public int Version => version;
+        /// <summary>Goes up when an actor appears, moves or disappears, including passable markers.</summary>
+        public int ActorVersion => actorVersion;
 
         private MapActorRegistry Actors => actors ??= new MapActorRegistry(() => Count, OnActorChanged);
 
-        private void OnActorChanged(int id, Rect area, bool moved, bool blocking)
+        private void OnActorChanged(int id, Rect area, bool moved, bool affectsRoutes, bool restamp)
         {
             if (moved)
-                version++;
-            if (blocking)
+            {
+                actorVersion++;
+                if (affectsRoutes)
+                    version++;
+            }
+            if (restamp)
                 Changed?.Invoke(new MapObjectChange(id, area));
         }
 
@@ -326,6 +333,7 @@ namespace PWTA.MapTool
             blocksOverride = null;
             actors?.Clear();
             version++;
+            actorVersion++;
             RuntimeReset?.Invoke();
         }
 
@@ -496,7 +504,10 @@ namespace PWTA.MapTool
         /// Puts <paramref name="actor"/> on the map where it is now: adds it on the first call (it gets an id), afterwards
         /// moves its outline. Does nothing when the outline has not changed. A destroyed actor is removed instead.
         /// </summary>
-        public void UpdatePosition(INaviActor actor) => Actors.Update(actor);
+        public void UpdatePosition(INaviActor actor) => UpdatePosition(actor, true);
+
+        /// <summary>Registers an actor for queries and overlays, optionally letting all routes pass through it.</summary>
+        public void UpdatePosition(INaviActor actor, bool blocksMovement) => Actors.Update(actor, blocksMovement);
 
         /// <summary>Takes <paramref name="actor"/> off the map. False when it was not on it.</summary>
         public bool RemoveActor(INaviActor actor) => Actors.Remove(actor);
@@ -532,6 +543,8 @@ namespace PWTA.MapTool
 
         /// <summary>True when a moving actor stands within <paramref name="radius"/> of the point.</summary>
         public bool HasActorInRadius(Vector3 world, float radius) => Actors.AnyWithin(world, radius);
+
+        internal bool HasActorMarkerInRadius(Vector3 world, float radius) => actors?.AnyWithin(world, radius, markersOnly: true) == true;
 
         /// <summary>Moving actors of the given kinds within <paramref name="radius"/> of the point, nearest first.</summary>
         public int GetActorsInRadius(Vector3 world, float radius, List<INaviActor> results, MapNavKind kinds = MapNavKind.All) =>

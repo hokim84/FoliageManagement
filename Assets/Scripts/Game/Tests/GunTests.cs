@@ -285,5 +285,29 @@ namespace PWTA.Game
                 Assert.That(killer, Is.SameAs(holder.transform));
             });
         }
+
+        [Test]
+        public void AHostileRoundPassesThroughOrdinaryTriggersAndHitsThePlayer()
+        {
+            WithCombat((world, holder) =>
+            {
+                holder.transform.gameObject.AddComponent<Monster>();
+                var volume = new GameObject("Unrelated trigger");
+                volume.transform.position = Muzzle + Vector3.forward * 2;
+                volume.AddComponent<BoxCollider>().isTrigger = true;
+                var player = new GameObject("Player").AddComponent<Player>();
+                player.transform.position = Vector3.forward * 7;
+                PlayerProjectileTarget.AddTo(player);
+
+                IDamageable hit = null;
+                world.Projectiles.Hit += (target, damage) => hit = target;
+                var gun = new Gun(NewGun(round: NewRound()), holder);
+                Assert.That(gun.TryFire(world, Muzzle, Vector3.forward), Is.True);
+                Fly(world);
+                Assert.That(hit, Is.SameAs(player.GetComponentInChildren<PlayerProjectileTarget>()));
+                Assert.That(world.Projectiles.Hits, Is.EqualTo(1));
+                Assert.That(world.Projectiles.BulletsInFlight, Is.Zero);
+            });
+        }
     }
 }

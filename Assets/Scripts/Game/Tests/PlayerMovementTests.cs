@@ -46,41 +46,6 @@ namespace PWTA.Game
                 "stopping: the clips' own run-out, on the ground");
         }
 
-        [Test]
-        public void TheChestFacesTheAimAsFarAsTheSpineTurns()
-        {
-            var aim = new SpineAim();
-            Quaternion body = Quaternion.Euler(0, 90, 0); // facing east
-            Vector3 chest = new Vector3(0, 1.3f, 0);
-
-            Quaternion ahead = aim.Facing(body, chest, null, 0.02f);
-            Assert.That(Quaternion.Angle(ahead, body), Is.LessThan(0.01f), "no aim: the body's heading");
-
-            aim.Reset();
-            Quaternion level = aim.Facing(body, chest, new Vector3(10, 1.3f, 10), 0.02f);
-            Assert.That(level.eulerAngles.y, Is.EqualTo(45).Within(0.01f), "a point 45° left of the heading, level");
-            Assert.That(Mathf.DeltaAngle(0, level.eulerAngles.x), Is.EqualTo(0).Within(0.01f));
-
-            aim.Reset();
-            Quaternion low = aim.Facing(body, chest, new Vector3(2, 0.3f, 0), 0.02f);
-            Assert.That(Mathf.DeltaAngle(0, low.eulerAngles.x), Is.EqualTo(Mathf.Atan2(1, 2) * Mathf.Rad2Deg).Within(0.01f),
-                "bends down to a low point");
-
-            aim.Reset();
-            Quaternion behind = aim.Facing(body, chest, new Vector3(-10, 1.3f, 0.1f), 0.02f);
-            Assert.That(Mathf.Abs(Mathf.DeltaAngle(90, behind.eulerAngles.y)), Is.EqualTo(SpineAim.MaxTwist).Within(0.01f),
-                "no further round than a spine twists");
-
-            // Started, it eases toward a new aim instead of snapping, and gets there.
-            aim.Reset();
-            aim.Facing(body, chest, new Vector3(10, 1.3f, 0), 0.02f);
-            Quaternion first = aim.Facing(body, chest, new Vector3(10, 1.3f, 10), 0.02f);
-            Assert.That(Mathf.DeltaAngle(90, first.eulerAngles.y), Is.LessThan(-1).And.GreaterThan(-44), "on its way");
-            for (int i = 0; i < 100; i++)
-                first = aim.Facing(body, chest, new Vector3(10, 1.3f, 10), 0.02f);
-            Assert.That(first.eulerAngles.y, Is.EqualTo(45).Within(0.1f), "there");
-        }
-
         private static readonly IEqualityComparer<Vector3> Vector3EqualityComparer = new Vector3Comparer();
 
         private sealed class Vector3Comparer : IEqualityComparer<Vector3>

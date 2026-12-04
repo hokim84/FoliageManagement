@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -45,6 +46,36 @@ namespace PWTA.Game
         }
 
         private static Ray Down(Vector3 at) => new Ray(at + Vector3.up * 20, Vector3.down);
+
+        [Test]
+        public void PlayerPrefabUsesItsRifleMuzzleAndPulsesItsLight()
+        {
+            WithWorld(world =>
+            {
+                const string playerPath = "Assets/Characters/Prefab/PlayerCharacter.prefab";
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(playerPath);
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, world.gameObject.scene);
+                var player = instance.GetComponent<Player>();
+                var body = instance.GetComponent<PlayerBody>();
+                var muzzle = player.MuzzleTransform;
+                Assert.That(muzzle, Is.Not.Null);
+                Assert.That(muzzle.IsChildOf(body.CharacterPrefab.transform), Is.True);
+                Assert.That(muzzle.parent.GetComponent<HeldRifle>(), Is.Not.Null);
+
+                muzzle.SetPositionAndRotation(new Vector3(2, 3, 4), Quaternion.Euler(30, 90, 0));
+                Assert.That(player.Muzzle(), Is.EqualTo(muzzle.position));
+                var flash = muzzle.GetComponent<Light>();
+                Assert.That(flash, Is.Not.Null);
+                Assert.That(flash.enabled, Is.False);
+                body.BindMuzzleFlash(muzzle);
+                body.Fired();
+                Assert.That(flash.enabled, Is.True);
+                body.TickMuzzleFlash(0.03f);
+                Assert.That(flash.enabled, Is.True);
+                body.TickMuzzleFlash(0.03f);
+                Assert.That(flash.enabled, Is.False);
+            });
+        }
 
         [Test]
         public void AimLocksOnAnEnemyAndOtherwiseOnTheGroundOrAlongTheRay()

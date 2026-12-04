@@ -14,8 +14,8 @@ namespace PWTA.Game
     /// body's travel becomes root motion, which moves the player's body (Apply Root Motion on, see RootMotionStride); the
     /// clips that stay in place (idle, fire, reload, death) bake it into the pose so they do not drift.</item>
     /// <item>Builds an upper-body mask (humanoid body parts).</item>
-    /// <item>Builds the animator controller: a Locomotion layer (2D blend tree) and an Actions layer (Fire, Reload) over the
-    /// upper body.</item>
+    /// <item>Builds the animator controller: a Locomotion layer (2D blend tree, roll and death) and an Actions
+    /// layer (Fire, Reload) over the upper body.</item>
     /// <item>Puts an Animator on the prefab's model.</item>
     /// </list>
     /// Safe to run again; it rebuilds the controller and mask.
@@ -32,6 +32,8 @@ namespace PWTA.Game
         private const string ModelPath = Folder + "/T-Pose.fbx";
 
         private const string IdleClip = "Rifle Idle", IdleAnchorClip = "Rifle Idle Anchor";
+        private const string RollClip = "Running Dive Roll", DeathClip = "Fall Over";
+        private const string Roll = RootMotionStride.RollState, Dead = "Dead";
         // Frames of the idle's start kept for the Move tree's middle (0.67 s at 30 fps, a run cycle).
         private const float IdleAnchorFrames = 20;
 
@@ -52,17 +54,34 @@ namespace PWTA.Game
             ("Death From Right", false, null),
         };
 
+        private static void ImportLocomotionClips(Avatar avatar)
+        {
+            SetUpClip(RollClip, false, true, avatar);
+            SetUpClip(DeathClip, false, false, avatar);
+        }
+
         [MenuItem("Planting Day/Set Up Main Character Animation")]
         public static string Run()
         {
             Avatar avatar = SetUpModel();
             foreach (var (file, loop, speed) in Clips)
                 SetUpClip(file, loop, speed.HasValue, avatar);
+            ImportLocomotionClips(avatar);
             AvatarMask mask = BuildMask();
             AnimatorController controller = BuildController(mask);
             AttachAnimator(controller, avatar);
             AssetDatabase.SaveAssets();
             return $"Main character set up: avatar {avatar.name}, controller {ControllerPath}, mask {MaskPath}";
+        }
+
+        [MenuItem("Planting Day/Update Main Character Locomotion Clips")]
+        public static void UpdateLocomotionClips()
+        {
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+            var avatar = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().First();
+            ImportLocomotionClips(avatar);
+            AddLocomotionStates(controller);
+            AssetDatabase.SaveAssetIfDirty(controller);
         }
 
         // Humanoid, not Generic: root motion then comes from the body's centre and orientation, the same for every clip.
@@ -97,10 +116,7 @@ namespace PWTA.Game
             {
                 clip.name = file;
                 clip.loopTime = loop;
-                // Turning stays in the pose, as authored: Mixamo clips all face +Z, so their travel comes out in one frame
-                // (from the body's orientation, Walk Forward went 17° left and Run Right mostly forward). Height stays in
-                // the pose with the feet on the ground (the grid sets the body's height). Ground travel, from the body's
-                // centre, becomes root motion in the clips that travel, which moves the body; the others keep it in the pose.
+                // Grid movement uses authored ground travel. The player sets the body heading and ground height.
                 clip.lockRootRotation = true;
                 clip.keepOriginalOrientation = true;
                 clip.lockRootHeightY = true;
@@ -169,6 +185,7 @@ namespace PWTA.Game
             layers[index].avatarMask = mask;
             layers[index].defaultWeight = weight;
             layers[index].blendingMode = AnimatorLayerBlendingMode.Override;
+            layers[index].iKPass = true;
             controller.layers = layers;
             return index;
         }
@@ -229,10 +246,11 @@ namespace PWTA.Game
             stop.hasExitTime = false;
             stop.duration = 0.2f;
             locomotion.defaultState = idle;
+            AddLocomotionStates(controller);
 
             // Actions: the upper body's own state machine, always at full weight. Hold, between actions, is the idle's
             // rifle-ready upper body over the walk's or run's (an empty state did the same on this humanoid: it showed no
-            // more of the arms' swing than the idle does). The torso still turns and sways with the hips; UpperBodyAim turns it to the aim.
+            // more of the arms' swing than the idle does). Hold also supplies the reference pose for arm IK.
             int actionLayer = AddUpperBodyLayer(controller, PlayerBody.ActionLayer, mask, 1);
             AnimatorStateMachine actions = controller.layers[actionLayer].stateMachine;
             AnimatorState hold = actions.AddState(PlayerBody.HoldState);
@@ -269,6 +287,70 @@ namespace PWTA.Game
             }
             EditorUtility.SetDirty(controller);
             return controller;
+        }
+
+        private static void AddLocomotionStates(AnimatorController controller)
+        {
+            var machine = controller.layers.First(layer => layer.name == PlayerBody.LocomotionLayer).stateMachine;
+            var idle = machine.states.First(child => child.state.name == PlayerBody.IdleState).state;
+            var move = machine.states.First(child => child.state.name == PlayerBody.MoveState).state;
+            AddParameterIfMissing(controller, Roll, AnimatorControllerParameterType.Trigger);
+            AddParameterIfMissing(controller, Dead, AnimatorControllerParameterType.Bool);
+
+            var roll = SetMotion(machine, Roll, RollClip, new Vector3(580, 120));
+            var death = SetMotion(machine, "Death", DeathClip, new Vector3(580, 240));
+
+            foreach (var action in new[] { idle, move })
+            {
+                var toRoll = AddTransition(action, roll, Roll, AnimatorConditionMode.If);
+                action.transitions = action.transitions.OrderByDescending(transition => transition == toRoll).ToArray();
+            }
+            AddTransition(roll, move, PlayerBody.MovingParameter, AnimatorConditionMode.If, waitForClip: true);
+            AddTransition(roll, idle, PlayerBody.MovingParameter, AnimatorConditionMode.IfNot, waitForClip: true);
+            if (!machine.anyStateTransitions.Any(transition => transition.destinationState == death))
+            {
+                var toDeath = machine.AddAnyStateTransition(death);
+                toDeath.AddCondition(AnimatorConditionMode.If, 0, Dead);
+                toDeath.hasExitTime = false;
+                toDeath.hasFixedDuration = true;
+                toDeath.duration = 0.08f;
+                toDeath.canTransitionToSelf = false;
+            }
+            AddTransition(death, idle, Dead, AnimatorConditionMode.IfNot);
+            EditorUtility.SetDirty(controller);
+        }
+
+        private static void AddParameterIfMissing(AnimatorController controller, string name, AnimatorControllerParameterType type)
+        {
+            if (!controller.parameters.Any(parameter => parameter.name == name))
+                controller.AddParameter(name, type);
+        }
+
+        private static AnimatorState SetMotion(AnimatorStateMachine machine, string name, string file, Vector3 position)
+        {
+            var state = machine.states.FirstOrDefault(child => child.state.name == name).state;
+            if (state == null)
+            {
+                state = machine.AddState(name, position);
+                state.writeDefaultValues = false;
+            }
+            state.motion = Clip(file);
+            return state;
+        }
+
+        private static AnimatorStateTransition AddTransition(AnimatorState from, AnimatorState to, string parameter, AnimatorConditionMode condition,
+            bool waitForClip = false)
+        {
+            var transition = from.transitions.FirstOrDefault(existing => existing.destinationState == to);
+            if (transition != null)
+                return transition;
+            transition = from.AddTransition(to);
+            transition.AddCondition(condition, 0, parameter);
+            transition.hasExitTime = waitForClip;
+            transition.exitTime = 0.95f;
+            transition.hasFixedDuration = true;
+            transition.duration = 0.1f;
+            return transition;
         }
 
         // The controller asset with no parameters and one empty base layer. An existing asset is emptied in place, so its

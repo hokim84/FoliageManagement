@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PWTA.MapTool;
 using UnityEngine;
 
 namespace PWTA.Game
@@ -16,6 +17,26 @@ namespace PWTA.Game
         private readonly List<(Monster monster, float at)> respawns = new List<(Monster, float)>();
         private MonsterDefinition fallback;
         private Transform root;
+        private MapPrefabPlacement home;
+        private bool homeLocated;
+
+        internal MapPrefabPlacement Home
+        {
+            get
+            {
+                if (homeLocated)
+                    return home;
+                homeLocated = true;
+                string name = World.MonsterSettings.HomePlacement;
+                if (string.IsNullOrWhiteSpace(name))
+                    return null;
+                foreach (GameObject sceneRoot in World.gameObject.scene.GetRootGameObjects())
+                    foreach (var placement in sceneRoot.GetComponentsInChildren<MapPrefabPlacement>())
+                        if (placement.name == name && placement.Settings.hasEntrance)
+                            return home = placement;
+                return null;
+            }
+        }
 
         public IReadOnlyList<Monster> All => monsters;
         public int AliveCount { get { int n = 0; foreach (var m in monsters) if (m != null && m.Alive) n++; return n; } }
@@ -53,7 +74,7 @@ namespace PWTA.Game
             for (int i = 0; i < count; i++)
             {
                 MonsterDefinition use = kind != null ? kind : PickKind();
-                var monster = new GameObject($"Monster {monsters.Count + 1}").AddComponent<Monster>();
+                var monster = new GameObject($"{use.name} {monsters.Count + 1}").AddComponent<Monster>();
                 monster.transform.SetParent(Root, false);
                 monster.transform.position = SpawnPoint();
                 monster.World = World;

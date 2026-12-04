@@ -10,7 +10,7 @@ namespace PWTA.Game
         private static GunSightState Aiming(bool reloading, float progress) => new GunSightState
         {
             HasAim = true,
-            Muzzle = new Vector3(0, 1.4f, 0.7f),
+            GuideOrigin = new Vector3(0, 0.9f, 0),
             AimPoint = new Vector3(0, 0, 10),
             Reloading = reloading,
             ReloadProgress = progress,
@@ -24,9 +24,14 @@ namespace PWTA.Game
             var sights = new GameObject("Sights").AddComponent<GunSights>();
             try
             {
-                sights.Refresh(Aiming(false, 1));
+                var aim = Aiming(false, 1);
+                sights.Refresh(aim);
                 Assert.That(sights.GuideVisible, Is.True);
                 Assert.That(sights.RingVisible, Is.False);
+                var guide = sights.transform.Find("Aim Guide").GetComponent<LineRenderer>();
+                Vector3 direction = (aim.AimPoint - aim.GuideOrigin).normalized;
+                Assert.That(Vector3.Distance(guide.GetPosition(0), aim.GuideOrigin + direction), Is.LessThan(1e-5f));
+                Assert.That(guide.GetPosition(1), Is.EqualTo(aim.AimPoint));
 
                 sights.Refresh(Aiming(true, 0));
                 Assert.That(sights.GuideVisible, Is.False, "no guide while reloading");

@@ -20,8 +20,8 @@ namespace PWTA.MapTool
             public int ignored;
         }
 
-        /// <summary>(id, area, moved, blocking): moved changes the index's version; blocking raises Changed.</summary>
-        public delegate void ChangeHandler(int id, Rect area, bool moved, bool blocking);
+        /// <summary>Reports an outline change and whether it affects routes or needs to be restamped.</summary>
+        public delegate void ChangeHandler(int id, Rect area, bool moved, bool affectsRoutes, bool restamp);
 
         private readonly List<Entry> entries = new List<Entry>();
         private readonly Func<int> firstId;
@@ -66,7 +66,7 @@ namespace PWTA.MapTool
         }
 
         /// <summary>Adds the actor (it gets an id) or moves its outline; nothing when the outline is unchanged. A destroyed actor is removed.</summary>
-        public void Update(INaviActor actor)
+        public void Update(INaviActor actor, bool blocksMovement)
         {
             if (actor == null)
                 throw new ArgumentNullException(nameof(actor));
@@ -77,7 +77,8 @@ namespace PWTA.MapTool
             }
             Prune();
             var entry = Find(actor);
-            var occupant = ToOccupant(actor, entry?.occupant.label);
+            var occupant = ToOccupant(actor, entry?.occupant.label, blocksMovement);
+            bool affectsRoutes = occupant.blocks || (entry?.occupant.blocks ?? false);
             Rect area;
             if (entry == null)
             {
@@ -92,7 +93,7 @@ namespace PWTA.MapTool
                 area = MapObjectIndex.Union(entry.occupant.Bounds(0), occupant.Bounds(0));
                 entry.occupant = occupant;
             }
-            changed(entry.id, area, true, entry.ignored == 0);
+            changed(entry.id, area, true, affectsRoutes, affectsRoutes && entry.ignored == 0);
         }
 
         public bool Remove(INaviActor actor)
@@ -114,24 +115,25 @@ namespace PWTA.MapTool
             var entry = Find(actor);
             if (entry == null)
                 return false;
-            if (entry.ignored++ == 0)
-                changed(entry.id, entry.occupant.Bounds(0), false, true);
+            if (entry.ignored++ == 0 && entry.occupant.blocks)
+                changed(entry.id, entry.occupant.Bounds(0), false, true, true);
             return true;
         }
 
         public void EndIgnore(INaviActor actor)
         {
             var entry = Find(actor);
-            if (entry != null && entry.ignored > 0 && --entry.ignored == 0)
-                changed(entry.id, entry.occupant.Bounds(0), false, true);
+            if (entry != null && entry.ignored > 0 && --entry.ignored == 0 && entry.occupant.blocks)
+                changed(entry.id, entry.occupant.Bounds(0), false, true, true);
         }
 
-        public bool AnyWithin(Vector3 world, float radius)
+        public bool AnyWithin(Vector3 world, float radius, bool markersOnly = false)
         {
-            Prune();
+            if (!markersOnly)
+                Prune();
             var point = new Vector2(world.x, world.z);
             foreach (var entry in entries)
-                if (entry.occupant.Distance(point) <= radius)
+                if ((!markersOnly || !entry.occupant.blocks) && !IsDestroyed(entry.actor) && entry.occupant.Distance(point) <= radius)
                     return true;
             return false;
         }
@@ -157,7 +159,7 @@ namespace PWTA.MapTool
         {
             results.Clear();
             foreach (var entry in entries)
-                if (entry.ignored == 0 && !IsDestroyed(entry.actor) && MapObjectIndex.Overlaps(entry.occupant.Bounds(0), area))
+                if (entry.occupant.blocks && entry.ignored == 0 && !IsDestroyed(entry.actor) && MapObjectIndex.Overlaps(entry.occupant.Bounds(0), area))
                     results.Add(entry.occupant);
             return results.Count;
         }
@@ -185,7 +187,7 @@ namespace PWTA.MapTool
         {
             var entry = entries[index];
             entries.RemoveAt(index);
-            changed(entry.id, entry.occupant.Bounds(0), true, entry.ignored == 0);
+            changed(entry.id, entry.occupant.Bounds(0), true, entry.occupant.blocks, entry.occupant.blocks && entry.ignored == 0);
         }
 
         private Entry Find(INaviActor actor)
@@ -211,7 +213,7 @@ namespace PWTA.MapTool
         // A destroyed component is still a C# reference; Unity's == says it is gone.
         private static bool IsDestroyed(INaviActor actor) => actor is UnityEngine.Object unityObject && unityObject == null;
 
-        private static MapNavOccupant ToOccupant(INaviActor actor, string label)
+        private static MapNavOccupant ToOccupant(INaviActor actor, string label, bool blocksMovement)
         {
             Vector3 position = actor.NavPosition;
             Vector2 half = actor.NavHalfExtents;
@@ -220,7 +222,7 @@ namespace PWTA.MapTool
                 kind = actor.NavKind,
                 shape = actor.NavShape,
                 source = MapNavSource.Actor,
-                blocks = true,
+                blocks = blocksMovement,
                 center = new Vector2(position.x, position.z),
                 halfExtents = new Vector2(Mathf.Max(0, half.x), Mathf.Max(0, half.y)),
                 yaw = actor.NavYaw,
@@ -232,6 +234,6 @@ namespace PWTA.MapTool
 
         private static bool SameOutline(in MapNavOccupant a, in MapNavOccupant b) =>
             a.kind == b.kind && a.shape == b.shape && a.center == b.center && a.halfExtents == b.halfExtents &&
-            a.yaw == b.yaw && a.height == b.height;
+            a.yaw == b.yaw && a.height == b.height && a.blocks == b.blocks;
     }
 }

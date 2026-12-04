@@ -318,6 +318,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - id는 구운 레코드 수 이상이다. `Get(id)`, 질의, `Resolve`에 함께 나온다.
   - 막힘 규칙은 구운 물체와 같다. 프로필의 막는 종류에 들어 있고 최대 단차보다 높으면 막힘 거리 안의 칸을 닫는다(`NavigationBlock.Actor`).
   - `UpdatePosition(actor)`: 처음 부르면 등록하고, 이후에는 외곽이 바뀌었을 때만 갱신한다. `MapNavigation`에도 같은 이름이 있다.
+  - `MapObjectIndex.UpdatePosition(actor, blocksMovement: false)`로 통행 가능한 위치 표식을 등록한다. 표식은 질의와 Blocking 모드의 호박색 칸에 표시된다. 이동하면 `ActorVersion`이 바뀐다.
   - `RemoveActor(actor)`: 빼고 칸을 다시 연다. 파괴된 Unity 오브젝트는 다음 질의(`GetView`)나 갱신 때 자동으로 빠진다(`PruneDestroyedActors`).
   - `IgnoreActor(actor)`: `using` 범위 동안 자기 외곽을 들어내, 자기 질의가 자기에게 막히지 않게 한다. 중첩된다.
   - `GetActorsInRadius`, `TryGetActorOccupant`, `ActorCount`
@@ -371,7 +372,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - 캐릭터: 마우스 커서 쪽을 바라보고, WASD는 카메라 기준으로 움직인다(W 화면 안쪽). 바라보는 방향과 반대로 걸으면 0.75배 속도다. Shift 달리기.
   - 마우스: 왼쪽 클릭 사격, Ctrl+왼쪽 클릭 A* 이동, 오른쪽 드래그 카메라, 휠 줌.
   - 막힌 칸이나 몸체가 닿을 수 없는 구역을 누르면, 4 m 안에서 몸체와 같은 연결 구역의 가장 가까운 칸으로 간다. 없으면 이유를 표시하고 거절한다.
-- **키**: R 장전, Backspace 리셋(시작 위치), G 격자(Shift+G 모드), L 조명, Esc 경로 취소, H HUD, 가운데 클릭이나 F 식생 충격파.
+- **키**: Space 구르기, R 장전, Backspace 리셋(시작 위치), G 격자(Shift+G 모드), Esc 경로 취소, H HUD, 가운데 클릭이나 F 식생 충격파.
 - **표시**(`PlayerDebugTools`, `GameHud`)
   - 경로선과 목적지 고리(거절된 곳은 빨강), G 오버레이(몸체 주변 반경 10 m, `MapNavDebug` 색)
   - HUD의 칸 설명과 가장 가까운 점유자

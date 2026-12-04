@@ -8,7 +8,7 @@ namespace PWTA.Game
 {
     /// <summary>
     /// What the <see cref="Player"/> looks like: the <see cref="characterPrefab"/> model and its Animator (or a capsule), its
-    /// lamp and the foliage push around it. The player builds it with <see cref="Build"/> and feeds it the body's intended
+    /// muzzle flash and the foliage push around it. The player builds it with <see cref="Build"/> and feeds it the body's intended
     /// motion and actions each frame.
     /// <para>
     /// The model's Animator owns its animation: the code only sets parameters. The Locomotion layer stands in Idle, or
@@ -18,8 +18,7 @@ namespace PWTA.Game
     /// controller from these names.
     /// </para>
     /// <para>
-    /// On a humanoid model an <see cref="UpperBodyAim"/> then turns the spine so the chest, and with it the rifle, faces
-    /// the aim point while the legs walk or run (<see cref="UpperBodyAimWeight"/>).
+    /// On a humanoid model, <see cref="ArmAim"/> aligns the hands to the aim after animation.
     /// </para>
     /// <para>
     /// The body also decides where the ground steps come from (<see cref="Stride"/>): with the model's Apply Root Motion on,
@@ -28,7 +27,7 @@ namespace PWTA.Game
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class PlayerBody : MonoBehaviour, IPlayerCommandHandler
+    public sealed class PlayerBody : MonoBehaviour
     {
         /// <summary>Animator parameters the character model is driven by (see MainCharacterSetup).</summary>
         public const string MovingParameter = "Moving", MoveXParameter = "MoveX", MoveZParameter = "MoveZ",
@@ -39,8 +38,6 @@ namespace PWTA.Game
         public const string IdleState = "Idle", MoveState = "Move";
         /// <summary>States of the Actions layer.</summary>
         public const string HoldState = "Hold", FireState = "Fire", ReloadState = "Reload";
-        /// <summary>How much the chest faces the aim point by default (aim IK).</summary>
-        public const float DefaultUpperBodyAimWeight = 1;
         /// <summary>The reload clip; its length sets how fast it plays to fit the gun's reload time.</summary>
         public const string ReloadClip = "Reloading";
         private static readonly int MovingId = Animator.StringToHash(MovingParameter), MoveXId = Animator.StringToHash(MoveXParameter),
@@ -52,29 +49,27 @@ namespace PWTA.Game
         // Ground speed of the fastest locomotion clips (run 4.13 m/s, back and side runs 4.61): faster than this, the
         // animation, and so its root motion, plays faster too.
         private const float ClipRunSpeed = 4.4f;
+        private const float MuzzleFlashDuration = 0.055f;
 
         [Header("Character")]
-        [Tooltip("Model of the character body (MainCharacter.prefab). Its Animator, if any, gets the MoveX/MoveZ/MoveScale "
+        [Tooltip("Character model prefab or its child instance on this player. Its Animator gets the MoveX/MoveZ/MoveScale "
             + "floats and the Fire trigger. Empty: a capsule.")]
         [SerializeField] private GameObject characterPrefab;
-        [SerializeField, Range(0, 1), Tooltip("Aim IK: how much the chest (and the rifle and head on it) faces the aim point while "
-            + "standing, walking or running (0: turns and sways with the hips as animated, 1: faces the aim). Humanoid models only.")]
-        private float upperBodyAimWeight = DefaultUpperBodyAimWeight;
+        [SerializeField, Range(0, 1)]
+        [Tooltip("How strongly both arms follow the aim. Zero plays the animated arm pose. Humanoid models only.")]
+        private float armAimWeight = 1;
         [Header("Foliage push (plants lean away from the body)")]
-        [SerializeField, FormerlySerializedAs("characterPushRadius"), Min(0.05f)] private float pushRadius = 0.5f;
-        [SerializeField, FormerlySerializedAs("characterPushStrength"), Min(0)] private float pushStrength = 1f;
+        [SerializeField, Min(0.05f)] private float pushRadius = 0.5f;
+        [SerializeField, Min(0)] private float pushStrength = 1f;
         [SerializeField, Min(0)] private float pushRecovery = 0.2f;
-        [Header("Lamp (L toggles)")]
-        [SerializeField] private bool lightsOn = true;
-
         private Transform visual;
         // The character model's Animator (null for the capsule) and what drives it.
         private Animator animator;
         private bool animatorHasMove, animatorHasMoving, animatorHasFire, animatorHasReload;
         private float reloadClipLength;
-        // Turns the upper body to the aim point (null unless the model is a humanoid).
-        private UpperBodyAim upperBodyAim;
-        private readonly List<Light> lamps = new List<Light>();
+        private ArmAim armAim;
+        private Light muzzleFlash;
+        private float flashRemaining;
         private readonly List<Material> materials = new List<Material>();
 
         /// <summary>The character model's Animator, when the character body is a model that has one.</summary>
@@ -84,22 +79,15 @@ namespace PWTA.Game
         public Transform Visual => visual;
         /// <summary>Where the body's ground steps come from: the clips' root motion or the code (null before <see cref="Build"/>).</summary>
         public IStride Stride { get; private set; }
-        public bool LightsOn => lightsOn;
         /// <summary>The character model (null: a capsule). Editor code sets it through the serialized field.</summary>
         public GameObject CharacterPrefab => characterPrefab;
         public float PushRadius => pushRadius;
         public float PushStrength => pushStrength;
-        /// <summary>How much the chest faces the aim point (0..1).</summary>
-        public float UpperBodyAimWeight
+        /// <summary>How strongly both arms follow the aim (0..1).</summary>
+        public float ArmAimWeight
         {
-            get => upperBodyAimWeight;
-            set => upperBodyAimWeight = Mathf.Clamp01(value);
-        }
-
-        public void Handle(in PlayerCommands commands, Ray? cursorRay)
-        {
-            if (commands.toggleLights)
-                SetLights(!lightsOn);
+            get => armAimWeight;
+            set => armAimWeight = Mathf.Clamp01(value);
         }
 
         /// <summary>
@@ -108,9 +96,15 @@ namespace PWTA.Game
         /// </summary>
         public void Build(IGroundTraveler traveler)
         {
+            // A model nested in the player keeps its instance references, including the equipped gun's muzzle.
+            bool useChildModel = characterPrefab != null && characterPrefab.transform.IsChildOf(transform);
             if (visual != null)
+            {
+                if (useChildModel && characterPrefab.transform.IsChildOf(visual))
+                    characterPrefab.transform.SetParent(transform, false);
+                visual.gameObject.SetActive(false);
                 Destroy(visual.gameObject);
-            lamps.Clear();
+            }
             visual = new GameObject("Character").transform;
             visual.SetParent(transform, false);
             var push = visual.gameObject.AddComponent<FoliageInteractor>();
@@ -118,28 +112,45 @@ namespace PWTA.Game
             push.Strength = pushStrength;
             push.Recovery = pushRecovery;
             animator = null;
+            armAim = null;
             Stride = new ScriptedStride(traveler);
             if (characterPrefab != null)
-                BuildCharacterModel(traveler);
+                BuildCharacterModel(traveler, useChildModel);
             else
             {
                 Material coat = Surface(new Color(0.85f, 0.42f, 0.12f)), dark = Surface(new Color(0.12f, 0.13f, 0.15f));
                 Part(PrimitiveType.Capsule, visual, new Vector3(0, 0.9f, 0), new Vector3(0.6f, 0.9f, 0.6f), coat);
                 Part(PrimitiveType.Cube, visual, new Vector3(0, 1.5f, 0.24f), new Vector3(0.36f, 0.14f, 0.16f), dark);
             }
-            AddLamp(LightType.Point, new Vector3(0.25f, 1.2f, 0.2f), Vector3.zero, 1.4f, 6);
         }
 
-        public void SetLights(bool on)
+        internal void BindMuzzleFlash(Transform muzzle)
         {
-            lightsOn = on;
-            foreach (var lamp in lamps)
-                if (lamp != null) lamp.enabled = on;
+            StopMuzzleFlash();
+            muzzleFlash = muzzle != null ? muzzle.GetComponent<Light>() : null;
+            StopMuzzleFlash();
+        }
+
+        internal void TickMuzzleFlash(float dt)
+        {
+            if (flashRemaining <= 0)
+                return;
+            flashRemaining -= dt;
+            if (flashRemaining <= 0)
+                StopMuzzleFlash();
+        }
+
+        internal void StopMuzzleFlash()
+        {
+            flashRemaining = 0;
+            if (muzzleFlash != null)
+                muzzleFlash.enabled = false;
         }
 
         /// <summary>The body teleported (reset): the legs stop at once instead of easing out (and, with root motion, walking on).</summary>
         public void Teleported()
         {
+            armAim?.ResetAim();
             if (animator == null || !animatorHasMove)
                 return;
             animator.SetFloat(MoveXId, 0);
@@ -148,11 +159,16 @@ namespace PWTA.Game
                 animator.SetBool(MovingId, false);
         }
 
-        /// <summary>A shot: the character's upper body plays the firing clip (again from the start on every shot).</summary>
+        /// <summary>A successful shot restarts the firing pose and pulses the light at the muzzle.</summary>
         public void Fired()
         {
             if (animator != null && animatorHasFire)
                 animator.SetTrigger(FireId);
+            if (muzzleFlash != null)
+            {
+                flashRemaining = MuzzleFlashDuration;
+                muzzleFlash.enabled = true;
+            }
         }
 
         /// <summary>A reload of <paramref name="seconds"/>: the upper body plays the reload clip, sped up or slowed to fit.</summary>
@@ -169,16 +185,10 @@ namespace PWTA.Game
         /// <summary>
         /// Locomotion follows the body's intended ground velocity (m/s, world) in its own frame (<paramref name="heading"/>;
         /// strafing and backpedalling included). Intended, not measured: with root motion the clips make the movement, so
-        /// a measured velocity would never start them. The upper body faces <paramref name="aimPoint"/> (null: ahead).
+        /// a measured velocity would never start them.
         /// </summary>
-        public void Animate(Vector3 intendedVelocity, float heading, Vector3? aimPoint, float dt)
+        public void Animate(Vector3 intendedVelocity, float heading, float dt)
         {
-            if (upperBodyAim != null)
-            {
-                // Every frame, so a change in the Inspector shows at once.
-                upperBodyAim.Weight = upperBodyAimWeight;
-                upperBodyAim.AimAt(aimPoint);
-            }
             if (animator == null || !animator.isActiveAndEnabled || !animatorHasMove)
                 return;
             var velocity = new Vector3(intendedVelocity.x, 0, intendedVelocity.z);
@@ -190,12 +200,17 @@ namespace PWTA.Game
             animator.SetFloat(MoveScaleId, Mathf.Max(1, velocity.magnitude / ClipRunSpeed), 0.2f, dt);
         }
 
+        internal void AimArms(Vector3? direction, bool reloading) =>
+            armAim?.SetAim(direction, armAimWeight, reloading);
+
         // The character prefab stands at the body's feet facing its heading. Its colliders go (clicks and rounds must pass),
         // and its Animator is driven from the body's intended movement and shots. With the Animator's Apply Root Motion on
         // (and a locomotion tree to make it), the clips' root motion moves the body.
-        private void BuildCharacterModel(IGroundTraveler traveler)
+        private void BuildCharacterModel(IGroundTraveler traveler, bool useChildModel)
         {
-            GameObject model = Instantiate(characterPrefab, visual, false);
+            GameObject model = useChildModel ? characterPrefab : Instantiate(characterPrefab, visual, false);
+            if (useChildModel)
+                model.transform.SetParent(visual, false);
             model.name = characterPrefab.name;
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
@@ -215,16 +230,8 @@ namespace PWTA.Game
                 if (parameter.nameHash == FireId) animatorHasFire = true;
                 if (parameter.nameHash == ReloadId) animatorHasReload = true;
             }
-            // Before the stride: binding poses the model once (no step comes of it).
-            upperBodyAim = null;
-            if (animator.isHuman)
-            {
-                upperBodyAim = animator.GetComponent<UpperBodyAim>();
-                if (upperBodyAim == null)
-                    upperBodyAim = animator.gameObject.AddComponent<UpperBodyAim>();
-                upperBodyAim.Bind(animator);
-                upperBodyAim.Weight = upperBodyAimWeight;
-            }
+            // Before the stride: binding samples Hold once, before root motion can move the player.
+            armAim = ArmAim.Bind(animator);
             reloadClipLength = 0;
             if (animator.runtimeAnimatorController != null)
                 foreach (var clip in animator.runtimeAnimatorController.animationClips)
@@ -261,22 +268,6 @@ namespace PWTA.Game
             part.transform.localPosition = position;
             part.transform.localScale = scale;
             part.GetComponent<MeshRenderer>().sharedMaterial = material;
-        }
-
-        private void AddLamp(LightType type, Vector3 position, Vector3 euler, float intensity, float range)
-        {
-            var lamp = new GameObject("Lamp").AddComponent<Light>();
-            lamp.transform.SetParent(visual, false);
-            lamp.transform.localPosition = position;
-            lamp.transform.localRotation = Quaternion.Euler(euler);
-            lamp.type = type;
-            lamp.color = new Color(1f, 0.88f, 0.7f);
-            lamp.intensity = intensity;
-            lamp.range = range;
-            lamp.spotAngle = 65;
-            lamp.shadows = LightShadows.None;
-            lamp.enabled = lightsOn;
-            lamps.Add(lamp);
         }
 
         private void OnDestroy()

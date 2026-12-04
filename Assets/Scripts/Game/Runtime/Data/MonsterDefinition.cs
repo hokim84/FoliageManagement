@@ -14,6 +14,8 @@ namespace PWTA.Game
         [SerializeField, Min(0.1f)] private float health = 4;
         [SerializeField, Min(0), Tooltip("Meters per second while it wanders.")] private float wanderSpeed = 2.4f;
         [SerializeField, Min(0), Tooltip("Meters per second while it runs from a shot.")] private float fleeSpeed = 5.5f;
+        [SerializeField, Tooltip("Optional prefab with its own movement and appearance. Empty: a test shape.")]
+        private MonsterBehavior behaviorPrefab;
         [SerializeField, Tooltip("Shapes picked at random for each monster.")]
         private PrimitiveType[] shapes = { PrimitiveType.Cube, PrimitiveType.Sphere, PrimitiveType.Cylinder, PrimitiveType.Capsule };
         [SerializeField, Tooltip("Smallest and largest size (1: a 1 m cube).")] private Vector2 size = new Vector2(0.8f, 1.2f);
@@ -26,6 +28,7 @@ namespace PWTA.Game
         public float Health { get => health; internal set => health = value; }
         public float WanderSpeed => wanderSpeed;
         public float FleeSpeed => fleeSpeed;
+        public MonsterBehavior BehaviorPrefab => behaviorPrefab;
         /// <summary>Smallest and largest size.</summary>
         public Vector2 Size => size;
         /// <summary>Kinds a kill drops, by their drop weight.</summary>

@@ -117,9 +117,9 @@
 
 | 컴포넌트 | 맡는 것 | 설정 |
 | --- | --- | --- |
-| `PlayerBody` | 캐릭터 모델(또는 캡슐), Animator 구동, 이동량 공급원(`Stride`) 선택, 조명, 식생 밀기 | `characterPrefab`, `pushRadius`·`pushStrength`·`pushRecovery`, `lightsOn` |
+| `PlayerBody` | 캐릭터 모델(또는 캡슐), Animator 구동, 이동량 공급원(`Stride`) 선택, 총구 섬광, 식생 밀기 | `characterPrefab`, `pushRadius`·`pushStrength`·`pushRecovery` |
 | `GameHud` | 화면 왼쪽 위 패널(H). 패널 위 클릭은 월드로 가지 않는다(`Covers`). | `showHud` |
-| `GunSights` | 총 상태 표시: 총구에서 커서 쪽 조준선(대상 위면 끝이 빨강, 25 m), 장전 중에는 조준선을 감추고 발밑에 원형 쿨타이머(반경 0.85 m, 흐린 바탕 고리 위로 노란 호가 화면 위쪽에서 시계 방향으로 참). 선은 플레이어의 자식이라 함께 지워진다. `Refresh(GunSightState)`로 플레이어 없이 테스트한다. | 조준선 길이·폭·색, 링 반경·폭·색 |
+| `GunSights` | 총 상태 표시: 캐릭터 중심에서 커서 쪽 조준선(대상 위면 끝이 빨강, 25 m), 장전 중에는 조준선을 감추고 발밑에 원형 쿨타이머(반경 0.85 m, 흐린 바탕 고리 위로 노란 호가 화면 위쪽에서 시계 방향으로 참). 선은 플레이어의 자식이라 함께 지워진다. `Refresh(GunSightState)`로 플레이어 없이 테스트한다. | 조준선 길이·폭·색, 링 반경·폭·색 |
 | `PlayerDebugTools` | 경로선과 목적지 고리, G 격자 오버레이, 커서 위치 충격파 | `showGrid`, 반경, 모드, 충격파 세기·반경·속도 |
 | `GameCamera` | 3인칭 궤도 카메라(오른쪽 드래그, 휠). `GameCamera.Follow`가 메인 카메라에 붙이고, 월드 지형(`WorldGround`) 위 0.6 m 아래로는 내려가지 않는다. 테스트는 `Attach`와 `Step(CameraControls, dt)`로 움직인다. | `framing`, `groundClearance` |
 | `CameraFraming` | 화면 구도 계산(상태 없음). ① 커서 쪽으로 시점 밀기: 화면 중심 15% 안은 그대로. 커서가 가장자리까지의 70%(`limitPull`)에 오면 캐릭터가 화면 가장자리에서 1/3 안쪽 경계(가운데 1/3)에 닿는다. 어느 방향이든 같고, 미는 거리는 카메라 거리의 60%(`maxSlide`)까지라 경계가 더 먼 경우(낮은 각도에서 아래쪽 커서)에는 캐릭터가 안쪽에 머문다. 캐릭터는 이 경계를 넘지 않는다. ② 커서가 그보다 더 나가면 나간 만큼 궤도 각도에서 10°로 서서히(초당 1.5) 낮춰 앞을 본다. 방향과 상관없다. 좌우로는 돌지 않는다(조준이 커서 화면 위치로 정해져, 돌면 조준이 따라 밀리기 때문). 낮추는 정도는 커서 위치로만 정해져 되먹임이 없다. ③ 줌인(10 m보다 가까움): 최대 14° 낮추되 6° 아래로는 안 내리고, 한계 안에서 앞을 본다. 오른쪽 드래그 중에는 밀린 시점을 유지한다. | 위 값 모두(`screenMargin`, `limitPull`, `maxSlide`, `forwardPitch`, `forwardSharpness` 포함) |
@@ -140,19 +140,21 @@
       - 루트 노드가 없으면 엉덩이 이동이 포즈에 남는다. 모델이 한 주기 동안 2.2 m 앞서 갔다가 되돌아왔다.
       - 엉덩이를 루트 노드로 두면 이동이 클립마다 그 클립 엉덩이의 방향 기준이 된다. Walk Forward는 40° 왼쪽, Run Right는 거의 앞으로 갔고, 모델이 0.9 m 파묻혔다.
   - 루트 모션
-    - 걷기·달리기 클립은 몸 중심의 XZ 이동을 루트 모션으로 뺀다. 이 값이 몸체를 옮긴다(`applyRootMotion` 켬, 위 "이동량 공급원" 참고).
-    - 제자리 클립(Rifle Idle, Firing Rifle, Reloading, Death From Right)은 XZ를 포즈에 굽는다(Bake Into Pose). 서 있을 때 4초간 이동 0.000 m.
-    - 회전은 모든 클립에서 포즈에 굽고, 기준은 Original이다. Mixamo 클립은 모두 +Z를 보고 만들어져서 방향이 일정하다. Body Orientation 기준이면 Walk Forward가 17° 비껴갔다. 몸을 돌리는 것은 코드다.
+    - 걷기·달리기와 Running Dive Roll은 몸 중심의 XZ 이동을 루트 모션으로 뺀다. 이 값이 몸체를 옮긴다(`applyRootMotion` 켬, 위 "이동량 공급원" 참고).
+    - 제자리 클립(대기, 사격, 장전, 사망)은 XZ를 포즈에 굽는다(Bake Into Pose). 대기 4초간 이동 0.000 m.
+    - 클립의 회전은 포즈에 굽고, 캐릭터의 몸 방향은 코드로 정한다.
     - 높이는 포즈에 굽고 기준은 Feet다(발이 땅에 닿음). 몸체 높이는 그리드가 정한다.
-  - 재생은 Animator가 맡는다. 코드는 매개변수만 넣고 레이어 가중치나 상태를 직접 바꾸지 않는다(상체 조준 IK는 Animator 뒤에 뼈를 돌린다, 아래). 레이어 두 개:
+  - 재생은 Animator가 맡는다. 코드는 매개변수를 넣고 사격 중에는 Animator의 Humanoid IK에 양손 목표를 전달한다. 레이어는 두 개다.
 
     | 레이어 | 마스크·혼합 | 상태 | 매개변수 |
     | --- | --- | --- | --- |
-    | Locomotion(기본) | 전신 | `Idle`(기본), `Move`(2D 블렌드 트리) | `Moving`, `MoveX`, `MoveZ`, `MoveScale` |
-    | Actions | 상체(`MainCharacter Upper Body.mask`, Humanoid 부위: 몸통·머리·팔·손. 루트와 다리 제외), Override, 가중치 1 | `Hold`(기본), `Fire`, `Reload` | `Fire`·`Reload` 트리거, `ReloadSpeed` |
+    | Locomotion(기본) | 전신 | `Idle`(기본), `Move`(2D 블렌드 트리), `Roll`, `Death` | `Moving`, `MoveX`, `MoveZ`, `MoveScale`, `Roll` 트리거, `Dead` |
+    | Actions | 상체(`MainCharacter Upper Body.mask`, Humanoid 부위: 몸통·머리·팔·손. 루트와 다리 제외), Override | `Hold`(기본), `Fire`, `Reload` | `Fire`·`Reload` 트리거, `ReloadSpeed` |
 
   - Locomotion
     - `Idle`: Rifle Idle 전체(8.6초). `Moving`이 켜지면 `Move`로 0.15초에 넘어가고, 꺼지면 0.2초에 돌아온다. `PlayerBody`는 의도한 속도가 0.05 m/s를 넘으면 `Moving`을 켠다.
+    - Space로 구른다. 이동 키를 누른 상태에서는 입력 방향으로, 제자리에서는 몸이 바라보는 방향으로 구른다. 그리드의 이동 판정을 적용하고 구르는 동안 사격을 잠시 멈춘다. 동작이 끝나면 `Moving`에 따라 대기 또는 이동으로 돌아간다.
+    - `Dead`를 켜면 `Fall Over`를 재생하고 마지막 자세를 유지한다.
     - `Move`: Freeform Directional 2D.
       - 가운데: Rifle Idle Anchor(Rifle Idle의 처음 20프레임, 0.67초).
       - 바깥: Walk Forward (0,1.84), Rifle Run (0,4.13), Run Backward (0,−4.61), Run Left/Right (∓4.61,0).
@@ -169,46 +171,25 @@
     - `Reload`: `Reload` 트리거로 Reloading(3.3초)을 재생한다. `ReloadSpeed` = 클립 길이 ÷ 총의 `reloadSeconds`라 장전 시간에 맞춰 끝난다(Rifle 2.2초면 1.5배). 끝나면 `Hold`로 돌아간다.
     - 두 트리거가 같은 프레임에 오면 Reload가 이긴다. 장전 중에는 총이 쏘지 않으므로 Fire가 장전을 끊지 않는다.
     - 모든 상태의 Write Defaults는 꺼져 있다.
-  - 상체 조준 IK(`UpperBodyAim`, Humanoid 모델에만 붙음)
-    - 문제: 마스크는 엉덩이를 덮지 않는다. 그래서 상체는 엉덩이를 따라 돈다.
-      - 걷기는 상체 전체가 20° 돌아간다.
-      - 옆 달리기는 57° 돌아간다.
-      - 달리기는 ±7° 흔들린다.
-      - 총이 조준점에서 벗어난다.
-    - 동작
-      - Animator가 포즈를 쓴 뒤(`LateUpdate`) 척추(Spine, Chest, UpperChest)를 고르게 나눠 돌린다.
-      - 기준은 엉덩이다. 엉덩이가 대기 자세 그대로 조준 방향을 본다고 치고 그만큼 돌린다.
-      - 상체 레이어가 만든 척추 자세는 그대로 남는다. 사격 클립의 앞숙임, 장전 자세가 그 예다.
-      - 처음에는 가슴을 대기 자세에 고정했다. 그러자 사격 때 총이 16° 들렸다.
-    - 다리와 엉덩이는 클립 그대로다. 발이 미끄러지지 않는다.
-    - 조준 방향(`SpineAim`)
-      - 조준점: `Player`의 커서 조준점(`PlayerAim.Point`). 없으면 몸체 정면이다.
-      - 좌우 비틀기는 몸체 기준 최대 70°까지다. 그래서 몸체가 아직 덜 돌았어도 상체가 먼저 커서를 본다.
-      - 위아래는 최대 30°까지다. 0.06초로 부드럽게 따라간다.
-    - 대기 엉덩이 자세는 `Bind`에서 `animator.Update(0)`로 기본 상태(Idle)를 한 번 평가해 읽는다.
-    - `PlayerBody`의 `upperBodyAimWeight`(0~1, 기본 1)로 세기를 정한다. 0이면 클립 그대로다.
-    - Play 모드 측정: 가슴의 좌우 방향(몸체 기준)
-
-      | 동작 | IK 끔 | IK 켬 |
-      | --- | --- | --- |
-      | 대기 | 0° | 2° |
-      | 걷기 | 15~23° | 1~2° |
-      | 달리기 | −7~10° | −1~0° |
-      | 옆 달리기 | 50~62° | 0~2° |
-      | 사격 | 4° | 4° |
-
-      사격 때 손 높이각(오른손→왼손)은 IK 끔 5°, IK 켬 7°다.
+  - 양팔 조준 IK(`ArmAim`)
+    - `Actions` 레이어의 IK Pass가 호출하는 `OnAnimatorIK`에서 양손 목표를 전달한다. 정지·걷기·달리기 중 발사에 성공하면 `Fire` 상태와 함께 IK가 적용된다. 가슴과 척추는 애니메이션 포즈를 따른다.
+    - 처음 `Hold` 자세에서 양손의 위치와 회전을 읽어 조준선 방향에 맞춰 목표를 함께 돌린다. 손 목표가 팔 길이를 벗어나면 두 손의 간격을 유지하며 몸쪽으로 당긴다. 그래도 닿기 어려우면 양쪽 보정 강도를 함께 낮춘다.
+    - `PlayerBody`의 `Arm Aim Weight`는 0~1이며 기본값은 1이다. `Fire`에서는 반동을 살리기 위해 설정값의 80%를 적용한다. `Hold`로 돌아가는 전환에서 보정이 사라지고, 장전 중이거나 조준점이 없을 때는 보정 강도가 0이다.
+    - `Character.prefab`의 `T-Pose → Arm IK Targets`에서 오른손과 왼손 목표의 로컬 위치·회전을 편집한다. 저장한 값은 Play 모드에서도 적용된다. Scene 뷰 Gizmos에서 오른손은 주황, 왼손은 하늘색이다. Play 모드에서 `Arm Aim → Preview Pose`를 켜면 발사 없이 손 자세를 확인할 수 있다.
+    - 같은 오브젝트 아래의 `Rifle Mockup`은 오른손을 따라가는 시각 모형이다. 사격 중에는 총열의 +Z가 조준 방향으로 돌아가고 양손 목표의 위치 가중치는 최대 1이 된다. 손목 회전에는 사격 클립이 일부 남는다. 모형의 `Muzzle`은 플레이어의 발사 위치다.
   - 새 동작(예: 던지기, 근접 공격)은 Actions에 상태와 트리거를 더하고, `PlayerBody`에 트리거를 거는 메서드를 둔다. 다리까지 바꿔야 하는 동작(구르기, 죽음)은 별도 레이어나 Locomotion 쪽 상태로 넣는다.
   - `MainCharacterSetup`은 컨트롤러 에셋을 지우지 않고 비운 뒤 다시 채운다. GUID가 그대로라 프리팹 연결이 유지된다.
-  - Death From Right는 가져왔지만 아직 쓰지 않는다(플레이어 체력이 없다).
+  - `Planting Day → Update Main Character Locomotion Clips`는 구르기·사망 클립과 관련 전환을 기존 컨트롤러에 갱신한다.
 - 총구: 모델이 있으면 몸체 위 1.4 m, 앞 0.7 m. 캡슐은 1.1 m, 0.45 m.
 
 ## 사격
 
 - 왼쪽 클릭(누르고 있으면 총의 연사 속도대로)으로 커서 쪽에 쏜다.
+  - `Player` 인스펙터의 `Muzzle Transform`에 총기의 발사 피벗을 연결한다. 탄은 피벗 위치에서 조준점으로 날아간다. 조준점이 없으면 플레이어 전방으로 쏜다.
+  - 플레이어 프리팹은 `Rifle Mockup/Muzzle`에 연결되어 있다. 해당 오브젝트의 Point Light는 발사에 성공할 때마다 0.055초 켜진다.
   - 커서가 몬스터를 가리키면 몬스터의 가운데를, 땅을 가리키면 땅에서 0.5 m 위를 겨눈다.
   - 허공이면 커서 광선 위, 몸체에서 사거리만큼 떨어진 점을 겨눈다.
-  - 총구에서 조준점까지 주황 선을 그리고, 몬스터를 가리키면 끝이 빨개진다.
+  - 조준선의 기준점은 캐릭터 중심축의 총구 높이다. 조준점 방향으로 1 m 떨어진 지점부터 선을 그리며, 간격은 `GunSights`의 `Guide Start Offset`으로 조정한다. 몬스터를 가리키면 끝이 빨개진다.
 - **총**: 플레이어와 포탑(앞으로 몬스터도)은 같은 총 에셋을 든다. 에셋은 `Assets/Map Resources/Guns/`에 있다.
   - 아래 이름은 인스펙터의 직렬화 필드다. 필드는 `private`이고 코드는 같은 이름의 대문자 프로퍼티(`MagazineSize`, `FireShock` 등)로 읽는다. 게임 코드는 공유 에셋을 고치지 않는다.
   - `FoliageShock`은 값이다. 바꾸려면 새로 만든다(`shock.WithOffset(offset)`).
@@ -240,8 +221,11 @@
   - 드롭: `drops`(ItemDefinition 목록, 가중치로 고름. 비면 기본 Coin), `dropsPerKill`(2~4, 0·0이면 없음)
   - 에셋: `Assets/Map Resources/Monsters/Test Shape.asset`(Coin, Gem, Capsule Cell, 2~4개, 체력 4)
 - 생성: 플레이어와 같은 연결 구역의 열린 칸에 `spawnDistance`만큼 떨어져 난다.
-- 이동: Character 프로필 그리드가 허락하는 직선으로만 걷는다. 3~8 m 앞 무작위 지점으로 걷고 잠깐 쉰다.
-- 맞으면: 체력이 줄고(관통 뒤의 줄어든 데미지는 소수) 하얗게 번쩍이며 찌그러진다. 총알 방향으로 밀려나고 2.2초 동안 쏜 쪽 반대로 달아난다. 체력이 줄수록 색이 어두워진다.
+- 기본 `Game World.prefab`은 `Robot Sphere`를 8기 생성한다. 프리팹은 가져온 `robotSphere` 모델과 로봇 전용 Animator, 콜라이더, 블래스터를 사용한다.
+- G 길찾기 그리드의 Blocking 모드에서는 살아 있는 몬스터의 위치가 호박색 칸으로 표시된다. 표시는 이동을 따라가며, 죽으면 사라지고 리스폰 위치에 다시 나타난다. 몬스터 위치는 통행 가능한 표식으로 등록한다.
+- 로봇은 `homePlacement`에 설정된 집의 출입구 앞까지 Character 그리드 경로를 따라간다. Hillside의 목적지는 `Foremans Cottage`다. 멀리서는 접고 굴러가며, 플레이어가 가까워지면 펼쳐서 걷거나 대기한다. 총구는 이동과 별도로 플레이어를 추적하며 벽에 가려져 있으면 발사하지 않는다.
+- 로봇의 탄이 플레이어에게 닿으면 피격 이펙트가 발생한다. 씬의 일반 트리거는 탄이 통과한다.
+- `Test Shape`는 기본 대체 몬스터로 사용할 수 있다. 그리드 위에서 임의의 열린 지점으로 걸어가며, 맞으면 하얗게 번쩍이고 찌그러진 뒤 쏜 쪽 반대로 달아난다.
 - 죽으면: 처치 수와 `Killed` 이벤트, 조각 10개와 불꽃, 드롭. 3초 뒤 다른 자리에서 되살아난다.
 
 ## 포탑
@@ -275,8 +259,8 @@
 
 ## 프리팹과 씬
 
-- `Assets/Characters/Prefab/PlayerCharacter.prefab`: `Player`(총 Rifle, 자석 3.5 m), `PlayerBody`(Character), `GameHud`, `PlayerDebugTools`(`GunSights`는 실행할 때 붙는다). `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
-- `Assets/Map Resources/Game World.prefab`: `GameWorld`(몬스터 Test Shape 8마리, 나머지 기본값).
+- `Assets/Characters/Prefab/PlayerCharacter.prefab`에는 `Player`(총 Rifle, 총구 Transform, 자석 3.5 m), `PlayerBody`(중첩된 Character 프리팹), `GameHud`, `PlayerDebugTools`, `GunSights`가 있다. `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
+- `Assets/Map Resources/Game World.prefab`: `GameWorld`(Robot Sphere 8기, 집 배치 이름 `Foremans Cottage`).
 - `map_add_play_tester`(`MapPlayTestAuthoring.Place`)는 맵 아래에 플레이어가 없으면 Player 프리팹 인스턴스를 놓고, 씬에 Game World가 없으면 Game World 프리팹 인스턴스를 놓는다(`EnsureGameWorld`). 프리팹이 없으면 빈 오브젝트에 컴포넌트를 붙인다.
 - 모든 맵에 적용할 설정은 프리팹을, 한 맵만 다르게 할 설정은 인스턴스 오버라이드를 고친다.
 - Hillside: 플레이어와 Game World 모두 프리팹 인스턴스다.

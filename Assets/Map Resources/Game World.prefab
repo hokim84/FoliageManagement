@@ -46,10 +46,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: PWTA.Game::PWTA.Game.GameWorld
   monsterSettings:
     kinds:
-    - {fileID: 11400000, guid: 1fa6ea28eeab02a4395b3f6cd8fc59c3, type: 2}
+    - {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
     count: 8
     spawnDistance: {x: 10, y: 30}
     respawnDelay: 3
+    homePlacement: Foremans Cottage
   itemSettings:
     pickupDelay: 0.5
     magnetAcceleration: 30

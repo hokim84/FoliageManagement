@@ -50,7 +50,7 @@ namespace PWTA.Game
             text.AppendLine("Mouse: facing · WASD/arrows move (camera-relative), Shift run");
             text.AppendLine("Left click (hold): shoot at the cursor · Ctrl+left click: grid A* route · Right drag: orbit · Wheel: zoom");
             string mode = tools != null ? tools.GridMode.ToString() : "-";
-            text.AppendLine($"R reload · Backspace reset · G grid overlay ({mode}, Shift+G next) · L lights · Esc cancel route · H hide");
+            text.AppendLine($"Space roll · R reload · Backspace reset · G grid overlay ({mode}, Shift+G next) · Esc cancel route · H hide");
             text.AppendLine("Middle click / F: shock wave on foliage");
             Vector3 p = player.transform.position;
             text.AppendLine($"Position {p.x:0.0}, {p.y:0.00}, {p.z:0.0}   Speed {Mathf.Abs(player.Speed):0.0} m/s");
