@@ -2,6 +2,604 @@
 
 새 항목이 위에 옵니다. 현재 동작은 [map-tool-spec.md](map-tool-spec.md)에 정리되어 있고, 이 문서는 바뀐 내용과 당시의 측정·검증 기록을 남깁니다.
 
+## 2026-12-05 연사 중 풀이 누운 채로 있게(충격파 유지)
+
+- 문제: 포탑(Turret MG, 1000 rpm)이 쏘면 한 발마다 따로 감쇠 진동하는 충격파가 생겼다. 서로 다른 위상의 파동 4개가 겹쳐 풀이 떨렸고, 사격이 멈추면 0.2초 만에 일어섰다. 착탄 충격파가 4칸을 채우면서 가장 오래된 발사 충격파를 밀어내기도 했다.
+- `FoliageShock.hold`(초) 추가. `FoliageShockwaves.Trigger(…, hold)`
+  - 식물은 첫 기울기(1/4 주기)에서 `hold`만큼 머문다.
+  - 같은 설정의 충격파가 유지 시간 안에 다시 오면 새로 만들지 않는다. 기존 충격파의 시작점을 새 발로 옮기고 유지를 늘린다.
+  - 사격이 멈추면 머물던 자세에서 이어 한 번 되튀며 감쇠한다. 셰이더(`BotD_Wind_ShaderGraph.cginc`의 `_ShockwaveHold`, `GetShockwave`)와 C#(`PlantTime`)이 같은 식이다.
+- 붙잡힌 부분은 잎 떨림 증폭에서 빼고, 눌린 만큼 떨림을 줄였다(단일 피벗 풀, 나무 lv1 잎).
+- 자리가 차면 가장 오래된 것이 아니라 가장 먼저 끝날 충격파를 밀어낸다. 착탄 충격파끼리 교체되고, 오래 붙잡는 발사 충격파는 남는다.
+- Turret MG의 `hold`는 0.45초다(연사 간격 0.06초). Rifle은 0이라 전과 같다.
+- 확인
+  - 셰이더 식 그대로 계산(풀 반응값, 포탑에서 4 m)
+    - 연사 중 기울기: 3.27~5.48 사이로 출렁이던 것이 2.51로 고정됐다.
+    - 멈춘 뒤 0.1 아래로 돌아올 때까지: 0.22초에서 약 0.75초로 늘었고, 한 번 되튄다.
+  - Hillside Play: 포탑 연사 동안 발사 충격파 하나가 이어졌다(유지 7.6초에서 10.2초로 늘어남). 나머지 세 칸은 착탄 충격파였다. 셰이더 컴파일 오류와 콘솔 오류는 없었다.
+  - 테스트: `PWTA.Game.Tests` 97개, `FoliageEffectsTests` 6개 통과(3개 추가).
+
+## 2026-12-05 총알 프리팹 분리
+
+- 총알을 프리팹으로 뺐다(`BulletModel`, `Assets/Weapons/Bullets/`). 프리팹은 겉모습(몸체 렌더러, 트레일, 불꽃 색)을 갖고, 데미지·속도·사거리 같은 탄 스펙은 `ProjectileDefinition` 에셋을 참조한다.
+  - 기본 프리팹: Rifle Bullet, Heavy Bullet. 모양과 색은 예전 탄 에셋의 겉모습 값으로 만들었다. 몸체·트레일 머티리얼도 같은 폴더의 에셋이다.
+  - `ProjectileDefinition`에서 겉모습 필드(`emission`, `trailColor`, `trailTime`, `trailWidth`, `size`, `bodyWidth`)를 지웠다. 트레일 시간과 폭은 프리팹의 `TrailRenderer`에서 정한다.
+- 어떤 총알을 쏠지는 든 쪽의 인스펙터에서 고른다. 총 스펙(`GunDefinition`)의 `projectile` 필드는 지웠다(머리글 번호가 하나씩 당겨졌다).
+  - 무기 프리팹 `HeldGun.bullet`: K17, Rifle → Rifle Bullet
+  - 포탑 `Turret.bullet`(`Turret.Create`의 `bullet` 인자): Hillside House Turret → Heavy Bullet
+  - 로봇 `RobotSphereEnemy.bullet`: Robot Sphere Enemy → Rifle Bullet
+  - 비우면 월드의 기본 총알(`ProjectileManager.DefaultBullet`)을 쏜다.
+- 런타임: `new Gun(definition, holder, bullet, seed)`. `Gun.Bullet`이 프리팹이고 `Gun.Projectile`은 그 프리팹의 탄 스펙이다. `ProjectileManager.Fire(BulletModel, …)`는 프리팹 복사본을 프리팹별 풀에서 꺼내 쏜다(`BulletCopies`). `ProjectileLook`은 없앴다.
+- 총·탄 에셋을 다시 저장해 지운 필드를 정리했다. 테스트 97개 통과(`BulletTests` 3개 추가). Hillside Play: House Turret이 Heavy Bullet(60 m/s)로 쏘고, 플레이어 총은 Rifle Bullet, 풀에 두 프리팹의 복사본만 있음, 콘솔 오류 없음.
+
+## 2026-12-05 총 스펙에 탄 퍼짐 추가(포탑 3°)
+
+- `GunDefinition.spread`(도, 0~30, 기본 0): 탄마다 조준에서 최대 그 각도까지 원뿔 안으로 무작위로 벗어난다. `Gun.TryFire`가 `Gun.Scatter`로 방향을 정한다. 인스펙터 머리글은 "4. Recoil and spread"다.
+- 총 스펙이라 그 총을 든 모든 사수에 적용된다. Turret MG만 3°로 정했다(20 m에서 약 1 m, 50 m에서 약 2.6 m). Rifle(플레이어는 조준 흔들림이 퍼짐 역할)과 Robot Blaster는 0이다.
+- `Gun`에 퍼짐 난수용 `seed` 인자를 더했다(테스트용, 생략하면 총마다 다른 패턴).
+- 테스트 94개 통과(퍼짐 분포, 에셋 값 2개 추가). Hillside Play 30초: House Turret이 Turret MG(퍼짐 3°)로 261발 쏘고 12킬, 콘솔 오류 없음.
+
+## 2026-12-05 사격 밀림 제거, 자동 장전 모션 수정
+
+- 쏠 때 몸이 뒤로 밀리던 기능을 없앴다. 미는 대상이 플레이어뿐이었으므로 경로 전체를 지웠다.
+  - `GunDefinition.kickback`
+  - `IGunHolder.ApplyRecoil`, `Player.ApplyRecoil`
+  - `PlayerMovement.Push`와 밀림 감쇠
+  - `PlayerMovement.Settle(dt)`는 `Settle()`이 되었다.
+- 총 에셋(Rifle, Robot Blaster, Turret MG)을 다시 저장해 `kickback` 값을 정리했다. 조준 반동(`aimKick`)은 그대로다.
+- 자동 장전 모션
+  - 원인: 마지막 탄을 쏘면 `Gun.TryFire` 안에서 장전이 시작되고(`PlayerBody.Reloading`: Fire 트리거 지움, Reload 트리거 켬), 그 뒤 `Player.Shoot`이 `PlayerBody.Fired`로 Fire 트리거를 다시 켰다. 그 프레임에 Any State → Reload로 들어가도, 남은 Fire 트리거 때문에 다음 프레임에 Any State → Fire가 장전 클립을 끊었다. 수동 장전(R)은 이 순서가 없어 정상이었다.
+  - 수정: 장전이 재생 중이면 `Fired`가 Fire 트리거를 켜지 않는다(`PlayerBody.FireRestartsPose`).
+  - Play 확인(Hillside, 30발 연사): 장전 시작 0.15초 뒤 Reload 상태로 들어가 2.2초 동안 클립이 0→1.00으로 끝까지 재생되고 Hold로 돌아간다. 콘솔 오류 없음.
+- 테스트 92개 통과(밀림 테스트 1개 삭제, 장전 트리거 규칙 테스트 1개 추가).
+
+## 2026-12-05 Game World의 몬스터 스폰 제거
+
+- Game World가 첫 프레임에 플레이어 주변으로 몬스터를 내던 기능(`MonsterSettings.count` 8기, `spawnDistance` 10~30 m)과 죽은 몬스터를 3초 뒤 되살리던 기능(`respawnDelay`)을 없앴다. 몬스터는 이제 스폰 포인트(`MonsterSpawnPoint`)에서만 나온다. 스폰 포인트가 없는 씬에는 몬스터가 없다.
+- 지운 것
+  - `GameWorld`: `spawnMonstersOnStart`, `SpawnsMonstersOnStart`, `SpawnsGlobally`, `Create`의 `spawnMonsters` 인자
+  - `MonsterSettings`: `count`, `spawnDistance`, `respawnDelay`
+  - `MonsterManager`: `Spawn(count, kind, health)`, 부활 대기열
+  - `WorldGround.FindSpawnPoint`, `SpawnManager.HasPoints`
+- 남긴 것: `MonsterSettings.kinds`(종류를 정하지 않은 스폰 포인트가 고름), `homePlacement`. `MonsterManager.SpawnAt`에 `health` 인자를 더했다.
+- `Game World.prefab`을 다시 저장해 지운 필드의 값을 정리했다.
+- 테스트: `Monsters.Spawn` 대신 원점에 만드는 `TestMonsters.Spawn`을 쓴다. `MonsterTests`는 전역 생성 위치와 3초 부활 대신, 테스트가 정한 자리에서 배회, 죽은 뒤 그대로 남음, `Respawn` 뒤 그리드 표식 복구를 확인한다. 92개 통과.
+
+## 2026-12-05 흔들림을 크로스헤어 대신 조준선으로 표시
+
+- 크로스헤어는 커서 자리에 고정하고 흔들리지 않는다. 흔들림은 조준선(`GunSights`)이 보여 준다. 조준선은 이미 흔들린 조준점(`aim.Point`)을 가리키고 있었으므로, 탄이 가는 방향 그대로다.
+- 커서 자리에 그리던 옅은 점은 크로스헤어와 겹치므로 없앴다(`Crosshair.cursorDot` 필드 삭제). 틱 간격은 지금의 흔들림 폭을 계속 보여 준다.
+
+## 2026-12-05 반동이 탄을 실제로 퍼뜨리도록 수정
+
+- 문제: 크로스헤어는 흔들리는데 탄은 한곳으로 날아갔다. 반동이 화면 위쪽으로 튀었는데, 카메라가 땅을 내려다보므로 화면 위쪽은 같은 사격선의 더 먼 지점이다. 탄의 수평 방향이 바뀌지 않았다(1920×1080, 55° 카메라에서 0.01° 미만). 서 있을 때의 흔들림을 없앤 뒤로는 이 반동만 남아 더 잘 드러났다.
+- 수정: `AimSway.Kick(amount, braced, aimLine)`이 화면의 사격선(총구 → 커서)에 수직으로, 무작위 쪽에 50~100% 크기로 튄다. 사격선을 따라서는 20%만 튄다. 같은 조건에서 한 발에 탄 방향이 1° 넘게 바뀐다.
+- 남은 동작: 커서가 몬스터 위에 있으면 조준점은 몬스터 가운데라(`PlayerAim`), 흔들린 크로스헤어가 실루엣 안에 있는 동안은 탄이 모두 가운데로 간다.
+- 테스트 92개 통과(`UnderACameraLookingDownTheKickTurnsTheShot` 추가).
+
+## 2026-12-05 서 있을 때의 조준 흔들림 제거
+
+- `AimSwaySettings.stillSway`(서 있을 때 ≈4 px 떠돎)를 없앴다. 느낌이 좋지 않다는 피드백이다. 이제 서 있으면 반동만 있고, 떠도는 흔들림은 움직일 때만 생긴다(`moveSway` × 속도 비율^1.3, 엄폐 중 ×0.35).
+
+## 2026-12-05 조준 크로스헤어와 흔들림
+
+- 커서 대신 화면 공간 크로스헤어(`Crosshair`)를 그린다. 가운데 점과 네 갈래 틱이고, 대상 위면 빨강, 장전 중이면 흐리다. 실제 마우스 자리에는 옅은 점이 남는다. 커서가 게임 위에 있으면 시스템 커서를 숨긴다.
+- 조준이 흔들린다(`AimSway`). 엄폐 중이 가장 안정되고(×0.35), 빨리 달릴수록 크게 떠돈다(정지 ≈4 px, 달리기 최고 ≈50 px, 1080p). 틱 간격이 그 폭만큼 벌어진다.
+- 쏠 때마다 조준이 위로 튄다. 크기는 총 스펙 `GunDefinition.aimKick`(기본 0.015 화면 높이 ≈ 16 px)이고 초당 7배 비율로 돌아온다. 엄폐 중에는 0.35배다.
+- 탄은 흔들린 조준점으로 날아간다(보이는 것 = 실제). 이전에는 커서로 정확히 날아갔다. Ctrl+클릭 경로와 충격파는 원래 커서 자리를 쓴다.
+- 조정값은 `Player` 인스펙터의 `Aim Sway`와 총 에셋의 `aimKick`이다. HUD에 `Aim: sway … px · kick … px · braced` 줄을 넣었다.
+- 테스트 `AimSwayTests` 7개, `PWTA.Game.Tests` 91개 통과.
+- Play에서 확인(1920×1080): 정지 시 흔들림 폭 4.3 px, 연사 중 반동 17~30 px. 크로스헤어를 쓰는 동안 시스템 커서가 숨겨진다. 이동·엄폐별 값은 사용자가 직접 조작하던 중이라 따로 재지 못했다(되돌아옴은 테스트로 확인).
+
+## 2026-12-05 몬스터 스폰 포인트
+
+- 맵에 놓는 `MonsterSpawnPoint`를 추가했다. GameObject → Planting Day → Monster Spawn Point로 Scene 뷰 가운데 지면에 놓는다.
+- 사각 영역(`size`)은 오브젝트를 중심으로 Y 회전을 따른다. 선택하면 Scene 뷰에서 변을 끌어 조정한다(Undo 지원). 기즈모는 외곽선, 옅은 면, 정면 화살표, 종류·빈도 라벨이고, 선택하면 활성 반경 원이 보인다.
+- 인스펙터: 종류와 가중치(`kinds`, 비면 월드 종류), 시작 수, 간격, 동시 최대, 총 한도(0 무제한), 활성 반경(0 항상).
+- 씬에 포인트가 있으면 Game World의 첫 프레임 스폰과 부활은 멈춘다(`GameWorld.SpawnsGlobally`). 포인트가 낸 몬스터(`Monster.Spawner`)는 포인트가 간격대로 같은 몸을 영역 안에서 되살린다.
+- 새 관리자 `SpawnManager`(`world.Spawns`)를 틱 순서 맨 끝에 두었다. `MonsterManager`에 `SpawnAt`, `Respawn`을 더하고 기존 `Spawn`과 생성 코드를 나눠 쓴다.
+- 빈도 규칙(`SpawnSchedule`), 영역(`SpawnArea`), 가중치 선택(`SpawnKind.Pick`)은 장치 없이 테스트한다(`SpawnPointTests` 10개). `PWTA.Game.Tests` 84개가 모두 통과한다.
+- Hillside에서 확인(저장하지 않음): 포인트 두 개(A: Robot Sphere, 6×10 m, 2개·4초·최대 3 / B: 월드 종류, 1개·3초·최대 2·총 5·반경 20 m)를 놓고 Play했다. 전역 몬스터는 0기였고, 포탑이 44초 동안 계속 처치하는 사이 A는 13번 냈고 B는 5번에서 멈췄다. 콘솔 오류는 없었다.
+
+## 2026-12-05 무기 원점을 오른손 그립으로 통일(K17 기준)
+
+- 규칙: 무기 프리팹의 원점은 오른손 그립(손잡이를 쥔 손목의 IK 지점), +Z는 총구, +Y는 위다. 오른손 IK 목표는 캐릭터가 갖고, 무기는 원점을 그 목표에 맞춰 붙는다. 무기는 왼손 그립(`Left Hand IK Target`)만 정한다.
+- `HeldGun`의 `rightGrip` 필드를 없앴다. `Mount`가 무기를 오른손 목표 위치에 놓고, `LateUpdate`는 원점을 손목(`Rifle Carry Socket`)에 맞춘다. 이전처럼 오른손 그립만큼 되돌리는 계산은 없어졌다. `ArmIkTargets.Grip(right, left)`는 `GripLeft(left)`로 바꿨다(오른손 목표는 건드리지 않음).
+- `K17.prefab`(사용자가 만든 것)을 규칙에 맞췄다.
+  - FBX는 총구가 −X이고 원점이 모델 아래 가운데다. `k17pdw`를 Y 90° 돌리고 (0.016, −0.128, 0.188)로 옮겼다.
+  - 원점은 손잡이 가운데(모델 x 0.135, 사용자가 둔 오른손 목표 위치)에서 5.3 cm 뒤, 총열 축에서 8.6 cm 아래다. Rifle의 손목·손잡이·총열 관계를 그대로 옮긴 값이다.
+  - 총구는 (0.009, 0.082, 0.538), 왼손은 총열 덮개 위 (−0.048, 0.032, 0.374)다(눈대중 값, 프리팹에서 다듬으면 된다). 프리팹 안의 오른손 목표는 지웠다.
+- `Rifle.prefab`의 부품 전체를 옛 오른손 목표만큼(−0.207, 0.072, −0.175) 옮겼다. 손에 든 모습은 이전과 같다.
+- 플레이어 프리팹과 새 플레이 테스터의 기본 무기를 `K17.prefab`으로 바꿨다. K17의 스펙은 사용자가 지정한 대로 `Rifle.asset`을 쓴다.
+- Play에서 확인: 두 무기 모두 원점이 오른손에, 왼손 그립이 왼손에 0.000 m로 붙는다. K17은 조준 시 어깨 높이에서 수평이다.
+
+## 2026-12-05 무기를 캐릭터에서 별도 프리팹으로 분리
+
+- 소총을 `Character.prefab`에서 꺼내 `Assets/Weapons/Prefabs/Rifle.prefab`으로 옮겼다. 모형(Rifle Mockup)의 부품과 총구, Point Light는 그대로다.
+- 무기 프리팹의 루트 컴포넌트 `HeldGun`(`HeldRifle`의 이름과 위치를 바꿈, GUID 유지)이 총 스펙 `GunDefinition`(Rifle.asset), `muzzle`, 양손 그립(`Right/Left Hand IK Target`), `muzzleFlash`, `flashSeconds`를 갖는다.
+- `Player`의 `gun`(GunDefinition)과 `muzzleTransform` 필드를 없애고 `weapon`(무기 프리팹) 하나로 바꿨다. 런타임 총은 프리팹의 `definition`으로 만든다. 연사·탄창·반동·무게는 이전처럼 `GunDefinition`에 있다(포탑, 로봇도 그대로 쓴다).
+- Start에서 `PlayerBody.Hold`가 무기를 Instantiate해 `Arm IK Targets` 틀의 원점에 붙이고, `ArmAim.Hold`가 무기 그립의 포즈를 양손 IK 목표에 복사한다. `player.Weapon`을 바꾸면 이전 모델을 지우고 새 무기를 든다.
+- 무기 그립의 값은 이전 캐릭터 IK 목표의 값을 그대로 옮겼다(모형이 틀 안에서 원점에 있었으므로 같은 자세). Play에서 오른손 그립과 손목의 거리 0.000 m, 사격·섬광·HUD(`Rifle · 30/30 · 500 rpm · 4 kg`)를 확인했다.
+- 오른손 운반 방향(`Rifle Carry Socket`)은 캐릭터 쪽 데이터라 캐릭터에 남기고 `ArmAim.carrySocket`으로 참조한다.
+- 총구 섬광을 `PlayerBody`에서 `HeldGun`으로, 플레이어 쪽 총 상태(런타임 `Gun`, 든 모델)를 `Player`에서 새 `PlayerWeapon`(`player.Loadout`)으로 옮겼다.
+- `map_add_play_tester`로 만든 플레이 테스터가 무기를 갖고 있지 않으면 Rifle.prefab을 넣는다.
+
+## 2026-12-05 총알과 궤적을 가늘고 짧게
+
+- 총알 몸체(캡슐)의 두께를 `ProjectileDefinition.bodyWidth`로 옮겼다. 이전에는 `Bullet`에 9 cm로 고정되어 있었다. 기본값은 3.5 cm(0.39배)다. 길이는 그대로 60 cm다. Heavy는 크기 1.3을 곱해 4.6 cm다.
+- `Rifle Bullet`, `Heavy Bullet`의 궤적 두께(`trailWidth`)를 0.4배로 줄였다: Rifle 0.07 → 0.028, Heavy 0.1 → 0.04(크기 1.3을 곱하면 0.052).
+- 궤적 길이를 절반으로 줄였다. 길이는 속도 × `trailTime`이므로 `trailTime`을 0.12 → 0.06초로 바꿨다. Rifle은 5.4 m → 2.7 m, Heavy는 7.2 m → 3.6 m다.
+- `ProjectileDefinition`의 기본값(새 에셋, 에셋 없는 총)도 같은 값으로 바꿨다.
+
+## 2026-12-05 낮은 벽 엄폐
+
+- **벽과 엄폐 동작**
+  - 1 m 높이의 엄폐 벽(`Assets/Map Resources/Cover Wall.prefab`)을 만들었다. Hillside의 시작 위치 주변에 4개를 세웠다(`Planting Day/Place Cover Walls Near Player`).
+  - 플레이어가 벽 1 m 안에 들어가면 쪼그려 앉는다.
+  - 이동 방향과 벽면 법선의 내적이 0.5 이상(벽에서 30° 이상 멀어지는 방향)이면 일어나서 떠난다. 그보다 작으면 웅크린 채 벽을 따라 걷는다.
+  - 앉아 있는 동안 몸은 벽을 향한다. 오른쪽으로는 `Walk Crouching Right`, 왼쪽으로는 `Walk Crouching Forward Left`를 재생한다. 왼쪽 클립은 앞-왼쪽 45°로 걸으므로, 왼쪽으로 갈 때 몸을 45° 돌려 발걸음이 벽을 따르게 한다.
+  - 엄폐 중 사격하면 0.2초 동안 일어선 뒤 쏘고, 사격을 멈추고 0.6초가 지나면 다시 앉는다.
+- **앉아 있는 동안의 판정과 반동**
+  - `Center`와 피격 캡슐이 낮아져, 벽 뒤에서는 로봇의 시야와 탄이 벽에 막힌다.
+  - 엄폐 중에는 반동으로 밀리지 않는다.
+- **애니메이터**: `Crouch` 매개변수를 추가했다. Locomotion에 `Crouch`, Actions에 `CrouchHold` 상태를 더했다. 둘 다 2D 블렌드 트리 `Crouch Move`(MoveX, MoveZ)를 재생한다.
+  - 가운데 `Idle Crouching`(머리 1.0 m), 오른쪽 `Walk Crouching Right` (1.97, 0), 앞-왼쪽 `Walk Crouching Forward Left` (−1.39, 1.39). 좌표는 캐릭터에 클립을 재생해 잰 루트 모션 속도(m/s)다.
+  - 웅크려 걷기는 루트 모션으로 움직인다(앉은 동안 코드로 옮기던 방식은 없앴다). `shuffleSpeed` 기본값은 클립 속도에 맞춰 1.97 m/s다.
+  - Actions 레이어의 기본 가중치는 0이다. 장전할 때만 `PlayerBody`가 가중치를 1로 올리고(0.15초), 장전이 끝나기 0.15초 전부터 원래 가중치로 내린다. 가중치 0에서는 장전 모션이 보이지 않았다.
+  - `MainCharacterSetup`이 클립을 다시 설정할 때 기존 프레임 범위를 유지한다. 이전에는 `Update Main Character Locomotion Clips`가 구르기 클립의 손질한 끝 프레임(55)을 62로 되돌렸다.
+- **양팔 조준**: 일어서는 동안 양손이 미리 사격 자세(IK)를 잡는다.
+  - 이전에는 첫 발이 `Hold` 자세의 총구 높이(약 1.0 m)에서 나가 벽 윗면에 걸렸다.
+  - 이제 첫 발은 1.18 m에서 나가고, 이어서 1.41 m가 된다.
+- **수정**: `MapNavActor`가 색인의 `RuntimeReset` 뒤에 다시 등록한다.
+  - 씬을 열 때 `MapObjectRoot.OnEnable`이 등록을 지워, House Turret과 엄폐 벽이 그리드를 막지 않았다.
+  - 고친 뒤 벽 칸이 닫히고, 플레이어는 벽면에서 0.4~0.6 m 앞에서 멈춘다.
+- **Play 확인**(Hillside, 장치 없이 명령을 넣어 확인)
+  - 벽 앞에 서면 `Crouch`·`CrouchHold` 상태이고 `Center`는 0.55 m다.
+  - 사격하면 일어서서 쏘고 다시 앉는다.
+  - 벽 따라 걷는 속도는 1.9~2.1 m/s다. 오른쪽은 몸이 벽을 향한 채, 왼쪽은 45° 돌아서 걷는다.
+  - 벽에서 25°(내적 0.42)로 움직이면 엄폐를 유지하고, 35°(0.57)로 움직이면 떠난다.
+  - 장전 중 Actions 가중치는 1.00, 끝나면 0.15초 안에 0으로 돌아간다. 가중치 0에서도 사격 때 양팔 IK가 걸려 첫 발 총구는 1.06 m에서 시작해 0.2초 뒤 1.27 m로 올라간다.
+
+## 2026-12-05 제자리 회전과 조준선 간격
+
+- Locomotion의 제자리 회전 상태를 제거하고 코드로 조준 방향을 맞춘다. 조준선은 몸에서 1 m 떨어진 지점부터 그린다.
+
+## 2026-12-05 스페이스 구르기와 제자리 회전
+
+- Space 입력으로 구르고, 제자리에서 조준 방향이 크게 바뀌면 좌우 회전 클립의 루트 모션으로 몸 방향을 맞춘다.
+
+## 2026-12-05 로코모션 회전·구르기·사망
+
+- 메인 캐릭터의 Locomotion에 좌우 회전, 구르기, 사망 클립과 상태 전환을 추가했다. 구르기는 XZ 루트 모션을 사용한다.
+
+## 2026-12-04 조준선 시작 간격
+
+- 총구 높이의 캐릭터 중심축에서 조준 방향으로 0.5 m 떨어진 지점부터 조준선을 그린다.
+
+## 2026-12-04 조준선 높이
+
+- 조준선 시작점은 캐릭터 중심축에 두고 애니메이션이 반영된 총구 높이를 따르게 했다.
+
+## 2026-12-04 플레이어 피격과 조준선
+
+- 플레이어 피격 시 위치를 밀던 반응을 제거했다. 조준선은 캐릭터 중심에서 시작한다.
+
+## 2026-12-04 플레이어 총구 피벗과 섬광
+
+- `PlayerCharacter`의 `Muzzle Transform`을 소총 모형의 총구에 연결했다. 총알은 총구 위치에서 조준점 방향으로 출발한다.
+- 플레이어 조명을 총구 Point Light로 옮겼다. 발사가 성공할 때만 0.055초 켜지며 L 조명 토글을 제거했다.
+
+## 2026-12-04 몬스터 길찾기 그리드 표식
+
+- G 그리드의 Blocking 모드에서 몬스터 위치를 호박색으로 표시한다. 생성, 이동, 사망, 리스폰에 맞춰 표식이 갱신되며 경로는 표식을 통과할 수 있다.
+
+## 2026-12-04 Robot Sphere 적
+
+- 기본 몬스터를 `robotSphere` 프리팹을 사용하는 로봇 8기로 교체했다. 로봇은 Hillside의 `Foremans Cottage`를 향해 이동하며 대기·보행·접기·롤링·펼치기 애니메이션을 전환한다.
+- 시야가 열린 경우 블래스터를 플레이어에게 겨누고 이동 중 사격한다. 탄이 플레이어 몸에 닿으면 피격 이펙트와 밀림이 적용된다.
+
+## 2026-12-04 소총 모형과 양손 그립
+
+- `Firing Rifle`의 4프레임을 기준으로 양손 IK 목표를 맞추고, 손잡이와 앞손 받침을 포함한 간단한 소총 모형을 만들었다.
+- 평소에는 모형이 오른손을 따라가고, 사격 중에는 두 손이 그립에 붙으면서 총열이 조준 방향을 향한다.
+
+## 2026-12-04 프리팹에 양손 IK 목표 저장
+
+- `Character.prefab`에 양손 목표와 `Arm Aim` 연결을 저장했다. Prefab Mode에서 목표를 이동하거나 회전하면 Play 모드에 적용된다.
+
+## 2026-12-04 양손 IK 목표 오브젝트
+
+- Play 모드에서 각 손의 목표를 Hierarchy에서 선택해 편집할 수 있다. Scene 뷰에 목표 위치와 방향을 표시하고, 에디터 전용 `Preview Pose`로 발사 없이 팔 자세를 확인할 수 있다.
+
+## 2026-12-04 사격 중에만 Humanoid 양팔 IK
+
+- Unity Animator의 Humanoid IK에 양손 목표를 전달한다. 실제 발사에 성공하면 정지·걷기·달리기에서 보정이 적용되고, 대기·이동·장전 자세는 사격 보정 없이 재생된다.
+- PWTA.Game Edit Mode 테스트 55개가 통과했다. Hillside에서 정지와 다섯 이동 프로필을 샘플링한 결과, 사격 중 양손 방향의 평균 오차는 각 프로필에서 1.5~6.4°였다. IK 전후 가슴·척추 회전 차이는 0°였고, 대기·장전 중 손 위치 차이는 0 m였다.
+
+## 2026-12-04 양팔 조준 IK
+
+- 기존 가슴·척추 회전 보정을 제거했다. 걷기와 달리기 중 양손이 조준선을 따라가도록 팔에 IK를 적용한다.
+- 사격 때는 클립의 반동을 일부 살리고, 장전 중에는 IK를 풀었다가 장전 동작이 끝나면 다시 적용한다. `PlayerBody`의 `Arm Aim Weight`에서 보정 강도를 조절한다.
+- 검증에서는 PWTA.Game Edit Mode 테스트 48개가 통과했다. Hillside Play Mode에서 조준점을 고정하고 대기·걷기·달리기·좌우 이동·후진을 샘플링했다. 안정 구간의 양손 방향 오차는 최대 0.03°였고 IK 전후 가슴 회전 차이는 0°였다.
+
+## 2026-12-04: 상체 조준 IK — 이동 중에도 상체가 조준점을 본다
+
+- **요청**: 이동할 때 상체가 더 고정되게. 이어서 조준점을 유지하도록 IK를 붙이자는 제안.
+- **원인**: Actions 레이어가 상체 근육은 대기 자세로 덮는다. 하지만 마스크가 엉덩이를 덮지 않아 상체 전체가 엉덩이를 따라 돈다.
+  - 대기 기준 가슴 방향: 걷기 15~23°, 달리기 −7~10°, 옆 달리기 50~62°.
+- **시험한 것**
+  - Actions 아래에 대기 상체를 일부 가중치로 덮는 Steady 레이어: 측정값이 기준과 소수점 셋째 자리까지 같았다. 가중치 1인 Override 레이어는 빈 상태에서도 아래 레이어의 상체를 가린다.
+  - Actions 가중치를 0.5로 내려 클립 흔들림과 섞기: 달리기 가슴 흔들림이 47° → 29°였다. 대기 가중치 1(15.8°)보다 오히려 컸다.
+  - 척추를 엉덩이/가슴의 평균 방향으로 되돌리는 감쇠: 달리기는 15° → 7°였다. 하지만 옆 달리기는 오히려 커졌고(14° → 15~19°), 상체가 조준과 상관없이 늦게 따라갔다.
+  - 가슴을 대기 자세에 고정하는 조준 IK: 흔들림은 0이었다. 하지만 사격 클립의 앞숙임까지 지워 총이 16° 들렸다.
+- **바뀐 것**
+  - 새 `UpperBodyAim`(MonoBehaviour)과 `SpineAim`(일반 클래스): 엉덩이 기준 조준 IK. 내용은 [game-framework.md](game-framework.md) "상체 조준 IK"에 있다.
+  - `PlayerBody`
+    - `upperBodyAimWeight`(기본 1)를 더했다.
+    - `Animate`가 조준점을 받는다(`Player`가 `PlayerAim.Point`를 넘김).
+  - `MainCharacterSetup`: Actions의 기본 상태를 `Empty`에서 `Hold`(Rifle Idle)로 바꿨다. 이 Humanoid에서는 보이는 결과가 같고, 상체 자세를 명시한다.
+- **검증**: 가슴 좌우 방향이 모든 이동에서 ±2° 안이다. 사격 손 높이각은 5° → 7°다.
+- **테스트**: `PlayerMovementTests`에 `SpineAim` 테스트를 더했다. PWTA.Game.Tests 45개가 통과했다. 첫 실행에서 한 개가 실패했지만 다시 돌린 두 번은 모두 통과했고, 어느 테스트인지는 잡지 못했다.
+- **남은 것**
+  - 이동 중에도 Idle의 고개 돌림(약 40°)이 나온다.
+  - 달리기의 앞숙임도 IK가 펴서 꼿꼿하게 달린다.
+  - 둘 다 눈으로는 확인하지 않았다.
+
+## 2026-12-04: 루트 모션 고침 — 걷기가 앞서 갔다 되돌아오던 문제
+
+- **증상**: 걷기 애니메이션만 앞으로 갔다가 캐릭터 위치로 되돌아왔다.
+- **원인**: Generic 아바타에 루트 모션 뼈가 없었다(`m_RootMotionBoneIndex` −1).
+  - 셋업은 `ModelImporter.motionNodeName`만 넣었는데, Rig 탭의 Root node는 `humanDescription.rootMotionBoneName`이다.
+  - 그래서 엉덩이 이동이 포즈에 남았다. 한 주기(0.85초)에 엉덩이 로컬 Z가 0.07 → 2.28 m로 갔다가 0으로 돌아왔다.
+  - 몸체가 움직인 것은 루트 모션이 아니라 Generic의 다른 값 때문이었다.
+- **시험한 것**
+  - 엉덩이를 Root node로 지정: 되돌아옴은 없어졌다. 하지만 이동이 클립마다 그 클립 엉덩이 방향 기준이라 Walk Forward는 40° 왼쪽, Run Right는 거의 앞으로 갔다. Rifle Run은 위쪽 성분도 생겼고, 모델이 0.9 m 파묻혔다.
+  - Humanoid + 회전 기준 Body Orientation: 앞 −17°, 오른쪽 −70°.
+  - Humanoid + 회전 기준 Original: 앞 1°, 왼쪽 5°, 오른쪽 −13°. 이것으로 정했다.
+- **바뀐 것**
+  - `MainCharacterSetup`
+    - T-Pose와 모든 클립을 Humanoid로 바꿨다. 높이는 Feet 기준이다.
+    - 마스크를 Humanoid 부위로 바꿨다(몸통·머리·팔·손; 루트·다리 제외).
+    - Locomotion을 `Idle` 상태와 `Move` 트리로 나누고 `Moving` 불 매개변수를 더했다.
+    - 트리 가운데에는 Rifle Idle의 처음 20프레임(Rifle Idle Anchor)을 둔다. 8.6초짜리 Idle을 가운데 두면 섞인 달리기가 약 9배 느려져 뒷걸음이 0.23 m/s였다.
+    - 블렌드 위치는 Play 모드에서 클립 하나씩 잰 루트 모션 속도다(걷기 1.84, 달리기 4.13, 뒤·좌·우 4.61). `averageSpeed`(1.70, 3.09)는 틀렸다.
+  - `PlayerBody`: `Moving`을 넣는다.
+  - `RootMotionStride` + 새 `RootMotionAim`: 거리는 루트 모션, 방향은 의도한 속도에서 가져온다. 옆·뒤 걷기 클립이 없어 느린 옆걸음에 앞으로 걷기가 섞여(17%) 13~18° 비껴가던 것을 막는다.
+- **테스트**: `PlayerMovementTests`에 `RootMotionAim` 테스트를 더했다. PWTA.Game.Tests 44개가 모두 통과했다.
+- **검증**(Hillside House Mudflat Play, `Step`에 직접 명령)
+
+  | 이동 | 요청 → 실제(m/s) | 방향 오차 | 발끝 높이 | 엉덩이 중심 이탈 |
+  | --- | --- | --- | --- | --- |
+  | 앞 | 2.9 → 2.5 | 0° | ≈0 m | 0.14 m 이하 |
+  | 뒤 | 2.2 → 1.8 | 0° | ≈0 m | 0.14 m 이하 |
+  | 오른쪽 | 2.9 → 3.2 | 0° | ≈0 m | 0.14 m 이하 |
+  | 왼쪽 | 2.9 → 3.0 | 0° | ≈0 m | 0.14 m 이하 |
+  | 달리기 | 5.9 → 5.4 | 0° | ≈0 m | 0.14 m 이하 |
+
+  - 4초 서 있기: 이동 0.000 m.
+  - 장전 트리거 → Actions가 `Reload` 상태로 바뀌었다.
+  - 사격 트리거는 상태가 바뀌는 것까지만 확인했다(0.27초 클립이 끝나 `Empty`로 돌아와 있었다).
+  - 총을 든 자세가 Humanoid 리타깃 뒤에도 자연스러운지는 눈으로 확인하지 않았다.
+
+## 2026-12-04: 루트 모션으로 플레이어 이동
+
+- **목적**: 캐릭터 모델 Animator의 Apply Root Motion을 켜고, 걷기·달리기 클립의 루트 모션이 몸체를 옮기게 한다.
+- **그냥 켜면 생기던 문제**
+  - `PlayerBody`와 `MainCharacterSetup`이 `applyRootMotion = false`로 강제했다.
+  - 켜도 자식 모델만 앞으로 가고 Player 루트는 제자리였다. 그리드 검사도 없었다.
+  - 블렌드 트리 입력이 실제 속도라서 멈춘 몸은 출발하지 못했다.
+- **새 클래스**(`Runtime/Player/`)
+  - `IGroundTraveler`, `IStride`, `ScriptedStride`(`Strides.cs`)
+  - `RootMotionStride`: `OnAnimatorMove`에서 `deltaPosition` XZ를 넘긴다.
+  - `PlayerMovement`: 이동량 적용, heading, 반동, 실제 속도. 반동과 이동 적용은 `Player`에서 옮겨 왔다. 설명 주석을 더해 `Player`는 아직 305줄이다.
+- **바뀐 것**
+  - `PlayerBody.Animate(intendedVelocity, heading, dt)`: 의도한 속도로 블렌드한다. `Build(traveler)`가 `Stride`를 고르고, 강제로 끄던 코드는 지웠다. `Teleported()`는 리셋할 때 다리를 바로 멈춘다.
+  - `RouteFollower`: `Advance(body, speed, turnRate, ref heading, dt)`를 `DirectionFrom`(방향)과 `Advance(body, distance)`(이동)로 나눴다. 루트 모션의 이동량 길이만큼 경로선을 따라간다.
+  - `MainCharacterSetup`: Animator의 `applyRootMotion = true`. 제자리 클립(Idle, Fire, Reload, Death)은 XZ를 포즈에 굽는다. 셋업을 다시 돌려 클립 메타와 컨트롤러를 갱신했다. 프리팹은 이미 켜져 있었다.
+- **테스트**: 새 `PlayerMovementTests` 2개. `PlayerPartsTests`의 경로 테스트는 새 `Advance`로 바꿨다. PWTA.Game.Tests 43개가 모두 통과했다.
+- **검증**(Hillside House Mudflat Play)
+  - `Stride`가 `RootMotionStride`로 잡혔다.
+  - 8 m 경로 → 0.14 m 안에 도착했다.
+  - 걷는 동안 모델 로컬 위치가 (0,0,0)으로 유지됐다.
+  - 걷기 요청 2.8 m/s에서 실제 속도가 약 2.8 m/s였다.
+  - 대기 중 미끄러짐은 측정하지 못했다. 그때 키보드로 캐릭터를 움직이는 중이었다.
+
+## 2026-12-04: 장전 중 조준선 감춤과 원형 쿨타이머
+
+- **새 `GunSights`**(`Runtime/Player/`): 총 상태를 캐릭터 주변에 보여 준다. `Player`가 붙이고 매 프레임 `Refresh(GunSightState)`를 부른다.
+  - 조준선: `PlayerDebugTools`에서 옮겼다. 게임 화면 요소라 맵 테스트 도구에 둘 이유가 없다. 모양과 색은 같다.
+  - 장전 중에는 조준선을 감춘다.
+  - 원형 쿨타이머: 장전 중 발밑 지면(네비게이션 그리드 높이 + 0.12 m)에 반경 0.85 m 고리를 그린다. 흐린 흰 바탕 고리 위로 노란 호가 화면 위쪽(카메라 방향)에서 시작해 시계 방향으로 차고(`Gun.ReloadProgress`), 다 차면 사라지고 조준선이 돌아온다.
+  - 선 오브젝트는 플레이어의 자식이다(월드 좌표로 그림). Edit Mode에서는 `[ExecuteAlways]`가 없는 컴포넌트의 `OnDestroy`가 불리지 않아, 자식이 아니면 테스트마다 선이 남았다.
+- **테스트**: 새 `GunSightsTests` 2개(장전 중 조준선 감춤과 링 채움, 링 시작 방향·높이·진행 방향). 전체 101개 통과(MapCaptureTests 제외).
+- **검증**(Hillside Play): 장전 전 조준선 보임 → 장전 시작 시 조준선 감춤·링 표시 → 절반(0.51)에 48칸 중 26점 → 완료 후 탄 30발, 조준선 다시 보임·링 사라짐. 걷기·경로·조준은 그대로였다.
+
+## 2026-12-04: 커서 쪽으로 넓어지는 시야, 화면 한계와 앞보기 기울기
+
+- **목적**: 시야가 좁다. 커서가 가는 쪽을 더 보이게 하되 캐릭터는 화면 가운데에 두고, 더 당기면 앞을 보게 한다.
+- **새 `CameraFraming`**(`Runtime/Player/`, `GameCamera`의 직렬화 설정, 상태 없는 계산)
+  - 커서 쪽 확장: 커서가 화면 중심에서 15%를 넘으면 시점 중심이 땅 위에서 커서 쪽으로 미끄러진다. 초당 4로 따라간다. 오른쪽 드래그 중과 창이 포커스를 잃었을 때는 그대로 둔다.
+  - 화면 한계: 커서가 가장자리까지의 70%(`limitPull`)에 오면 캐릭터(몸 중간)가 화면 가장자리에서 1/3 안쪽 경계(가운데 1/3)에 닿는다(`SlideToLimit`, 이분 탐색). 방향마다 경계까지의 거리를 찾아 밀므로 어느 방향이든 같다. 미는 거리는 카메라 거리의 60%(`maxSlide`)까지다. 경계가 그보다 멀면(낮은 각도에서 아래쪽 커서) 캐릭터는 안쪽에 머문다. 따라가는 중에도 매 프레임 경계를 지킨다.
+  - 앞보기 기울기: 커서가 70%를 넘으면(`Overflow`) 넘친 만큼 카메라가 궤도 각도에서 10°로 서서히(초당 1.5) 낮아진다. 방향과 상관없고, 탑다운(예: 70°)에서도 같다. 커서 위치로만 정해져 기울기와 되먹임하지 않는다.
+    - 처음에는 "캐릭터가 경계를 넘을 만큼 밀었는가"로 재고 위쪽만 끝까지 낮췄다. 아래쪽은 시점을 끝까지 밀어도 경계에 닿지 않아 낮아지지 않았다. 방향과 상관없이 낮추도록 커서 기준으로 바꿨다.
+    - 좌우로 돌리지는 않는다. 조준이 커서의 화면 위치로 정해지므로 카메라가 돌면 조준도 따라 더 옆으로 밀린다(사용자와 정한 방식).
+  - 근접 시점: 10 m보다 가까우면 최대 14° 낮춘다(6° 아래로는 안 내림). 앞으로 2 m 이끌지만 화면 한계 안에서만이라, 3 m에서는 거의 남지 않는다.
+- **`GameCamera`**
+  - 입력을 `CameraControls`로 읽어 `Step(controls, dt)`로 움직인다. 테스트가 장치 없이 부른다. `Attach(target, yaw, ground)`로 아무 카메라에나 붙인다.
+  - 월드 지형 위 0.6 m 아래로 내려가지 않고, 올려도 같은 곳을 본다.
+  - `Ahead`(앞보기 정도 0..1)와 `ViewPitch`(보이는 각도)를 읽을 수 있다.
+- **테스트**: 새 `GameCameraTests` 5개(커서 당김·한계까지 밀기·넘침, 근접 각도 한계, 방향별 경계까지 밀기와 상한, 매 프레임 캐릭터가 가운데 1/3에 있는지와 위·옆·아래 기울기, 지형 위 유지). 전체 101개 통과(MapCaptureTests 제외).
+- **검증**(Hillside Play, 640×360 렌더, 기본 거리 11 m, 커서를 끝까지)
+
+  | 커서 | 캐릭터 화면 위치 | 앞보기 | 각도 |
+  | --- | --- | --- | --- |
+  | 중앙 | (0.50, 0.46) | 0 | 24° |
+  | 위 | (0.50, 0.33) | 1 | 10° |
+  | 오른쪽 | (0.33, 0.46) | 1 | 10° |
+  | 아래 | (0.50, 0.53) | 1 | 10° |
+  | 왼쪽 아래 | (0.64, 0.51) | 1 | 10° |
+
+  - 탑다운 70°에서 위쪽 끝: 캐릭터 (0.45, 0.33), 각도 10.6°(방향 가중치를 없애기 전 측정).
+  - 걷기, 경로, 조준, 포탑은 그대로였다. 에러 없음. 씬은 바뀌지 않았다.
+
+## 2026-12-04: 정적 상태 제거와 큰 클래스 나누기
+
+- **목적**: `CLAUDE.md` 객체지향 지침 6번(전역 상태 없음)과 1번(책임 하나, 300줄)을 Map Tool에 적용한다.
+- **정적 가변 상태 제거**
+  - `FoliageShockwave`(정적 클래스)를 지우고 인스턴스 클래스 `FoliageShockwaves`를 만들었다. `FoliageInteraction`도 인스턴스가 되었다. 둘 다 시계(`Func<float>`)를 받아 테스트에서 시간을 정할 수 있다.
+  - 새 `FoliageEffects` 컴포넌트가 씬마다 두 효과를 갖고, 활성 씬의 것만 셰이더 전역값을 올린다. `FoliageEffects.For(scene)`가 찾거나 숨은 오브젝트(저장 안 함)로 만든다.
+    - `FoliageInteractor`는 켜질 때 자기 씬의 효과에 등록한다. 게임의 `EffectManager`·`PlayerDebugTools`는 월드 씬의 효과로 충격파를 보낸다.
+  - `MapNavigation`의 정적 `PreloadProfiles`·`ClearPreloadProfiles`를 없앴다. 인스펙터 `preloadProfiles`와 `Prepare(names)`만 남는다.
+  - `MapNavDebug`의 정적 스크래치 리스트를 없앴다. 움직이는 물체 확인은 새 `MapObjectIndex.HasActorInRadius`로 한다.
+  - 네비게이션 오버레이: 정적 메시·머티리얼·캐시·이벤트를 가진 클래스를 셋으로 나눴다.
+    - `MapNavDebugSettings`: EditorPrefs 읽기·쓰기만 한다(메모리 상태 없음).
+    - `MapNavDebugDrawer`: 한 Scene 뷰를 그리는 인스턴스. 메시, 머티리얼, 마우스 아래 칸을 갖는다.
+    - `MapNavDebugOverlay`: Scene 뷰마다 하나. 자기 drawer를 만들고 닫힐 때 정리한다.
+    - Workspace의 격자 토글은 이벤트 대신 0.5초마다 설정을 다시 읽는다.
+  - `MapFoliageTreeRootEditor`의 정적 접기 상태는 `SessionState`로 옮겼다.
+- **큰 클래스 나누기**(공개 API는 그대로)
+  - `MapCapture`(840줄, 모드 문자열로 `switch`) → 모드별 클래스 7개와 `CaptureCamera`·`CaptureFrame`·`CaptureShading`(`Editor/Capture/`). `MapCapture`는 92줄.
+  - `MapNavigationGrid`(817줄) → 데이터·뷰 캐시·질의 창구 409줄. 일은 `MapNavTerrain`·`MapNavViewBuilder`·`MapNavAreaLabeler`·`MapNavRouter`(`Runtime/Navigation/`)가 한다.
+  - `MapObjectIndex`(696줄) → 549줄. 움직이는 물체는 `MapActorRegistry`로 옮겼다.
+  - 한 파일에 있던 형식을 나눴다: `MapNavProfile`·`MapNavView`(`MapNavOccupancy.cs`에서), `MapGroundSettings`(`MapGroundSurface.cs`에서). MonoBehaviour와 에셋 형식은 원래 파일에 남아 GUID가 그대로다.
+- **테스트**: 새 `FoliageEffectsTests` 3개(충격파 만료와 교체, 두 효과가 상태를 나누지 않음, 인터랙터가 자기 씬 효과에 등록). Game과 MapTool Edit Mode 테스트 94개가 모두 통과했다(MapCaptureTests 제외).
+- **검증**
+  - 캡처 7종(256 px, Hillside)의 PNG 해시가 나누기 전과 같다. 범례·지표도 같고, 시간 값(`viewBuildMs`)만 다르다.
+  - Hillside Play: 걷기 2.91 m, 경로 도착, 조준, H·L·G 전환, 몬스터 8, 포탑 처치, 처치 드롭과 자석 획득, 충격파(3→4), 밀림(인터랙터 1 등록, 활성 1)이 그대로였다. 에러 없음. 씬은 바뀌지 않았다.
+  - Scene 뷰 오버레이가 자기 drawer로 격자 메시(25,921칸)를 만든다.
+- **남긴 것**
+  - 300줄이 넘는 에디터 정적 도구(`MapPipelineCommands.Generation` 610, `MapFoliageTerrainBake` 542, `MapFoliageAuthoring` 425, `MapObjectCollector` 377, `MapNavigationAuthoring` 373, `MapAtmosphere` 372, `MapResourceManagerWindow` 369, `MapPipelineCommands` 363, `MapNavFootprintFit` 325, `MapFoliageTreeRootEditor` 329, `MapGround` 317)와 `MapRoad` 466: 한 기능의 단계가 모인 것이라 이번에는 나누지 않았다.
+  - `MapObjectIndex`의 버킷 색인은 직렬화 필드라 옮기면 구운 에셋을 다시 구워야 해서 남겼다.
+  - `MapNavDebugSettings`는 정적이지만 EditorPrefs만 읽고 쓴다.
+
+## 2026-12-03: HUD에서 지형 읽기 분리
+
+- **목적**: `CLAUDE.md` 객체지향 지침을 어긴 곳 중 5번. `GameHud`가 패널을 그리면서 지형의 경사, 알파맵 레이어, 길까지 직접 읽었다.
+- **새 `GroundProbe`**(`Runtime/Core/GroundProbe.cs`)
+  - `new GroundProbe(terrain, roads)` 또는 `GroundProbe.ForMap(map)`(지형 없으면 null)로 만든다.
+  - `Sample(point)`가 `GroundSample`(`Slope`, `Surface`, `SurfaceWeight`, `Road`)을 돌려준다. `ToString()`이 HUD 한 줄이다.
+- `GameHud`는 플레이어가 선 맵이 바뀔 때만 프로브를 다시 만들고, 샘플을 보여 주기만 한다.
+- **테스트**: 새 `GroundProbeTests` 2개. 메모리에 만든 지형(서쪽 평지·풀, 동쪽 경사·흙)에서 확인한다. Game과 MapTool Edit Mode 테스트 91개가 모두 통과했다(MapCaptureTests 제외).
+- **검증**(Hillside Play)
+  - 시작 지점에서 "Ground slope 1.2°, Black Mud 99%"
+  - 걷기 2.91 m, 경로 도착, 조준, H·L·G 전환 모두 그대로였다.
+  - 에러 없음. 씬은 바뀌지 않았다.
+
+## 2026-12-03: 총알·아이템·효과가 스스로 움직임, 캡슐화
+
+- **목적**: `CLAUDE.md` 객체지향 지침을 어긴 곳 중 2번(관리자가 데이터 묶음을 대신 움직임)과 4번(public 가변 필드)을 고친다.
+- **객체가 자기 행동을 갖는다**
+  - `Item`(`Runtime/Items/`)
+    - 움직임 셋(던져짐, 휴식, 끌려감)과 획득이 상태 객체다. 예전 `switch (item.state)`는 없어졌다.
+    - `Tick(dt)`이 `Stays`·`Collected`·`Expired`를 돌려준다. 깜박임과 수명도 아이템이 맡는다.
+    - `ItemManager`는 드롭, 모양별 풀, 종류별 머티리얼, 세기, `ItemCollected` 이벤트만 맡는다.
+  - `Bullet`(`Runtime/Projectiles/`)
+    - 스스로 날고 레이캐스트로 맞힘·관통·멈춤을 정한다(`Fly`). 트레일이 사라지는 시점도 안다(`Retire`, `HasFaded`).
+    - 맞힘과 빗나감은 `ProjectileManager.Damaged`·`Missed`에 알린다. 관리자는 발사, 풀, 세기, `Hit` 이벤트, 놀람과 착탄 충격파만 맡는다.
+    - 정적 레이캐스트 버퍼(`stepHits`, `byDistance`)는 관리자 인스턴스 필드가 되었다.
+  - `IEffect`, `Debris`, `Flash`(`Runtime/Effects/`): 조각과 불꽃이 자기 `Tick`을 갖는다. `EffectManager`는 만들고 끝난 것을 지운다.
+- **캡슐화**(직렬화 이름은 그대로라 에셋·프리팹·씬 값이 바뀌지 않았다)
+  - 정의 에셋: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`의 필드를 `[SerializeField] private`로 바꾸고 대문자 읽기 프로퍼티를 두었다. 테스트와 에디터만 쓰는 `internal set`과 `SetDrops`를 두었다(`Runtime/AssemblyInfo.cs`가 `PWTA.Game.Editor`, `PWTA.Game.Tests`에 연다).
+  - `FoliageShock`: private 필드와 생성자의 값. 오프셋은 `WithOffset`으로 바꾼다.
+  - `DamageInfo`: `readonly struct`, 생성자로 만든다(`new DamageInfo(amount, team, direction, point, sourcePosition, source)`).
+  - `GameWorld`: `monsterSettings`, `itemSettings`, `effectSettings`, `spawnMonstersOnStart`를 private으로 하고 `MonsterSettings`, `ItemSettings`, `EffectSettings`, `SpawnsMonstersOnStart`로 읽는다. 각 설정 클래스도 필드가 private이다. 몬스터를 낼 월드는 `GameWorld.Create(…, spawnMonsters: true)`로 만든다.
+  - `ItemCollector`: 주인·오프셋·반경은 만들 때 정해지고 바뀌지 않는다. 획득 수는 `ItemManager`가 고치지 않고 수집기가 센다(`Took`).
+  - `Turret`(사거리, 회전 속도, 각도 제한, 조준 허용, 대기 회전), `PlayerBody`(`characterPrefab`, 밀어내기), `GameCamera`(대상, 각도, 거리, 감도): private 직렬화 필드와 읽기 프로퍼티. `map_add_play_tester`는 캐릭터 모델을 `SerializedObject`로 넣는다.
+- **테스트**: 정의 값은 `internal set`으로, 자석 반경은 수집기를 다시 만들어 바꾼다. Game과 MapTool Edit Mode 테스트 89개가 모두 통과했다(MapCaptureTests 제외).
+- **검증**
+  - 에셋 값이 그대로다: Rifle 500 rpm·탄창 30·2.2초·4 kg, Turret MG 200 rpm·15 kg, Heavy Bullet 데미지 2·60 m/s, Test Shape 체력 4·드롭 3종 2~4개, Game World 8마리·10~30 m·3초, House Turret 50 m.
+  - Hillside Play: 1초 걸어 2.91 m, 12 m 경로 124프레임에 도착, 조준 대상 잠금, H·L·G 전환, 적대 대상 8개, House Turret 20발에 3처치.
+  - 플레이어 2.5 m 앞에서 몬스터를 죽이면 조각 10개와 아이템이 떨어졌고, 5초 안에 자석으로 2개를 주웠다(수집기 값 6).
+  - 에러 없음. Hillside 씬은 바뀌지 않았다.
+
+## 2026-12-03: Player 분리, 대상과 처치를 계약으로
+
+- **목적**: `CLAUDE.md` 객체지향 지침을 어긴 곳 중 1번(Player가 여러 책임)과 3번(`Monster` 구체 클래스 의존)을 고친다.
+- **Player 분리**(522줄 → 290줄)
+  - 새 일반 클래스
+    - `GridMotor`: 그리드 이동, 높이 맞추기, 열린 칸 찾기, 맵·프로필 찾기
+    - `RouteFollower`: 경로 계획·따라가기·다시 계획, 거절 지점
+    - `PlayerAim`: 커서가 가리키는 것
+    - `StatusLine`: 상태 메시지
+  - 새 인터페이스 `IPlayerCommandHandler`. `GameHud`(H), `PlayerBody`(L), `PlayerDebugTools`(G, Shift+G, F)가 자기 명령을 처리한다. 예전에는 `Player.Step`이 이들의 필드를 직접 바꿨다.
+  - 같은 김에 캡슐화했다. `GameHud.showHud`, `PlayerBody.lightsOn`, `PlayerDebugTools`의 설정은 `[SerializeField] private`가 되었고 읽기 프로퍼티(`Visible`, `LightsOn`, `ShowGrid`, `GridMode`)를 둔다. 직렬화 이름은 같아 프리팹 값이 그대로다.
+  - 자석은 월드에 들어갈 때 가운데와 반경을 한 번에 넘긴다. 예전에는 `Player`가 `ItemCollector` 필드를 고쳤다.
+  - API: `Player.Route`(`RouteFollower`), `Aim`, `Status`, `Motor`로 바뀌었다. `Map`, `Grid`, `Profile`, `HasAim`, `AimPoint`, `AimTarget`, `HasDestination`, `RouteIndex`, `Destination`, `RemainingDistance`, `TryGetRejectedPoint`, `HasStatus`는 지웠다(부품에서 읽는다).
+- **대상과 처치 계약**
+  - `ITarget : IDamageable`(`Body`, `Velocity`, `Health`, `MaxHealth`), `ITargetSource`, `IKillCredit`, `Targets` 도우미
+  - `Monster`가 `ITarget`, `MonsterManager`가 `ITargetSource`를 구현한다.
+  - `GameWorld.CollectTargets(team, list)`, `GameWorld.ReportKill(victim, killer)`, `GameWorld.Killed` 이벤트
+  - `Turret.Target`은 `ITarget`이다. 대상은 월드에서 받고, 처치 수는 월드가 알려 준다(`IKillCredit`). `TurretManager`는 몬스터 이벤트를 구독하지 않는다.
+  - 플레이어 조준 대상(`Aim.Target`)은 적대 `ITarget`이다.
+- **테스트**: 새 `PlayerPartsTests` 4개(조준, 대상 모으기, 처치 알림, 경로 따라가기). Game과 MapTool Edit Mode 테스트 89개가 모두 통과했다(MapCaptureTests 제외).
+- **검증**(Hillside Play)
+  - 1초 걸어 2.91 m. 12 m 경로는 124프레임에 도착했고 남은 거리 0, 상태 "Arrived.".
+  - 위에서 몬스터를 가리키면 조준 대상이 그 몬스터다.
+  - H, L, G 명령이 각 컴포넌트에서 뒤집혔다.
+  - 적대 대상 8개(살아 있는 몬스터 8마리). House Turret은 대상을 쫓아 11발에 1처치.
+  - 에러 없음
+
+## 2026-12-03: 플레이어에서 차량 제거, 객체지향 설계 지침
+
+- **목적**: `Player`와 `PlayerBody`가 `BodyKind`(Character/Vehicle)로 이동, 모양, 총구, 반동, 자석, 경로 따라가기를 분기했다. 캐릭터는 캐릭터만 맡게 하고, 이런 종류별 분기를 막는 설계 지침을 둔다.
+- **뺀 것**
+  - `Player.BodyKind`, `Body`, `SetBody`, Tab 전환
+  - 차량 이동(`DriveVehicle`, `FollowRouteVehicle`)과 기울기
+  - 차량 설정(속도, 후진, 가속, 조향, 축거, 자석 5 m)
+  - `PlayerBody`의 차량 모양·바퀴·전조등, `Roll`, 바퀴자국(`StampTracks`, `leaveTireTracks`)
+  - 입력의 `switchBody`·`brake`
+  - `map_add_play_tester`의 `body` 인수, Workspace의 몸체 선택
+- **이름 바꿈**(값은 `FormerlySerializedAs`로 이어짐)
+  - `characterMagnetRadius` → `magnetRadius`
+  - `characterPushRadius`/`Strength` → `pushRadius`/`Strength`
+  - `Player.Step`의 `DriveCharacter` → `Walk`. `Player.ProfileName` = "Character".
+- **맵 도구에 남은 것**: Vehicle 네비게이션 프로필과 `MapGroundSurface.StampSegment`(바퀴자국)는 맵 데이터·API라 그대로 두었다. 지금은 Play에서 부르는 곳이 없다.
+- **프리팹 경로**
+  - 사용자가 Player.prefab을 `Assets/Characters/Prefab/PlayerCharacter.prefab`으로, MainCharacter.prefab을 `Character.prefab`으로 옮겼다.
+  - 코드(`MapPlayTestAuthoring.PlayerPrefabPath`·`GameWorldPrefabPath`, `MainCharacterSetup.PrefabPath`)는 이제 고정 경로 대신 GUID로 찾는다.
+  - PlayerCharacter.prefab은 다시 직렬화해 옛 차량 필드를 지웠다.
+- **지침**: 저장소 루트 `CLAUDE.md`에 객체지향 설계 규칙을 두었다(책임 하나, 종류 분기 대신 다형성, 캡슐화, 객체가 자기 행동을 가짐, 추상 의존, 전역 상태 없음, 정의/런타임 분리, 합성, 테스트 가능성).
+- **검증**
+  - Game과 MapTool Edit Mode 테스트 85개가 모두 통과했다(MapCaptureTests 제외).
+  - Hillside Play: 1초 걸어 2.91 m 이동(애니메이션 속도 2.94), 사격 성공(29/30), 자석 3.5 m, 프로필 Character. 에러 없음.
+
+## 2026-12-03: 애니메이션 레이어(로코모션·액션)와 탄창
+
+- **목적**: 캐릭터 애니메이션을 Animator가 맡게 한다. 이동은 블렌드 트리 로코모션으로, 사격·장전은 별도 레이어로 나눈다. 장전 애니메이션을 쓰려고 총에 탄창을 넣는다.
+- **결정**: 탄창은 총 에셋 설정이다(0이면 무한). R은 장전, 시작 위치 리셋은 Backspace로 옮긴다.
+- **Animator**(`MainCharacterSetup`이 다시 만든다)
+  - 레이어 `Locomotion`: 2D 블렌드 트리 하나(`MoveX`, `MoveZ`, `MoveScale`). 예전 기본 레이어와 같다.
+  - 레이어 `Actions`(예전 Upper Body): 척추 위 마스크, Override, 가중치 1 고정.
+    - 상태 `Empty`(기본, 모션 없음), `Fire`, `Reload`
+    - Any State에서 `Reload`·`Fire` 트리거로 들어가고, 클립이 끝나면 `Empty`로 돌아간다.
+    - `ReloadSpeed`가 장전 클립(3.3초)을 총의 장전 시간에 맞춘다.
+  - 예전에는 코드가 쏜 뒤 0.35초 동안 상체 레이어 가중치를 직접 올렸다. 이제 코드는 매개변수만 넣는다(`PlayerBody.Fired`, `PlayerBody.Reloading`).
+  - 모든 상태의 Write Defaults를 껐다. 그래서 `Empty`는 아무것도 쓰지 않고 Locomotion이 그대로 보인다.
+  - 컨트롤러 에셋을 지우고 새로 만들면 GUID가 바뀌어 프리팹의 Animator 연결이 끊겼다. 이제 에셋을 비우고 다시 채운다.
+- **탄창**
+  - `GunDefinition`: `magazineSize`, `reloadSeconds`, `UsesMagazine`
+  - `Gun`: `Ammo`, `Reloading`, `ReloadProgress`, `StartReload`, `ReloadStarted`·`ReloadFinished` 이벤트
+  - 마지막 발에서 자동 장전, 장전 중 사격 불가. Rifle은 30발·2.2초, Turret MG는 탄창 없음(예전과 같음).
+  - 입력: `PlayerCommands.reload`(R), `reset`은 Backspace. HUD 총 줄에 남은 탄이나 장전 진행률을 보인다.
+- **테스트**: `GunTests`에 탄창 테스트 2개. Game과 MapTool Edit Mode 테스트 85개가 모두 통과했다(MapCaptureTests 제외).
+- **검증**(Hillside Play, Animator를 직접 갱신하며 확인)
+  - 레이어 Locomotion·Actions 모두 가중치 1
+  - `Empty`일 때 척추 회전이 Actions를 끈 것과 같다(차이 0°).
+  - 한 발: 29/30, Actions가 `Fire`로 간다. 척추가 로코모션과 14.9° 다르다. 0.7초 뒤 `Empty`.
+  - 장전: `Reload` 상태, 속도 1.5. 장전 중 사격은 거부된다. 2.4초 뒤 `Empty`.
+  - 런타임 예외 없음
+
+## 2026-12-03: 게임 프레임워크(GameWorld와 관리자)
+
+- **목적**: 플레이 기능이 플레이 테스터 두 클래스(`MapPlayTester` 약 1050줄, `MapPlayTesterCombat` 약 500줄)에 몰려 있었다. 객체 종류마다 관리자를 두는 구조로 바꿔 게임을 계속 키울 수 있게 한다. 설계는 [game-framework.md](game-framework.md).
+- **결정**: 씬마다 하나인 `GameWorld`가 관리자를 가진다(정적 싱글턴 없음). 새 어셈블리 `PWTA.Game`. 이번 단계는 틀을 만들고 기존 기능을 동작 그대로 옮긴다.
+- **어셈블리와 이동**
+  - `PWTA.Game`, `PWTA.Game.Editor`, `PWTA.Game.Tests`를 만들었다. `PWTA.MapTool.Editor`가 `PWTA.Game`을 참조한다.
+  - 스크립트는 `.meta`와 함께 옮겨 GUID를 지켰다. 그래서 Player.prefab, House Turret, 총·탄·아이템 에셋의 스크립트 연결이 그대로다.
+    - 이름이 바뀐 것: `MapPlayTester` → `Player`, `MapTestEnemy` → `Monster`, `MapTestTurret` → `Turret`, `MapPlayTesterCamera` → `GameCamera`
+    - 그대로 옮긴 것: `Gun`, `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `IGunHolder`, `MainCharacterSetup`(Game.Editor)
+    - 테스트: `GunTests`, `ItemTests`, `MapTestTurretTests` → `TurretTests`, `MapPlayTesterCombatTests` → `MonsterTests`
+  - 지운 것: `MapPlayTesterCombat`, `MapPickupItems`. 코드는 관리자로 나눴다.
+- **새 구조**
+  - 핵심: `GameWorld`, `GameManager`, `WorldGround`(그리드 → 지형 → 평지), `GameEntity`, `Team`, `IDamageable`, `DamageInfo`
+  - 관리자(틱 순서): Character → Projectile → Monster → Turret → Item → Effect. 총알이 몬스터보다 먼저 움직이는 것은 예전 순서와 같다.
+  - 총알은 "적인가"가 아니라 다른 팀의 `IDamageable`을 맞힌다. 같은 팀은 지나간다. 포탑은 플레이어 편이다.
+  - 드롭 목록이 플레이어에서 몬스터 종류(`MonsterDefinition`)로 옮겨 갔다.
+  - 수집기(`ItemCollector`)는 여럿일 수 있다. 아이템은 가장 가까운 수집기로 간다.
+  - 플레이어를 나눴다: `Player`(이동·경로·조준·총), `PlayerInput`(장치 → `PlayerCommands`, `Player.Step`), `PlayerBody`(모양·애니메이션·조명·바퀴 자국), `GameHud`, `PlayerDebugTools`(경로·조준선·G 오버레이·충격파), `GameCamera.Follow`.
+  - Animator 매개변수 상수는 `PlayerBody`로 옮겼다.
+- **에셋과 씬**
+  - 새 에셋: `Assets/Map Resources/Monsters/Test Shape.asset`(Coin·Gem·Capsule Cell, 2~4개, 체력 4), `Assets/Map Resources/Game World.prefab`(Test Shape 8마리).
+  - Player.prefab: `PlayerBody`(MainCharacter), `GameHud`, `PlayerDebugTools`를 붙였다. 예전 필드(적 수·체력·드롭·처치당 개수)는 Game World와 Test Shape로 옮겨 갔다.
+  - Hillside: 사용자 확인 뒤 저장했고, Game World 인스턴스를 넣어 다시 저장했다.
+  - `map_add_play_tester`가 씬에 Game World가 없으면 넣는다(`MapPlayTestAuthoring.EnsureGameWorld`).
+- **테스트**
+  - 게임 테스트 어셈블리에 `GameTestSceneSetup`을 두었다. 빠져 있을 때는 빈 씬을 여는 테스트가 모두 "untitled scene unsaved"로 실패했다.
+  - 새 `GameWorldTests` 6개: 관리자 순서와 `Get<T>`, 종료 정리, 같은 팀 통과, 몬스터 종류별 드롭, 수집기별 자석, 포탑 처치 기록.
+  - `MapPlayTesterTests`는 Game World 배치와 플레이어 부품도 확인한다.
+  - 결과: Game과 MapTool Edit Mode 테스트 83개가 모두 통과했다(MapCaptureTests 제외).
+- **검증**(Hillside Play)
+  - 월드 1개, 관리자 순서, 그리드·지형 땅. Test Shape 8마리.
+  - 플레이어: 월드 참가, 자석 3.5 m, 모델 Animator.
+  - 사격: 4발에 처치. 아이템 3개가 떨어졌고, 다가가자 자석으로 모였다(Coin 4, Gem 1). 충격파 시작점은 총구와 같다(Rifle 오프셋 0).
+  - House Turret: 처치 1을 기록했다.
+  - 경로 이동: `MoveZ` 2.94.
+  - 런타임 예외는 없었다.
+
+## 2026-12-03: 플레이어 프리팹
+
+- **목적**: 플레이어(플레이 테스터)의 설정을 맵마다 다시 넣지 않고 한 곳에서 관리한다.
+- **바뀐 것**
+  - Hillside의 플레이 테스터를 `Assets/Map Resources/Player.prefab`으로 저장하고, 씬 오브젝트를 그 인스턴스로 연결했다.
+    - 프리팹 루트는 원점·활성 상태로 저장했다. 씬 인스턴스는 제자리(37.33, 3.97, 59.75)에 있다.
+    - 담긴 설정: Character 몸체, 총 Rifle, MainCharacter, 아이템 3종, 처치당 2~4개, 적 8마리.
+  - `map_add_play_tester`는 새 테스터를 이 프리팹의 인스턴스로 놓는다. `MapPlayTestAuthoring.PlayerPrefabPath`.
+- **씬**: Hillside는 저장하지 않았다(저장 안 된 다른 변경이 있었다). 인스턴스 연결은 씬을 저장해야 남는다.
+- **검증**
+  - 에디터: 씬 오브젝트가 Player.prefab에 연결됐다(Connected).
+  - Play: 모델 Animator, Rifle, 적 8마리, 아이템 3종, 자석 3.5 m가 그대로였다.
+
+## 2026-12-03: MainCharacter 프리팹이 플레이 캐릭터를 대신함
+
+- **목적**: 플레이 테스터의 캡슐 캐릭터를 MainCharacter.prefab(Mixamo 모델)로 바꾸고, 움직임과 사격에 맞춰 애니메이션한다.
+- **결정**: 이동·사격·아이템·차량 전환은 `MapPlayTester`가 계속 하고, 프리팹은 캐릭터 몸체가 된다. 프리팹의 BotD `PlayerCharacter`는 그대로 둔다.
+- **바뀐 것**
+  - `MapPlayTester.characterPrefab`가 새로 생겼다. 비우면 캡슐을 쓴다. 기존 필드는 그대로다.
+    - 모델의 Animator를 몸체의 지면 속도(`MoveX`/`MoveZ`/`MoveScale`)와 사격(`Fire`, Upper Body 가중치)으로 움직인다.
+    - 모델이 있으면 총구가 1.4 m 높이, 0.7 m 앞이다.
+  - `MainCharacterSetup`(에디터, 메뉴 Planting Day/Set Up Main Character Animation)이 다음을 만든다.
+    - T-Pose.fbx: Generic 아바타, 루트 `mixamorig:Hips`
+    - 클립 9개: 아바타 복사, 이동 클립 반복, 엉덩이 이동을 루트 모션으로
+    - 상체 마스크와 컨트롤러
+    - 프리팹 T-Pose의 Animator
+  - `map_add_play_tester`가 새 테스터에 MainCharacter 프리팹을 기본으로 넣는다.
+- **에셋**
+  - 새로 만든 것: `Assets/Characters/MainCharacter.controller`, `MainCharacter Upper Body.mask`.
+  - 고친 것: 클립 FBX들과 T-Pose.fbx의 가져오기 설정, `MainCharacter.prefab`(Animator 추가).
+- **씬**: Hillside 플레이 테스터의 `characterPrefab`을 지정했지만, 씬은 저장하지 않았다. 작업 당시 씬에 저장되지 않은 다른 변경(테스터 비활성화 등)이 있었다.
+- **검증**: 모두 Hillside Play에서 했고, 꺼져 있던 테스터는 Play 동안만 켰다.
+  - 정지: Rifle Idle.
+  - 경로 이동: `MoveZ` 2.94(걷기 속도). 엉덩이가 몸체 위에 머물러(지역 XZ 0.0/0.21) 제자리 재생이 확인됐다.
+  - 4초 연사: 34발. 상체 가중치 1, Fire 상태 399/403 프레임. 캡처에서 총알이 올린 손 바로 앞에서 나갔다.
+  - 차량 전환과 복귀: 모델과 Animator를 다시 만든다.
+
+## 2026-12-03: 적이 떨어뜨리는 아이템과 자석 획득
+
+- **목적**: 적을 처치하면 보상이 눈에 보이게 한다. 처치하면 아이템이 주변으로 튀어 나오고, 플레이어가 가까이 가면 자석처럼 끌려와 획득된다.
+- **구조**
+  - `ItemDefinition`(ScriptableObject): 값, 드롭 가중치, 모양·크기·색·HDR emission, 땅에 남는 시간.
+  - `MapPickupItems`: `MapPlayTesterCombat` 오브젝트에 붙어 그 `Tick`에서 돈다. `Drop`, `SetDrops`, `SetCollector`, `Collected`, `TotalValue`, `ItemCollected`.
+  - `MapPlayTesterCombat`: `dropsPerKill`, `Items`, `HasGround`. `Die`가 아이템을 떨어뜨린다. `Additive`, `AddSpark`를 internal로 열었다.
+  - `MapPlayTester`: `enemyDrops`, `dropsPerKill`, 캐릭터·차량 자석 반경. 몸체를 바꾸면 자석 반경과 끌어당기는 높이가 바뀐다. HUD 한 줄 추가.
+- **결정**: 획득은 지금은 수만 센다(체력·탄약이 아직 없음). 종류는 에셋으로 여러 개. 차량도 줍는다.
+- **에셋과 씬**: `Assets/Map Resources/Items/`에 Coin, Gem, Capsule Cell. Hillside의 플레이 테스터 `enemyDrops`에 세 종류를 넣고 저장했다.
+- **검증**
+  - `ItemTests` 6개(처치 시 개수와 퍼짐·착지, 드롭 끄기, 지연 뒤에만 자석·값 합계, 반경 밖은 그대로·한 번 잡히면 따라옴, 수명, 가중치)와 `GunTests` 7개, `MapTestTurretTests` 4개가 통과했다.
+  - Hillside Play: 스크립트로 적 하나를 처치하자 3개가 떨어졌다. 하나는 3.5 m 안으로 튀어 바로 획득됐고, 둘은 땅 위 0.17~0.26 m에 멈췄다. 5 m 넘게 떨어진 아이템은 끌려오지 않았다. 아이템 1 m 옆에 서자 1초 안에 획득됐다(Coin, Capsule Cell, 값 합 12). 포탑의 처치도 아이템을 떨어뜨렸다. 30초 지난 아이템은 사라졌다. 차량으로 바꾸면 자석 반경이 5 m가 되는 것까지 확인했고, 차량으로 줍는 장면은 Play에서 보지 못했다(같은 코드 경로, 반경만 다름).
+
+## 2026-12-03: 총 추상화
+
+- **목적**: 플레이어·포탑·(앞으로) 적이 같은 총을 들게 한다. 전에는 탄속·데미지·총알 모양·쏘기 충격파가 `MapPlayTesterCombat`에 하나씩만 있었고, 연사 간격은 플레이 테스터와 포탑에 따로 있었다.
+- **구조**
+  - `ProjectileDefinition`(ScriptableObject): 데미지, 관통 수와 관통마다 남는 데미지 비율, 탄속, 사거리, 겉모습, 착탄 충격파, 놀람 반경.
+  - `GunDefinition`(ScriptableObject): 탄, 분당 발사 수, 한 발마다의 충격파(`FoliageShock`), 반동(사수 밀림), 무게(이동·회전 속도 비율).
+  - `IGunHolder`: 사수. `transform`과 `ApplyRecoil(push)`. `MapPlayTester`와 `MapTestTurret`이 구현한다.
+  - `Gun`: 사수가 든 런타임 상태(쿨다운). `Tick`, `TryFire`.
+  - 탄 퍼짐은 처음에 넣었다가 뺐다. 총알은 조준 방향 그대로 나간다.
+- **바뀐 동작**
+  - 총알이 관통한다. 적을 뚫을 때마다 데미지가 줄고, 지형·건물에서는 멈춘다. 사수 자신의 콜라이더는 건너뛴다.
+  - 적 체력이 소수가 됐다(관통 뒤 줄어든 데미지).
+  - 플레이어는 쏠 때마다 뒤로 밀리고(Rifle 한 발 약 3.5 cm), 총 무게만큼 느리게 걷고 돈다.
+  - 쏘기 충격파 값은 이제 총 에셋에 있다. Rifle에는 플레이 테스터의 가운데 클릭 값(5, 2 m, 45 m/s)을 넣었다.
+  - 쏘기 충격파는 사수 발밑(지면 + 0.5 m)이 아니라 총구 끝에서 시작한다. `FoliageShock.offset`으로 사격 방향 기준(x 오른쪽, y 위, z 총열 앞쪽) 시작점을 옮길 수 있다(기본 0).
+  - 포탑: 총열 하한을 -10°에서 -35°로 넓혔고, 총열이 닿지 않는 각도의 적은 고르지 않는다. 4.2 m 받침대 위에서 비탈 아래 적을 겨누려면 -12°가 필요한데 하한에 걸려 한 발도 쏘지 못하던 문제를 고쳤다.
+  - 제거한 필드: `MapPlayTesterCombat`의 `bulletSpeed`, `bulletRange`, `damage`, `startleRadius`, `impactShock`, 총알 겉모습, `fireShock*`; `MapPlayTester.fireInterval`; `MapTestTurret.fireInterval`.
+- **에셋과 씬**: `Assets/Map Resources/Guns/`에 Rifle Bullet, Heavy Bullet, Rifle, Turret MG. Hillside의 플레이 테스터에 Rifle, House Turret에 Turret MG를 지정하고 포탑 각도 하한을 바꿔 저장했다.
+- **검증**
+  - `GunTests` 6개(연사 간격과 쌓이지 않는 쿨다운, 관통과 감쇠, 벽에서 멈춤, 사수 밀림, 무게 비율, 자기 콜라이더 통과와 처치 귀속)와 `MapTestTurretTests` 4개가 통과했다. 모두 맵 없는 빈 씬에서 돈다.
+  - Hillside Play: 플레이어 3초 연사 26발(0.12초 간격). 포탑은 Turret MG로 3초에 9발. 한 발 쏜 뒤 플레이어가 조준 반대쪽으로 0.037 m 밀렸다.
+  - `MapPlayTesterCombatTests`는 새 API로 고쳤지만, 평지 맵을 만들어 GPU 오류를 낸 적이 있어 돌리지 않았다.
+
 ## 2026-12-03: 플레이 테스터 사격과 테스트 적
 
 - **조작 변경**

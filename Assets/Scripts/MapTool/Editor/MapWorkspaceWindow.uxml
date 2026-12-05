@@ -121,9 +121,8 @@
                     <ui:Button name="checkRoutes" text="Check plaza and prefab entrances" />
                     <ui:FloatField name="manualBlockWidth" label="Manual block width (m)" value="4" />
                     <ui:Button name="blockAtPivot" text="Add manual block at Scene view center" />
-                    <ui:EnumField name="playTesterBody" label="Play tester" />
                     <ui:Button name="addPlayTester" text="Add play tester at entrance" />
-                    <ui:Label text="Press Play: WASD or left click to move on the grid, Tab switches body, G shows the grid." class="map-path" />
+                    <ui:Label text="Press Play: WASD moves, the mouse aims, left click shoots, Ctrl+left click routes on the grid, R reloads, G shows the grid." class="map-path" />
                 </ui:Foldout>
             </ui:VisualElement>
         </ui:VisualElement>

@@ -1,23 +1,30 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace PWTA.MapTool
 {
     /// <summary>
-    /// Pushes vegetation aside along the paths of <see cref="FoliageInteractor"/> objects (characters,
-    /// vehicles). The path is kept as segments: each interactor owns a live segment from its last
-    /// trail point to where it is now, and every finished segment stays behind as trail whose strength
-    /// fades out over the interactor's recovery time. Because the shader measures the distance to a
-    /// segment rather than to separate points, nothing appears or vanishes abruptly while walking.
-    ///
-    /// The bending is done by the wind code in BotD_Wind_ShaderGraph.cginc (GetFoliagePush), scaled
-    /// per material by BotD/Lit's Character Push (_InteractionResponse); materials at 0 ignore it.
+    /// Pushes vegetation aside along the paths of <see cref="FoliageInteractor"/> objects (characters, vehicles). The
+    /// path is kept as segments: each interactor owns a live segment from its last trail point to where it is now, and
+    /// every finished segment stays behind as trail whose strength fades out over the interactor's recovery time.
+    /// Because the shader measures the distance to a segment rather than to separate points, nothing appears or vanishes
+    /// abruptly while walking.
+    /// <para>
+    /// The bending is done by the wind code in BotD_Wind_ShaderGraph.cginc (GetFoliagePush), scaled per material by
+    /// BotD/Lit's Character Push (_InteractionResponse); materials at 0 ignore it. A scene's <see cref="FoliageEffects"/>
+    /// owns one and uploads it before each camera renders.
+    /// </para>
     /// </summary>
-    public static class FoliageInteraction
+    public sealed class FoliageInteraction
     {
         /// <summary>Segments the shader takes at once (live interactors plus trail).</summary>
         public const int MaxSlots = 16;
+
+        private static readonly int StartId = Shader.PropertyToID("_FoliagePushA");
+        private static readonly int EndId = Shader.PropertyToID("_FoliagePushB");
+        private static readonly int ParamsId = Shader.PropertyToID("_FoliagePushParams");
+        private static readonly int CountId = Shader.PropertyToID("_FoliagePushCount");
 
         private struct TrailSegment
         {
@@ -25,26 +32,25 @@ namespace PWTA.MapTool
             public float time, radius, strength, reach, recovery;
         }
 
-        private static readonly List<FoliageInteractor> interactors = new List<FoliageInteractor>();
-        private static readonly List<TrailSegment> trail = new List<TrailSegment>();
-        private static readonly Vector4[] segmentStart = new Vector4[MaxSlots];
-        private static readonly Vector4[] segmentEnd = new Vector4[MaxSlots];
-        private static readonly Vector4[] parameters = new Vector4[MaxSlots];
-        private static int count;
+        private readonly Func<float> clock;
+        private readonly List<FoliageInteractor> interactors = new List<FoliageInteractor>();
+        private readonly List<TrailSegment> trail = new List<TrailSegment>();
+        private readonly Vector4[] segmentStart = new Vector4[MaxSlots];
+        private readonly Vector4[] segmentEnd = new Vector4[MaxSlots];
+        private readonly Vector4[] parameters = new Vector4[MaxSlots];
+        private int count;
 
-        private static readonly int StartId = Shader.PropertyToID("_FoliagePushA");
-        private static readonly int EndId = Shader.PropertyToID("_FoliagePushB");
-        private static readonly int ParamsId = Shader.PropertyToID("_FoliagePushParams");
-        private static readonly int CountId = Shader.PropertyToID("_FoliagePushCount");
+        /// <summary>Trail timed by <paramref name="now"/> (seconds; default <see cref="FoliageClock.Now"/>).</summary>
+        public FoliageInteraction(Func<float> now = null) => clock = now ?? FoliageClock.Now;
 
-        internal static float Now => Application.isPlaying ? Time.time : Time.realtimeSinceStartup;
+        /// <summary>The time trail segments are measured in.</summary>
+        public float Now => clock();
 
         /// <summary>
-        /// Trail segments each interactor may keep alive at once so that, with one live segment per
-        /// interactor, everything fits in <see cref="MaxSlots"/>. Segments cut off for lack of slots
-        /// would make plants spring back early.
+        /// Trail segments each interactor may keep alive at once so that, with one live segment per interactor,
+        /// everything fits in <see cref="MaxSlots"/>. Segments cut off for lack of slots would make plants spring back early.
         /// </summary>
-        internal static float TrailBudget
+        public float TrailBudget
         {
             get
             {
@@ -54,50 +60,34 @@ namespace PWTA.MapTool
         }
 
         /// <summary>Slots filled by the last <see cref="Collect"/>.</summary>
-        public static int ActiveCount => count;
-        /// <summary>Uploaded segment starts: position xyz and radius w.</summary>
-        public static IReadOnlyList<Vector4> SegmentStarts => segmentStart;
-        /// <summary>Uploaded segment ends: position xyz and faded strength w.</summary>
-        public static IReadOnlyList<Vector4> SegmentEnds => segmentEnd;
+        public int ActiveCount => count;
+        /// <summary>Collected segment starts: position xyz and radius w.</summary>
+        public IReadOnlyList<Vector4> SegmentStarts => segmentStart;
+        /// <summary>Collected segment ends: position xyz and faded strength w.</summary>
+        public IReadOnlyList<Vector4> SegmentEnds => segmentEnd;
         /// <summary>Trail segments still fading (not counting live ones).</summary>
-        public static int TrailCount => trail.Count;
+        public int TrailCount => trail.Count;
+        public int InteractorCount => interactors.Count;
 
-#if UNITY_EDITOR
-        [UnityEditor.InitializeOnLoadMethod]
-#endif
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Register()
-        {
-            // Both attributes can fire in the editor, and static state survives with domain reload off.
-            RenderPipelineManager.beginCameraRendering -= UploadForCamera;
-            RenderPipelineManager.beginCameraRendering += UploadForCamera;
-            interactors.Clear();
-            trail.Clear();
-            count = 0;
-        }
-
-        public static void Register(FoliageInteractor interactor)
+        public void Register(FoliageInteractor interactor)
         {
             if (interactor != null && !interactors.Contains(interactor))
                 interactors.Add(interactor);
         }
 
-        public static void Unregister(FoliageInteractor interactor)
-        {
-            interactors.Remove(interactor);
-        }
+        public void Unregister(FoliageInteractor interactor) => interactors.Remove(interactor);
 
         /// <summary>Removes every trail segment, for example when a map is reloaded.</summary>
-        public static void ClearTrail() => trail.Clear();
+        public void ClearTrail() => trail.Clear();
 
         /// <summary>Leaves a finished piece of an interactor's path behind to fade out.</summary>
-        internal static void AddTrailSegment(Vector3 start, Vector3 end, float radius, float strength, float reach, float recovery)
+        public void AddTrailSegment(Vector3 start, Vector3 end, float radius, float strength, float reach, float recovery)
         {
             if (recovery <= 0f || strength <= 0f)
                 return;
             trail.Add(new TrailSegment
             {
-                start = start, end = end, time = Now, radius = radius, strength = strength, reach = reach,
+                start = start, end = end, time = clock(), radius = radius, strength = strength, reach = reach,
                 recovery = recovery
             });
             // Segments beyond what the shader can take are never drawn; drop them now.
@@ -106,8 +96,8 @@ namespace PWTA.MapTool
         }
 
         /// <summary>
-        /// Strength left in a trail segment <paramref name="age"/> seconds old: it holds at first,
-        /// then eases back up (smoothstep), so plants neither jump at the start nor at the end.
+        /// Strength left in a trail segment <paramref name="age"/> seconds old: it holds at first, then eases back up
+        /// (smoothstep), so plants neither jump at the start nor at the end.
         /// </summary>
         public static float Fade(float age, float recovery)
         {
@@ -116,9 +106,9 @@ namespace PWTA.MapTool
         }
 
         /// <summary>Fills the upload arrays: live segments first, then the newest trail segments.</summary>
-        public static void Collect()
+        public void Collect()
         {
-            float now = Now;
+            float now = clock();
             trail.RemoveAll(p => now - p.time >= p.recovery);
 
             count = 0;
@@ -147,21 +137,25 @@ namespace PWTA.MapTool
             }
         }
 
-        private static void Write(Vector3 start, Vector3 end, float radius, float strength, float reach)
-        {
-            segmentStart[count] = new Vector4(start.x, start.y, start.z, radius);
-            segmentEnd[count] = new Vector4(end.x, end.y, end.z, strength);
-            parameters[count] = new Vector4(reach, 0, 0, 0);
-            count++;
-        }
-
-        private static void UploadForCamera(ScriptableRenderContext context, Camera camera)
+        /// <summary>Collects and sets the shader globals.</summary>
+        public void Upload()
         {
             Collect();
             Shader.SetGlobalVectorArray(StartId, segmentStart);
             Shader.SetGlobalVectorArray(EndId, segmentEnd);
             Shader.SetGlobalVectorArray(ParamsId, parameters);
             Shader.SetGlobalFloat(CountId, count);
+        }
+
+        /// <summary>Tells the shaders nothing pushes (a scene's effects went away).</summary>
+        public static void UploadNone() => Shader.SetGlobalFloat(CountId, 0);
+
+        private void Write(Vector3 start, Vector3 end, float radius, float strength, float reach)
+        {
+            segmentStart[count] = new Vector4(start.x, start.y, start.z, radius);
+            segmentEnd[count] = new Vector4(end.x, end.y, end.z, strength);
+            parameters[count] = new Vector4(reach, 0, 0, 0);
+            count++;
         }
     }
 }

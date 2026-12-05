@@ -38,7 +38,7 @@ namespace PWTA.MapTool
                 default:
                     return "Green tree · grey rock · olive bush · red building · brown prop (pale = clearance around it)\n" +
                         "Blue hole · cyan surface it cannot enter · magenta manual block · dark grey map edge · orange slope/step limit\n" +
-                        "Amber moving actor (pale = clearance around it)";
+                        "Amber moving actor or position marker (pale = clearance around a blocker)";
             }
         }
 
@@ -50,8 +50,6 @@ namespace PWTA.MapTool
         public static readonly Color Boundary = new Color(0.3f, 0.3f, 0.3f, 0.5f);
         public static readonly Color Closed = new Color(0.18f, 0.18f, 0.2f, 0.6f);
         public static readonly Color Actor = new Color(1f, 0.72f, 0.05f, 0.75f);
-
-        private static readonly List<INaviActor> actorScratch = new List<INaviActor>();
 
         /// <summary>Alpha of cells that are closed only because they lie inside an occupant's clearance ring.</summary>
         public const float RingAlpha = 0.3f;
@@ -127,12 +125,16 @@ namespace PWTA.MapTool
                     return color;
                 }
                 default:
-                    return BlockingColor(grid, view, x, z, reason, scratch);
+                    return BlockingColor(grid, view, x, z, center, reason, scratch);
             }
         }
 
-        private static Color BlockingColor(MapNavigationGrid grid, MapNavView view, int x, int z, NavigationBlock reason, List<int> scratch)
+        private static Color BlockingColor(MapNavigationGrid grid, MapNavView view, int x, int z, Vector3 center, NavigationBlock reason,
+            List<int> scratch)
         {
+            // Half the cell diagonal also picks up markers whose centre is near a cell corner.
+            if (grid.Objects != null && grid.Objects.HasActorMarkerInRadius(center, grid.CellSize * 0.707107f))
+                return Actor;
             if (reason == NavigationBlock.None)
                 return view.StepLimited(x, z) ? StepLimited : Open;
             if ((reason & NavigationBlock.Hole) != 0) return Hole;
@@ -141,7 +143,7 @@ namespace PWTA.MapTool
             if ((reason & NavigationBlock.Actor) != 0)
             {
                 // Full colour where an actor stands, pale in its clearance ring.
-                if (grid.Objects != null && grid.Objects.GetActorsInRadius(grid.CellCenter(x, z), grid.CellSize * 0.5f, actorScratch) > 0)
+                if (grid.Objects != null && grid.Objects.HasActorInRadius(center, grid.CellSize * 0.5f))
                     return Actor;
                 Color ring = Actor;
                 ring.a = RingAlpha;
@@ -218,10 +220,11 @@ namespace PWTA.MapTool
                 }
             }
             float reach = view.profile != null ? view.profile.Clearance : grid.CellSize;
-            if (grid.Objects != null && grid.Objects.GetActorsInRadius(center, reach, actorScratch) > 0)
+            var actors = new List<INaviActor>();
+            if (grid.Objects != null && grid.Objects.GetActorsInRadius(center, reach, actors) > 0)
             {
-                text.Append($"\nMoving actors ({actorScratch.Count}):");
-                foreach (var actor in actorScratch)
+                text.Append($"\nMoving actors ({actors.Count}):");
+                foreach (var actor in actors)
                 {
                     if (!grid.Objects.TryGetActorOccupant(actor, out var occupant))
                         continue;

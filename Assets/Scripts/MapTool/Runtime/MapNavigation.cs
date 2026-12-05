@@ -26,41 +26,15 @@ namespace PWTA.MapTool
         public List<MapNavProfile> profiles = new List<MapNavProfile> { MapNavProfile.Character(), MapNavProfile.Vehicle() };
         [Tooltip("Terrain Layer → surface. Layers not listed are guessed from their name (mud, rock, gravel, sand), else Ground.")]
         public List<MapNavSurfaceRule> surfaceRules = new List<MapNavSurfaceRule>();
-        [Tooltip("Profiles whose views are built in Awake when Play starts, on top of those requested with PreloadProfiles.")]
+        [Tooltip("Profiles whose views are built in Awake when Play starts (players also prepare their own with Prepare).")]
         public List<string> preloadProfiles = new List<string>();
         [SerializeField] private MapNavigationGrid grid;
-
-        // Profile names handed over before a map scene loads; every MapNavigation prepares them in Awake.
-        private static readonly List<string> requestedProfiles = new List<string>();
-
-        /// <summary>
-        /// Names the profiles the next map scenes need, before loading them. Each <see cref="MapNavigation"/> builds those
-        /// views (and their connected areas) in Awake, so the first route query does not pay for them. Replaces the
-        /// previous request; it stays until replaced or <see cref="ClearPreloadProfiles"/>.
-        /// </summary>
-        public static void PreloadProfiles(params string[] names)
-        {
-            requestedProfiles.Clear();
-            if (names != null)
-                foreach (string name in names)
-                    if (!string.IsNullOrWhiteSpace(name) && !requestedProfiles.Contains(name))
-                        requestedProfiles.Add(name);
-        }
-
-        public static void ClearPreloadProfiles() => requestedProfiles.Clear();
-
-        /// <summary>The names <see cref="PreloadProfiles"/> currently requests.</summary>
-        public static IReadOnlyList<string> RequestedProfiles => requestedProfiles;
-
-        // Domain reload may be off: start every Play session with no request.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetRequests() => requestedProfiles.Clear();
 
         private void Awake()
         {
             if (!Application.isPlaying || grid == null || grid.NeedsRebake)
                 return;
-            var names = new List<string>(requestedProfiles);
+            var names = new List<string>();
             foreach (string name in preloadProfiles)
                 if (!string.IsNullOrWhiteSpace(name) && !names.Exists(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
                     names.Add(name);

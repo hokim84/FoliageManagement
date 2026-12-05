@@ -9,7 +9,8 @@ namespace PWTA.MapTool
     [CustomEditor(typeof(MapFoliageTreeRoot))]
     public sealed class MapFoliageTreeRootEditor : Editor
     {
-        private static bool showSource = true, showLayer = true, showTerrain = true, showReport = true, showDebug;
+        // Which sections are open is kept for the editor session (SessionState), shared by every tree root inspector.
+        private const string SectionKey = "PWTA.MapTool.TreeRootEditor.";
 
         private MapFoliageTerrainBake.Analysis analysis;
         private bool stale = true;
@@ -29,6 +30,16 @@ namespace PWTA.MapTool
         {
             Undo.undoRedoPerformed -= MarkStale;
             EditorApplication.hierarchyChanged -= MarkStale;
+        }
+
+        // A foldout header whose open state lasts for the editor session.
+        private static bool Section(string key, bool openByDefault, string label)
+        {
+            bool open = SessionState.GetBool(SectionKey + key, openByDefault);
+            bool now = EditorGUILayout.BeginFoldoutHeaderGroup(open, label);
+            if (now != open)
+                SessionState.SetBool(SectionKey + key, now);
+            return now;
         }
 
         private void MarkStale()
@@ -160,8 +171,7 @@ namespace PWTA.MapTool
 
         private void DrawSource(MapFoliageTreeRoot root)
         {
-            showSource = EditorGUILayout.BeginFoldoutHeaderGroup(showSource, $"Tree objects ({analysis.objectCount:N0})");
-            if (showSource)
+            if (Section("Source", true, $"Tree objects ({analysis.objectCount:N0})"))
             {
                 if (analysis.objectPrefabs.Count == 0)
                     EditorGUILayout.LabelField("None. Set a foliage region's Output to Prefab Objects and generate it, or import terrain trees below.", EditorStyles.wordWrappedMiniLabel);
@@ -173,8 +183,7 @@ namespace PWTA.MapTool
 
         private void DrawLayer()
         {
-            showLayer = EditorGUILayout.BeginFoldoutHeaderGroup(showLayer, $"Foliage Layer ({analysis.layerBaked + analysis.layerManual:N0} instances)");
-            if (showLayer)
+            if (Section("Layer", true, $"Foliage Layer ({analysis.layerBaked + analysis.layerManual:N0} instances)"))
             {
                 EditorGUILayout.LabelField("Manual instances", analysis.layerManual.ToString("N0"));
                 foreach (var region in analysis.regions)
@@ -188,8 +197,7 @@ namespace PWTA.MapTool
 
         private void DrawTerrain(MapFoliageTreeRoot root)
         {
-            showTerrain = EditorGUILayout.BeginFoldoutHeaderGroup(showTerrain, $"Terrain tree prototypes ({analysis.prototypes.Count})");
-            if (showTerrain)
+            if (Section("Terrain", true, $"Terrain tree prototypes ({analysis.prototypes.Count})"))
             {
                 if (analysis.prototypes.Count > 0)
                     Row("Prototype", "total", "baked / other", "usable");
@@ -230,8 +238,7 @@ namespace PWTA.MapTool
         private void DrawReport(MapFoliageTreeRoot root)
         {
             var report = dryRun ?? root.LastReport;
-            showReport = EditorGUILayout.BeginFoldoutHeaderGroup(showReport, dryRun != null ? "Dry run result" : "Last bake report");
-            if (showReport)
+            if (Section("Report", true, dryRun != null ? "Dry run result" : "Last bake report"))
             {
                 if (!report.HasRun)
                     EditorGUILayout.LabelField("No bake has run on this root yet.", EditorStyles.miniLabel);
@@ -256,8 +263,7 @@ namespace PWTA.MapTool
 
         private void DrawDebug(MapFoliageTreeRoot root)
         {
-            showDebug = EditorGUILayout.BeginFoldoutHeaderGroup(showDebug, "Debug");
-            if (showDebug)
+            if (Section("Debug", false, "Debug"))
             {
                 var map = root.Map;
                 var terrain = map != null ? map.Terrain : null;

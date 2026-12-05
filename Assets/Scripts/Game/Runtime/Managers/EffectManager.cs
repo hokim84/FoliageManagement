@@ -1,0 +1,181 @@
+using System.Collections.Generic;
+using PWTA.MapTool;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PWTA.Game
+{
+    /// <summary>
+    /// Short-lived visuals and the materials every manager shares: impact sparks (<see cref="Flash"/>), the
+    /// <see cref="Debris"/> a killed monster bursts into, and foliage shock waves (one per shot; impact waves throttled by
+    /// <see cref="EffectSettings.MinWaveInterval"/>). Each effect runs itself (<see cref="IEffect"/>); the manager makes,
+    /// ticks and removes them. Materials made through <see cref="Keep"/> are destroyed when the world shuts down.
+    /// </summary>
+    public sealed class EffectManager : GameManager
+    {
+        private readonly List<Debris> debris = new List<Debris>();
+        private readonly List<Flash> sparks = new List<Flash>();
+        private readonly List<Material> materials = new List<Material>();
+        private Material litTemplate, deathSpark;
+        private Transform root;
+        private float lastImpactWave = float.NegativeInfinity;
+        // The world's scene's foliage effects, found on the first wave in Play.
+        private FoliageEffects foliage;
+
+        /// <summary>The render pipeline's default lit material, copied: the base of every lit game material.</summary>
+        public Material LitTemplate
+        {
+            get
+            {
+                if (litTemplate == null)
+                {
+                    Material source = GraphicsSettings.currentRenderPipeline != null ? GraphicsSettings.currentRenderPipeline.defaultMaterial : null;
+                    litTemplate = Keep(source != null ? new Material(source) : new Material(Shader.Find("Standard")));
+                }
+                return litTemplate;
+            }
+        }
+
+        /// <summary>Holds debris and sparks.</summary>
+        public Transform Root => root != null ? root : root = World.CreateRoot("Effects");
+        /// <summary>Foliage shock waves started by shots and impacts.</summary>
+        public int FoliageWaves { get; private set; }
+
+        private FoliageEffects Foliage => foliage != null ? foliage : foliage = FoliageEffects.For(World.gameObject.scene);
+        public int SparkCount => sparks.Count;
+        public int DebrisCount => debris.Count;
+
+        /// <summary>Destroyed with the world. Returns <paramref name="material"/>.</summary>
+        public Material Keep(Material material)
+        {
+            material.hideFlags = HideFlags.DontSave;
+            materials.Add(material);
+            return material;
+        }
+
+        /// <summary>URP particle unlit shader set to additive blending, tinted with an HDR colour (vertex colours fade it).</summary>
+        public static Material Additive(Color hdr)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null)
+                return new Material(Shader.Find("Sprites/Default")) { color = hdr };
+            var material = new Material(shader);
+            material.SetFloat("_Surface", 1);
+            material.SetFloat("_Blend", 2);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.One);
+            material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            material.SetFloat("_DstBlendAlpha", (float)BlendMode.One);
+            material.SetFloat("_ZWrite", 0);
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)RenderQueue.Transparent;
+            material.SetColor("_BaseColor", hdr);
+            return material;
+        }
+
+        /// <summary>A lit material with an HDR glow, kept with the world.</summary>
+        public Material Emissive(string name, Color color, Color emission)
+        {
+            var material = Keep(new Material(LitTemplate));
+            material.name = name;
+            material.color = color;
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", emission);
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            return material;
+        }
+
+        /// <summary>A primitive without its collider or shadows, under <paramref name="parent"/> (the effects root when null).</summary>
+        public Transform MakeShape(string name, PrimitiveType type, Material material, Transform parent = null)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            GameWorld.Remove(go.GetComponent<Collider>());
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            go.transform.SetParent(parent != null ? parent : Root, false);
+            return go.transform;
+        }
+
+        /// <summary>A flash that swells to <paramref name="size"/> meters and vanishes in 0.15 s.</summary>
+        public void Spark(Vector3 point, float size, Material material)
+        {
+            var view = MakeShape("Spark", PrimitiveType.Sphere, material);
+            view.position = point;
+            sparks.Add(new Flash(view, size));
+        }
+
+        /// <summary>A killed monster bursts: ten cubes of its material fly out and bounce, and a hot flash.</summary>
+        public void Burst(Monster monster)
+        {
+            var renderer = monster.Shape != null ? monster.Shape.GetComponent<Renderer>() : null;
+            Material material = renderer != null ? renderer.sharedMaterial : LitTemplate;
+            Vector3 center = monster.Center;
+            for (int i = 0; i < 10; i++)
+            {
+                var view = MakeShape("Debris", PrimitiveType.Cube, material);
+                var scale = Vector3.one * Random.Range(0.12f, 0.28f);
+                view.localScale = scale;
+                view.position = center + Random.insideUnitSphere * 0.3f;
+                var velocity = Random.insideUnitSphere * 4 + Vector3.up * Random.Range(3f, 6f);
+                debris.Add(new Debris(view, World.Ground, velocity, Random.onUnitSphere));
+            }
+            if (deathSpark == null)
+                deathSpark = Keep(Additive(new Color(1f, 0.45f, 0.1f) * 4.5f));
+            Spark(center, 1.2f, deathSpark);
+        }
+
+        /// <summary>A shot's foliage wave (never throttled). False when the shock has no strength.</summary>
+        public bool FireWave(Vector3 at, FoliageShock shock)
+        {
+            if (shock.Strength <= 0)
+                return false;
+            if (Application.isPlaying)
+                Foliage?.Shockwaves.Trigger(at, shock.Strength, shock.Radius, shock.Speed, shock.Decay, shock.Hold);
+            FoliageWaves++;
+            return true;
+        }
+
+        /// <summary>A round's impact wave, at most one per <see cref="EffectSettings.MinWaveInterval"/>.</summary>
+        public bool ImpactWave(Vector3 at, float strength)
+        {
+            if (strength <= 0 || World.Now - lastImpactWave < World.EffectSettings.MinWaveInterval)
+                return false;
+            lastImpactWave = World.Now;
+            if (Application.isPlaying)
+                Foliage?.Shockwaves.Trigger(at, strength, 4, 18, 4);
+            FoliageWaves++;
+            return true;
+        }
+
+        protected internal override void Tick(float dt)
+        {
+            Run(debris, dt);
+            Run(sparks, dt);
+        }
+
+        // Ticks every effect of the list and removes those that are over.
+        private static void Run<T>(List<T> effects, float dt) where T : IEffect
+        {
+            for (int i = effects.Count - 1; i >= 0; i--)
+            {
+                if (!effects[i].Tick(dt))
+                    continue;
+                effects[i].Remove();
+                effects.RemoveAt(i);
+            }
+        }
+
+        protected internal override void Shutdown()
+        {
+            debris.Clear();
+            sparks.Clear();
+            if (root != null)
+                GameWorld.Remove(root.gameObject);
+            foreach (var material in materials)
+                GameWorld.Remove(material);
+            materials.Clear();
+        }
+    }
+}

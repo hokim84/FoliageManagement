@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bed472497eeaf674fb786e7f7745d02c, type: 3}
+  m_Name: Rifle Bullet
+  m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.ProjectileDefinition
+  damage: 1
+  penetration: 0
+  penetrationDamageKeep: 0.6
+  speed: 45
+  range: 70
+  impactShock: 0.45
+  startleRadius: 4

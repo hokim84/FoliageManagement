@@ -79,7 +79,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - 마스크 채널: R=0, G=AO, B=높이, A=1−roughness
 - **반사**: 구운 반사 프로브, clear coat, 반사 과장 항으로 만든다.
   - URP 17.6의 SSR은 스크립팅 정의 `URP_SCREEN_SPACE_REFLECTION`을 켜야 컴파일된다. `map_enable_reflections`와 셰이더 키워드는 준비되어 있지만 정의는 꺼 두었다.
-- **바퀴자국**: Play 중 차량이 진흙 레이어에 세션 마스크로 남긴다(`MapGroundSurface.StampSegment`).
+- **바퀴자국**: `MapGroundSurface.StampSegment`가 진흙 레이어에 세션 마스크로 자국을 남긴다. 지금은 부르는 곳이 없다(플레이어 차량을 뺐다).
 - **계획(미구현)**: 포탄 자국 같은 충격 흔적 마스크, 바위·건물의 URP 데칼.
 
 ## 길
@@ -162,9 +162,12 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - 구운 뒤 레이어를 고치면 보이지 않으므로 경고한다. 분석 경고, `needsTerrainTreeBake`, Workspace 메시지에서 알린다.
   - **Import**는 터레인 나무를 같은 위치의 프리팹 오브젝트로 되돌린다.
 - **흔들림(BotD/Lit 바람 코드)**: 바람 외에 두 가지가 식생을 기울인다. 레이어 렌더러, 프리팹 오브젝트, 터레인 나무 모두 같은 머티리얼로 반응한다.
-  - 충격파 `FoliageShockwave.Trigger`: 동시에 4개. 종류별 반응은 Shock Amplitude / Damping / Frequency Scale.
+  - 두 효과의 상태는 씬마다 `FoliageEffects` 컴포넌트가 갖는다. `FoliageEffects.For(scene)`가 씬 루트에서 찾고, 없으면 숨은 오브젝트(저장하지 않음)로 만든다. 셰이더 전역값은 활성 씬의 것만 카메라 렌더 직전에 올린다. 정적 상태는 없다.
+  - 충격파 `FoliageEffects.For(scene).Shockwaves.Trigger`: 동시에 4개. 자리가 차면 가장 먼저 끝날 충격파를 밀어낸다. 종류별 반응은 Shock Amplitude / Damping / Frequency Scale.
+    - `hold`(초): 식물을 첫 기울기(진동의 1/4 주기)에서 그만큼 붙잡는다. 같은 설정의 충격파가 유지 시간 안에 다시 오면 새로 만들지 않고 기존 것의 시작점을 옮기고 유지를 늘린다(연사). 유지가 끝나면 그 자리에서 이어 감쇠 진동한다. 셰이더(`GetShockwave`)와 C#(`FoliageShockwaves.PlantTime`)이 같은 식을 쓴다.
+    - 붙잡힌 부분은 잎 떨림 증폭(`ShockwaveFlutterBoost`)에서 빼고, 눌린 만큼 떨림을 줄인다.
   - 밀어내기 `FoliageInteractor` 컴포넌트: 오브젝트와 지나온 경로 주변의 식생이 거리에 따라 점점 기울고, 지나간 자리는 `recovery`초에 걸쳐 선다.
-    - 경로는 선분으로 보낸다(`FoliageInteraction`, 전역 슬롯 16개).
+    - 경로는 선분으로 보낸다(`FoliageEffects.Interaction`, 셰이더 슬롯 16개). 인터랙터는 켜질 때 자기 씬의 효과에 등록한다.
     - 바깥쪽 기울기는 중심선 0 → 반경 40%에서 최대 → 반경 끝 0이다. 중심선 근처는 진행 방향으로 눕는다.
     - 기울기는 세기 × Character Push에 비례하고 1에서 최대다. 충격파와 따로 계산하며 잎 떨림을 키우지 않는다.
     - 반응 크기는 머티리얼의 Character Push(`_InteractionResponse`)로 정한다. 0이면 반응하지 않는다(나무).
@@ -177,6 +180,16 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 ### 구조
 
 맵 위 물체는 길찾기와 따로 **맵 오브젝트 색인**(`MapObjectIndex`, 아래 참고)에 있다. 그리드(`MapNavigationGrid`)는 지형 층을 굽고, 색인을 읽어 프로필 뷰를 만든다. 길찾기는 그리드 A*로 한다(NavMesh 전환은 검토 후 하지 않기로 했다).
+
+그리드 에셋은 구운 데이터와 뷰 캐시만 갖고, 일은 그 데이터 위에 만든 부품이 한다(`Runtime/Navigation/`). 공개 API는 그리드에 그대로 있다.
+
+| 부품 | 맡는 일 |
+| --- | --- |
+| `MapNavTerrain` | 지형 층 읽기: 칸 좌표, 표면, 은신, 구멍, 이웃 칸으로 갈 수 있는지(단차·경사·길) |
+| `MapNavViewBuilder` | 프로필 뷰 만들기(경계, 구멍, 표면, 물체 외곽, 움직이는 물체, 걸음 마스크)와 물체가 바뀐 구역 다시 찍기 |
+| `MapNavAreaLabeler` | 연결 구역: 구운 라벨 쓰기 또는 채우기, 굽기용 압축 |
+| `MapNavRouter` | A* 경로, 직선 통과, 가장 가까운 열린 칸, 경로 다듬기 |
+| `MapNavProfile`, `MapNavView`, `MapNavBakeData` | 프로필, 프로필별 뷰, 굽기 입력 |
 
 1. **지형 층**(굽기): 칸마다 높이, 경사, 경계 경사(동·북), 표면, 은신 밀도, 구멍.
    - 표면 우선순위: 길 > `MapNavArea` 메시(물 등) > 가장 강한 스플랫 레이어(`surfaceRules`, 없으면 레이어 이름으로 추정)
@@ -277,10 +290,10 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 
 뷰는 처음 질의할 때 프로필마다 30~40 ms 걸려 만든다. 굽지 않고, 필요한 프로필만 씬을 불러올 때 만든다.
 
-- `MapNavigation.PreloadProfiles(names)`: 게임이 맵 씬을 불러오기 전에 필요한 프로필 이름을 넘긴다. 다음 요청이나 `ClearPreloadProfiles()` 전까지 유지되고, Play를 시작할 때마다 비워진다(도메인 리로드를 꺼도 남지 않음).
 - `MapNavigation.preloadProfiles`(인스펙터): 이 맵에서 항상 쓰는 프로필.
-- `MapNavigation.Awake`(Play 중, 그리드가 있을 때)가 두 목록을 합쳐 `Prepare(names)`로 뷰와 연결 구역을 만든다. 모르는 이름은 경고 후 건너뛴다.
-- `MapPlayTester`는 Awake에서 Character와 Vehicle을 준비한다. 첫 클릭이나 Tab 전환에서 멈칫하지 않는다.
+- `MapNavigation.Awake`(Play 중, 그리드가 있을 때)가 이 목록으로 `Prepare(names)`를 불러 뷰와 연결 구역을 만든다. 모르는 이름은 경고 후 건너뛴다.
+- 그 밖의 프로필은 쓰는 쪽이 직접 `Prepare(names)`를 부른다(예: 플레이어). 씬 밖에서 이름을 미리 넘기던 정적 `PreloadProfiles`는 없앴다.
+- 플레이어(`Player`)는 Awake에서 Character 프로필을 준비한다. 첫 클릭에서 멈칫하지 않는다.
 
 ### 맵 오브젝트 색인
 
@@ -291,6 +304,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - 피벗 위치와 yaw, 출입구(배치에 있으면 위치·앞 방향)
   - 외곽 부품(`MapNavOccupant`)의 범위. 막는 프로필이 없는 물체는 부품이 0개다.
 - **공간 색인**: 4 m 버킷(CSR). 그리드 칸 크기와 상관없다.
+- **움직이는 물체**: `MapActorRegistry`(`Runtime/Navigation/`)가 id, 마지막 외곽, 무시 범위를 갖는다. 색인의 `UpdatePosition`·`RemoveActor`·`IgnoreActor`·`GetActorsInRadius` 등은 여기로 넘긴다.
 - **씬 연결**: 맵 루트의 `MapObjectRoot`가 색인을 참조하고 id별 씬 오브젝트를 갖는다(에셋은 씬 오브젝트를 참조할 수 없다).
   - `Resolve(id, out sourceIndex)`: 배치·나무 오브젝트 → GameObject, 터레인 나무 → Terrain과 나무 인덱스, 레이어 인스턴스 → 레이어와 인스턴스 인덱스, 움직이는 물체 → 그 컴포넌트
   - OnEnable·OnDisable에서 런타임 상태를 지운다. 도메인 리로드를 꺼도 Play 사이에 상태가 남지 않는다.
@@ -306,12 +320,14 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - id는 구운 레코드 수 이상이다. `Get(id)`, 질의, `Resolve`에 함께 나온다.
   - 막힘 규칙은 구운 물체와 같다. 프로필의 막는 종류에 들어 있고 최대 단차보다 높으면 막힘 거리 안의 칸을 닫는다(`NavigationBlock.Actor`).
   - `UpdatePosition(actor)`: 처음 부르면 등록하고, 이후에는 외곽이 바뀌었을 때만 갱신한다. `MapNavigation`에도 같은 이름이 있다.
+  - `MapObjectIndex.UpdatePosition(actor, blocksMovement: false)`로 통행 가능한 위치 표식을 등록한다. 표식은 질의와 Blocking 모드의 호박색 칸에 표시된다. 이동하면 `ActorVersion`이 바뀐다.
   - `RemoveActor(actor)`: 빼고 칸을 다시 연다. 파괴된 Unity 오브젝트는 다음 질의(`GetView`)나 갱신 때 자동으로 빠진다(`PruneDestroyedActors`).
   - `IgnoreActor(actor)`: `using` 범위 동안 자기 외곽을 들어내, 자기 질의가 자기에게 막히지 않게 한다. 중첩된다.
   - `GetActorsInRadius`, `TryGetActorOccupant`, `ActorCount`
 - **`MapNavActor`**: 바로 쓰는 컴포넌트(Map Tool/Navigation Actor).
   - 종류, 모양, 크기, 높이를 정한다. 크기는 오브젝트 스케일을 따른다.
   - Play 중에만 동작한다. OnEnable에서 등록하고, ¼칸 이상 움직이거나 5° 이상 돌면 갱신하고, OnDisable(파괴·씬 언로드 포함)에서 뺀다.
+  - 색인이 런타임 상태를 지우면(`RuntimeReset`) 다음 LateUpdate에 다시 등록한다. 씬을 열 때 `MapObjectRoot.OnEnable`이 액터보다 늦게 돌면 등록이 지워지기 때문이다. 이 처리가 없을 때는 Hillside의 포탑과 엄폐 벽이 그리드를 막지 않았다.
 - **CLI**: `map_object_query`(점·반경·종류, 출처 키, id) → 레코드, 상태, 씬 연결, 막는 프로필
 
 ### 뷰 갱신
@@ -331,6 +347,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 ### 디버그 표시
 
 `MapNavDebug`가 색, 범례, 칸 설명, 오버레이 메시를 한곳에서 정한다.
+- Scene 뷰마다 `MapNavDebugOverlay`가 하나씩 있고, 그 뷰를 그리는 `MapNavDebugDrawer`(메시, 머티리얼, 마우스 아래 칸)를 갖는다. 설정은 `MapNavDebugSettings`가 EditorPrefs에 바로 읽고 쓴다(메모리 상태 없음).
 - 사용하는 곳: Scene 뷰 오버레이, `map_capture mode=navigation`, 플레이 테스터의 G 오버레이와 HUD
 - 쓰지 않는 곳: Workspace 창. 범례는 Scene 뷰 패널에 있다는 안내만 있다.
 
@@ -350,36 +367,25 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 
 ### 플레이 테스터
 
-- **구성**: `MapPlayTester`는 Play 모드에서 캐릭터(Character 프로필)와 차량(Vehicle 프로필)으로 맵을 돌아다닌다. Tab으로 바꾼다.
+- **구성**: 플레이어(`PWTA.Game.Player`, `Assets/Characters/Prefab/PlayerCharacter.prefab`)가 Play 모드에서 캐릭터로 맵을 돌아다닌다. 네비게이션 프로필은 Character(없으면 첫 프로필)다.
+  - 사격, 몬스터, 포탑, 아이템, 캐릭터 모델과 애니메이션, HUD는 게임 프레임워크의 일이다. [game-framework.md](game-framework.md)를 본다.
+  - 이 절은 맵과 닿는 부분(그리드 이동, 경로, 키, 표시, 넣는 법)만 다룬다.
 - **이동**
   - 구운 그리드만 따른다. 높이는 그리드 높이를 보간한다.
   - 캐릭터: 마우스 커서 쪽을 바라보고, WASD는 카메라 기준으로 움직인다(W 화면 안쪽). 바라보는 방향과 반대로 걸으면 0.75배 속도다. Shift 달리기.
-  - 차량: W/S, A/D, Space.
-  - 마우스: Ctrl+왼쪽 클릭 A* 이동, 오른쪽 드래그 카메라, 휠 줌.
+  - 마우스: 왼쪽 클릭 사격, Ctrl+왼쪽 클릭 A* 이동, 오른쪽 드래그 카메라, 휠 줌.
   - 막힌 칸이나 몸체가 닿을 수 없는 구역을 누르면, 4 m 안에서 몸체와 같은 연결 구역의 가장 가까운 칸으로 간다. 없으면 이유를 표시하고 거절한다.
-- **키**: R 리셋, G 격자(Shift+G 모드), L 조명, Esc 경로 취소, H HUD, 가운데 클릭이나 F 식생 충격파.
-- **사격**(`MapPlayTesterCombat`)
-  - 왼쪽 클릭(누르고 있으면 0.12초마다)으로 커서 쪽에 총알을 쏜다. 커서가 적을 가리키면 적의 가운데를, 땅을 가리키면 땅에서 0.5 m 위를 겨눈다. 레이캐스트가 아무것도 맞히지 않으면(허공) 커서 위치를 3D로 바꾼 광선 위, 몸체에서 사거리만큼 떨어진 점을 겨눠 화면에 보이는 방향으로 쏜다. 총구에서 조준점까지 주황 선을 그리고, 적을 가리키면 끝이 빨개진다.
-  - 총알은 45 m/s로 날아가며 매 프레임 레이캐스트로 맞은 곳을 찾는다. 사거리는 70 m다.
-  - 총알은 Lit 머티리얼에 HDR emission(기본 주황 ×8)을 넣어 블룸이 걸린다. 뒤에 가산 혼합 트레일(0.12초, 폭 0.07 m)이 남고, 맞은 뒤에도 트레일이 다 사라질 때까지 기다렸다가 풀로 돌아간다. 착탄 불꽃도 같은 HDR 색이다. 색·길이·폭은 `MapPlayTesterCombat`의 `bulletEmission`, `trailColor`, `trailTime`, `trailWidth`로 바꾼다.
-  - 쏠 때마다 쏘는 사람이 선 자리를 중심으로 식생 충격파가 퍼진다(세기 0.6, 반경 7 m). 빗나간 총알의 착탄 지점에서도 작은 충격파가 난다. 쏘기 충격파는 총알 한 발마다 가운데 클릭과 같은 충격파(같은 세기·반경·속도)를 쏘는 사람 위치에서 시작한다. 연사는 가운데 클릭을 빠르게 누른 것과 같다. 동시에 4개까지라 새 충격파가 가장 오래된 것을 밀어낸다. 착탄 충격파는 0.25초에 한 번만 시작한다(`impactShock`, `minWaveInterval`).
-  - 포탑(`MapTestTurret`): 씬에 놓는 고정 포탑이다. Hillside에는 Foremans Cottage 동쪽 3 m에 "House Turret"이 있다(70.25, 8.87, 113.25).
-    - 대상: 땅 위 거리 50 m 안에서 살아 있고 보이는 적 가운데 가장 가까운 적을 고른다. 고른 적이 죽거나, 범위를 벗어나거나, 가려질 때까지 계속 쫓는다. 보인다는 것은 총구에서 적의 가운데로 쏜 레이캐스트에 자기 콜라이더를 빼고 처음 걸리는 것이 그 적이라는 뜻이다.
-    - 조준: 머리(yaw)와 총열(pitch, -10~45°)을 초당 180°로 돌린다. 겨누는 곳은 적의 속도에 총알 비행시간을 곱해 앞선 지점이다.
-    - 사격: 총열이 겨누는 곳에서 2° 안에 들어오면 0.3초마다 플레이어와 같은 총알을 쏜다. 맞은 적은 포탑 반대쪽으로 달아나고, 쏠 때마다 포탑 자리에서 충격파가 난다.
-    - 대상이 없을 때는 머리가 천천히 돈다.
-    - Hillside의 포탑은 언덕 위 평지에 있어서 남쪽 비탈 아래를 보려면 총구가 약 4 m 높아야 한다. 그래서 받침대 위에 머리를 4.2 m 높이로 올렸다(`Create(…, mountHeight)`).
-    - `MapNavActor`가 Play에서 포탑을 그리드에 올려, 몸체와 적이 포탑을 돌아간다.
-    - HUD에 포탑별로 대상, 거리, 발사 수, 처치 수를 보여 준다.
-  - 플레이 테스터 카메라는 포스트 프로세싱을 켜서, 맵 볼륨의 톤매핑·블룸이 Play에서도 보인다.
-  - 적(`MapTestEnemy`): 큐브·구·실린더·캡슐 중 하나에 무작위 색이다. 시작할 때 8마리가 플레이어와 같은 연결 구역의 열린 칸에 10~30 m 떨어져 나타난다.
-  - 적의 이동: Character 프로필 그리드가 허락하는 직선으로만 걷는다. 3~8 m 앞 무작위 지점으로 2.4 m/s로 걷고 잠깐 쉰다.
-  - 맞으면: 체력이 1 줄고(기본 4) 하얗게 번쩍이며 찌그러진다. 총알 방향으로 밀려나고, 2.2초 동안 쏜 사람 반대쪽으로 5.5 m/s로 달아난다. 체력이 줄수록 색이 어두워진다.
-  - 빗나가도: 4 m 안에 떨어진 총알은 근처 적을 1.5초 달아나게 하고, 맞은 자리의 식생에 작은 충격파를 낸다.
-  - 죽으면 조각으로 흩어지고 3초 뒤 다른 자리에서 되살아난다.
-  - 인스펙터: `spawnEnemies`, `enemyCount`, `enemyHealth`, `fireInterval`. HUD에 남은 적, 발사·명중·처치 수, 겨눈 적의 체력을 표시한다.
-- **표시**: 차량은 `MapGroundSurface`가 있는 지형에 바퀴자국을 남긴다. HUD는 칸 설명과 가장 가까운 점유자를 보여 준다.
-- **추가**: `map_add_play_tester` 또는 Workspace에서 넣는다. Play를 누를 때 그리드가 없거나 오래됐으면 먼저 굽는다.
+- **키**: Space 구르기, R 장전, Backspace 리셋(시작 위치), G 격자(Shift+G 모드), Esc 경로 취소, H HUD, 가운데 클릭이나 F 식생 충격파.
+- **엄폐**(자동, 키 없음): 낮은 벽(`Cover Wall`) 1 m 안에 들어가면 쪼그려 앉는다.
+  - 이동 방향과 벽면 법선의 내적이 0.5 이상(벽에서 30° 이상 멀어짐)이면 일어나서 떠난다. 그보다 작으면 웅크린 채 벽을 따라 약 2 m/s로 걷는다.
+  - 엄폐 중 사격하면 일어서서 0.2초 뒤에 쏘고, 사격을 멈추고 0.6초가 지나면 다시 앉는다.
+  - 자세한 동작은 [game-framework.md의 엄폐](game-framework.md#엄폐)를 본다.
+- **표시**(`PlayerDebugTools`, `GameHud`)
+  - 경로선과 목적지 고리(거절된 곳은 빨강), G 오버레이(몸체 주변 반경 10 m, `MapNavDebug` 색)
+  - HUD의 칸 설명과 가장 가까운 점유자
+- **추가**: `map_add_play_tester` 또는 Workspace에서 넣는다.
+  - 맵 아래에 플레이어가 없으면 Player 프리팹 인스턴스를 놓는다. 씬에 Game World가 없으면 Game World 프리팹 인스턴스도 놓는다.
+  - Play를 누를 때 그리드가 없거나 오래됐으면 먼저 굽는다.
 
 ## AI와 MCP 명령
 
@@ -420,6 +426,8 @@ Unity 에디터와 MCP가 같은 저작 코드를 호출한다. AI는 프롬프�
   - `height`, `slope`, `surface`, `foliage`, `navigation`: 분석 이미지
   - 탑뷰 계열은 북쪽(+Z)이 위이고, 월드 격자, 바닥 면적, 출입구, 입구·광장 표시를 그린다.
   - `output_path`를 주면 파일로 저장한다.
+  - 모드마다 클래스가 있다(`Editor/Capture/`: `TopCapture`, `ViewCapture`, `HeightCapture`, `SlopeCapture`, `SurfaceCapture`, `FoliageCapture`, `NavigationCapture`). `MapCapture`는 모드를 찾아 그리게 하고 탑뷰면 격자·배치를 덧그린다. 새 모드는 `MapCaptureMode`를 상속한 클래스를 만들고 목록에 한 줄 더하면 된다.
+  - 공용 도구: `CaptureCamera`(임시 카메라 렌더), `CaptureFrame`(월드 좌표 선·점, 배치 외곽, 좌표 격자와 숫자), `CaptureShading`(음영, 높이 색, 등고선, 레이어 평균색).
 
 ### 폐광 마을 예제
 

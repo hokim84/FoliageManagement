@@ -1,0 +1,117 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PWTA.Game
+{
+    /// <summary>
+    /// Something that pulls items in: items within <see cref="Radius"/> of its <see cref="Point"/> fly to it once they may
+    /// be picked up. Players get one when they join (<see cref="CharacterManager.AddCollector"/>).
+    /// </summary>
+    public sealed class ItemCollector
+    {
+        private readonly Transform owner;
+        private readonly Vector3 offset;
+
+        public ItemCollector(Transform owner, Vector3 offset, float radius)
+        {
+            this.owner = owner;
+            this.offset = offset;
+            Radius = radius;
+        }
+
+        /// <summary>Meters the magnet reaches.</summary>
+        public float Radius { get; }
+        public bool Active => owner != null && owner.gameObject.activeInHierarchy && Radius > 0;
+        /// <summary>Where items fly to: the owner's position plus the offset (the middle of the body).</summary>
+        public Vector3 Point => owner.position + offset;
+        /// <summary>Items this collector picked up, and the sum of their values.</summary>
+        public int PickedUp { get; private set; }
+        public int Value { get; private set; }
+
+        /// <summary>Counts an item of <paramref name="kind"/> it caught.</summary>
+        internal void Took(ItemDefinition kind)
+        {
+            PickedUp++;
+            Value += kind.Value;
+        }
+    }
+
+    /// <summary>
+    /// The players and what they collect with. The first player to join is the <see cref="LocalPlayer"/>, and its
+    /// transform the <see cref="Anchor"/> monsters spawn around (tests may set the anchor to any transform).
+    /// </summary>
+    public sealed class CharacterManager : GameManager
+    {
+        private readonly List<Player> players = new List<Player>();
+        private readonly List<ItemCollector> collectors = new List<ItemCollector>();
+        private Transform anchor;
+
+        public IReadOnlyList<Player> Players => players;
+        public IReadOnlyList<ItemCollector> Collectors => collectors;
+        public Player LocalPlayer => players.Count > 0 ? players[0] : null;
+
+        /// <summary>Where monsters spawn around and shots from nobody in particular come from (the local player by default).</summary>
+        public Transform Anchor
+        {
+            get => anchor != null ? anchor : LocalPlayer != null ? LocalPlayer.transform : null;
+            set => anchor = value;
+        }
+
+        /// <summary>Adds <paramref name="player"/> to this world.</summary>
+        public void Add(Player player)
+        {
+            if (player == null || players.Contains(player))
+                return;
+            players.Add(player);
+            player.World = World;
+        }
+
+        public void Remove(Player player)
+        {
+            if (!players.Remove(player) || player == null)
+                return;
+            if (player.Collector != null)
+                RemoveCollector(player.Collector);
+            if (player.World == World)
+                player.World = null;
+        }
+
+        /// <summary>A magnet on <paramref name="owner"/> (see <see cref="ItemCollector"/>).</summary>
+        public ItemCollector AddCollector(Transform owner, Vector3 offset, float radius)
+        {
+            var collector = new ItemCollector(owner, offset, radius);
+            collectors.Add(collector);
+            return collector;
+        }
+
+        public void RemoveCollector(ItemCollector collector) => collectors.Remove(collector);
+
+        /// <summary>The active collector whose magnet reaches <paramref name="point"/> and is nearest, or null.</summary>
+        public ItemCollector CollectorFor(Vector3 point)
+        {
+            ItemCollector best = null;
+            float bestDistance = float.MaxValue;
+            foreach (var collector in collectors)
+            {
+                if (!collector.Active)
+                    continue;
+                float distance = (collector.Point - point).sqrMagnitude;
+                if (distance <= collector.Radius * collector.Radius && distance < bestDistance)
+                {
+                    best = collector;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        protected internal override void Shutdown()
+        {
+            foreach (var player in players)
+                if (player != null && player.World == World)
+                    player.World = null;
+            players.Clear();
+            collectors.Clear();
+        }
+    }
+}

@@ -1,0 +1,10 @@
+{
+    "name": "PWTA.Game",
+    "rootNamespace": "PWTA.Game",
+    "references": [
+        "PWTA.MapTool.Runtime",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ]
+}

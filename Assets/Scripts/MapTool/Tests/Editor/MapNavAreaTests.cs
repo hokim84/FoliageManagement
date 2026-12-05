@@ -151,19 +151,6 @@ namespace PWTA.MapTool
                 Assert.That(spent, Is.GreaterThan(0));
                 Assert.That(grid.HasView(f.Vehicle), Is.True);
                 Assert.That(grid.HasView(f.Character), Is.False);
-
-                try
-                {
-                    MapNavigation.PreloadProfiles("Character", "Vehicle", "Character", " ");
-                    Assert.That(MapNavigation.RequestedProfiles, Is.EqualTo(new[] { "Character", "Vehicle" }));
-                    MapNavigation.PreloadProfiles("Vehicle");
-                    Assert.That(MapNavigation.RequestedProfiles, Is.EqualTo(new[] { "Vehicle" }), "a new request replaces the old one");
-                }
-                finally
-                {
-                    MapNavigation.ClearPreloadProfiles();
-                }
-                Assert.That(MapNavigation.RequestedProfiles, Is.Empty);
             });
         }
     }

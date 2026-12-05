@@ -2,11 +2,20 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using PWTA.Game;
 
 namespace PWTA.MapTool
 {
     public sealed class MapPlayTesterTests
     {
+        private static int WorldsIn(MapTerrainRoot map)
+        {
+            int count = 0;
+            foreach (var root in map.gameObject.scene.GetRootGameObjects())
+                count += root.GetComponentsInChildren<GameWorld>(true).Length;
+            return count;
+        }
+
         [Test]
         public void GridMovesStayOffBlockedCellsAndSmoothedRoutesRemainTraversable()
         {
@@ -58,19 +67,20 @@ namespace PWTA.MapTool
                 var map = f.Map;
                 MapPipelineCommands.SetRouteLandmarks(40, 6, 40, 60);
                 MapPipelineCommands.AddPlayTester();
-                var tester = map.GetComponentInChildren<MapPlayTester>();
+                var tester = map.GetComponentInChildren<Player>();
                 Assert.That(tester, Is.Not.Null);
                 Assert.That(tester.transform.position.x, Is.EqualTo(40).Within(1e-4f));
                 Assert.That(tester.transform.position.z, Is.EqualTo(6).Within(1e-4f));
-                Assert.That(tester.Body, Is.EqualTo(MapPlayTester.BodyKind.Character));
                 Assert.That(Mathf.DeltaAngle(tester.transform.eulerAngles.y, 0), Is.EqualTo(0).Within(0.01f), "faces the plaza");
+                Assert.That(tester.GetComponent<PlayerBody>(), Is.Not.Null, "with its body, HUD and debug tools");
+                Assert.That(tester.GetComponent<GameHud>(), Is.Not.Null);
+                Assert.That(WorldsIn(map), Is.EqualTo(1), "the scene gets a Game World");
 
-                MapPipelineCommands.AddPlayTester("vehicle", 50, 20);
-                Assert.That(map.GetComponentsInChildren<MapPlayTester>().Length, Is.EqualTo(1));
-                Assert.That(tester.Body, Is.EqualTo(MapPlayTester.BodyKind.Vehicle));
+                MapPipelineCommands.AddPlayTester(50, 20);
+                Assert.That(map.GetComponentsInChildren<Player>().Length, Is.EqualTo(1));
+                Assert.That(WorldsIn(map), Is.EqualTo(1), "still one world");
                 Assert.That(tester.transform.position.x, Is.EqualTo(50).Within(1e-4f));
-                Assert.Throws<ArgumentException>(() => MapPipelineCommands.AddPlayTester("boat"));
-                Assert.Throws<ArgumentException>(() => MapPipelineCommands.AddPlayTester("character", 500, 20));
+                Assert.Throws<ArgumentException>(() => MapPipelineCommands.AddPlayTester(500, 20));
             });
         }
     }
