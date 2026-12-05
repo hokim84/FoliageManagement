@@ -47,9 +47,6 @@ MonoBehaviour:
   monsterSettings:
     kinds:
     - {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
-    count: 8
-    spawnDistance: {x: 10, y: 30}
-    respawnDelay: 3
     homePlacement: Foremans Cottage
   itemSettings:
     pickupDelay: 0.5
@@ -57,4 +54,3 @@ MonoBehaviour:
     magnetMaxSpeed: 18
   effectSettings:
     minWaveInterval: 0.25
-  spawnMonstersOnStart: 1

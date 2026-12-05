@@ -73,6 +73,13 @@ namespace PWTA.MapTool
                 body.FindProperty("characterPrefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(MainCharacterSetup.PrefabPath);
                 body.ApplyModifiedProperties(); // records undo
             }
+            // The gun in its hands is the project's rifle prefab when the tester carries none.
+            if (tester.Weapon == null)
+            {
+                var player = new SerializedObject(tester);
+                player.FindProperty("weapon").objectReferenceValue = AssetDatabase.LoadAssetAtPath<HeldGun>(MainCharacterSetup.WeaponPrefabPath);
+                player.ApplyModifiedProperties(); // records undo
+            }
             EnsureGameWorld(map.gameObject.scene);
             EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
             return tester;

@@ -46,7 +46,7 @@ namespace PWTA.Game
         {
             WithTurret((turret, world) =>
             {
-                world.Monsters.Spawn(2, health: 50);
+                TestMonsters.Spawn(world, 2, health: 50);
                 Monster near = world.Monsters.All[0], far = world.Monsters.All[1];
                 near.transform.position = new Vector3(0, 0, 30);
                 far.transform.position = new Vector3(60, 0, 0);
@@ -76,7 +76,7 @@ namespace PWTA.Game
             {
                 Transform killer = null;
                 world.Monsters.Killed += (enemy, by) => killer = by;
-                world.Monsters.Spawn(1, health: 2);
+                TestMonsters.Spawn(world, 1, health: 2);
                 var target = world.Monsters.All[0];
                 target.transform.position = new Vector3(12, 0, -15); // behind and to the side: the head has to turn
                 for (int i = 0; i < 300 && turret.Kills == 0; i++)
@@ -99,7 +99,7 @@ namespace PWTA.Game
                 var crest = GameObject.CreatePrimitive(PrimitiveType.Cube); // a 2 m bank 10 m out, enemy beyond and below
                 crest.transform.position = new Vector3(0, 1, 10);
                 crest.transform.localScale = new Vector3(20, 2, 1);
-                world.Monsters.Spawn(1, health: 50);
+                TestMonsters.Spawn(world, 1, health: 50);
                 var enemy = world.Monsters.All[0];
                 enemy.transform.position = new Vector3(1.5f, -1, 25);
                 for (int i = 0; i < 3; i++)
@@ -118,7 +118,7 @@ namespace PWTA.Game
                 var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 wall.transform.position = new Vector3(0, 2, 10);
                 wall.transform.localScale = new Vector3(14, 4, 1);
-                world.Monsters.Spawn(1, health: 50);
+                TestMonsters.Spawn(world, 1, health: 50);
                 var hidden = world.Monsters.All[0];
                 hidden.transform.position = new Vector3(0, 0, 20);
                 for (int i = 0; i < 10; i++)

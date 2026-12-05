@@ -46,9 +46,10 @@ namespace PWTA.Game
                 Assert.That(world.Managers.Select(m => m.GetType()), Is.EqualTo(new[]
                 {
                     typeof(CharacterManager), typeof(ProjectileManager), typeof(MonsterManager),
-                    typeof(TurretManager), typeof(ItemManager), typeof(EffectManager), typeof(CoverManager),
+                    typeof(TurretManager), typeof(ItemManager), typeof(EffectManager), typeof(CoverManager), typeof(SpawnManager),
                 }));
                 Assert.That(world.Get<MonsterManager>(), Is.SameAs(world.Monsters));
+                Assert.That(world.Get<SpawnManager>(), Is.SameAs(world.Spawns));
                 Assert.That(world.Get<ItemManager>(), Is.SameAs(world.Items));
                 foreach (var manager in world.Managers)
                     Assert.That(manager.World, Is.SameAs(world));
@@ -64,10 +65,10 @@ namespace PWTA.Game
         {
             WithWorld(world =>
             {
-                world.Monsters.Spawn(3);
+                TestMonsters.Spawn(world, 3);
                 world.Items.Drop(Vector3.up, 0, 4);
                 var round = FastRound();
-                world.Projectiles.Fire(round, Vector3.up, Vector3.forward, null, FoliageShock.Default);
+                world.Projectiles.Fire(TestBullets.Of(round), Vector3.up, Vector3.forward, null, FoliageShock.Default);
                 world.Tick(0.02f);
                 Assert.That(world.transform.childCount, Is.GreaterThanOrEqualTo(3), "monsters, items and projectiles roots");
                 var monster = world.Monsters.All[0];
@@ -88,7 +89,6 @@ namespace PWTA.Game
         private sealed class Holder : IGunHolder
         {
             public Transform transform { get; set; }
-            public void ApplyRecoil(Vector3 push) { }
         }
 
         [Test]
@@ -99,14 +99,14 @@ namespace PWTA.Game
                 // A monster-team shooter fires down +Z through a monster at 10 m at a wall at 20 m.
                 var shooter = new Holder { transform = new GameObject("Shooter").AddComponent<Monster>().transform };
                 Assert.That(GameEntity.TeamOf(shooter.transform), Is.EqualTo(Team.Monster));
-                world.Monsters.Spawn(1, health: 5);
+                TestMonsters.Spawn(world, 1, health: 5);
                 var friend = world.Monsters.All[0];
                 friend.transform.position = new Vector3(0, 0, 10);
                 var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 wall.transform.position = new Vector3(0, 0.5f, 20);
                 Physics.SyncTransforms();
                 var round = FastRound(damage: 2);
-                world.Projectiles.Fire(round, new Vector3(0, 0.5f, 0), Vector3.forward, shooter, default);
+                world.Projectiles.Fire(TestBullets.Of(round), new Vector3(0, 0.5f, 0), Vector3.forward, shooter, default);
                 world.Tick(0.02f);
                 Assert.That(world.Projectiles.BulletsInFlight, Is.EqualTo(1), "it flew on past the friend");
                 world.Tick(0.02f);
@@ -116,7 +116,7 @@ namespace PWTA.Game
 
                 // A turret is on the player's team: its rounds hurt monsters.
                 var turret = Turret.Create(new Vector3(0, 0, -5), 0);
-                world.Projectiles.Fire(round, new Vector3(0, 0.5f, -3), Vector3.forward, turret, default);
+                world.Projectiles.Fire(TestBullets.Of(round), new Vector3(0, 0.5f, -3), Vector3.forward, turret, default);
                 for (int i = 0; i < 5 && world.Projectiles.BulletsInFlight > 0; i++)
                     world.Tick(0.02f);
                 Assert.That(friend.Health, Is.EqualTo(3));
@@ -194,7 +194,7 @@ namespace PWTA.Game
                 world.Turrets.Add(turret);
                 Assert.That(turret.World, Is.SameAs(world));
                 Assert.That(turret.Team, Is.EqualTo(Team.Player));
-                world.Monsters.Spawn(1, health: 1);
+                TestMonsters.Spawn(world, 1, health: 1);
                 world.Monsters.All[0].transform.position = new Vector3(0, 0, 15);
                 for (int i = 0; i < 200 && turret.Kills == 0; i++)
                     world.Tick(0.05f);

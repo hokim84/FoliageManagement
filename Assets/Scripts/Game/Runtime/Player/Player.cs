@@ -6,16 +6,19 @@ namespace PWTA.Game
     /// <summary>
     /// The player: a character that moves only where the map's baked navigation grid allows. It faces the mouse cursor and
     /// WASD moves relative to the camera (W away from it). A left click (hold for auto fire) shoots toward the cursor;
-    /// Ctrl+left click plans a route and walks it. The character carries a <see cref="GunDefinition"/>: it sets the rate of
-    /// fire and the magazine, pushes the body back on each shot, and its weight slows walking and turning. Monsters' drops
-    /// fly to it once it comes within its magnet radius.
+    /// Ctrl+left click plans a route and walks it. The character carries a weapon prefab (<see cref="HeldGun"/>), loaded into
+    /// its hands on Start; the prefab's <see cref="GunDefinition"/> sets the rate of fire and the magazine, pushes the body
+    /// back on each shot, and its weight slows walking and turning. Monsters' drops fly to it once it comes within its
+    /// magnet radius.
     /// <para>
     /// The player puts its parts together and decides what happens each frame; the parts do the work:
     /// <see cref="GridMotor"/> (steps on the grid, stands on the ground), <see cref="RouteFollower"/> (planned walks),
-    /// <see cref="PlayerMovement"/> (puts ground steps on the body: heading, recoil, measured speed),
-    /// <see cref="PlayerAim"/> (what the cursor points at), <see cref="StatusLine"/> (messages), and the components on the
+    /// <see cref="PlayerMovement"/> (puts ground steps on the body: heading, measured speed),
+    /// <see cref="PlayerAim"/> (what the cursor points at), <see cref="PlayerWeapon"/> (the gun and its model),
+    /// <see cref="StatusLine"/> (messages), and the components on the
     /// same object, added when missing: <see cref="PlayerBody"/> (look and animation), <see cref="GameHud"/> (panel) and
-    /// <see cref="GunSights"/> (aim guide, reload ring) and <see cref="PlayerDebugTools"/> (route and grid overlays, shock waves). Those components handle their own
+    /// <see cref="GunSights"/> (aim guide, reload ring), <see cref="Crosshair"/> (the shaking aim mark, <see cref="AimSway"/>)
+    /// and <see cref="PlayerDebugTools"/> (route and grid overlays, shock waves). Those components handle their own
     /// commands (<see cref="IPlayerCommandHandler"/>). Each frame <see cref="PlayerInput"/> reads the devices and
     /// <see cref="Step"/> acts on the commands. It joins the scene's <see cref="GameWorld"/> on Start (and makes a default
     /// one, with a warning, if the scene has none).
@@ -28,7 +31,7 @@ namespace PWTA.Game
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayerBody), typeof(GameHud), typeof(PlayerDebugTools))]
-    [RequireComponent(typeof(GunSights))]
+    [RequireComponent(typeof(GunSights), typeof(Crosshair))]
     public sealed class Player : GameEntity, IGunHolder
     {
         /// <summary>The navigation profile the character moves with (the map's first profile when it has none by this name).</summary>
@@ -38,14 +41,16 @@ namespace PWTA.Game
         [SerializeField, Min(0.1f)] private float walkSpeed = 3.5f;
         [SerializeField, Min(0.1f)] private float runSpeed = 7;
         [Header("Shooting (left click toward the cursor)")]
-        [SerializeField, Tooltip("The gun the character carries. Empty: a default gun.")] private GunDefinition gun;
-        [SerializeField, Tooltip("Projectile origin on the equipped gun. Its rotation is independent of the shot direction.")]
-        private Transform muzzleTransform;
+        [SerializeField, Tooltip("The weapon prefab the character carries: its model, grips, muzzle and gun specs. "
+            + "Empty: a default gun with no model.")]
+        private HeldGun weapon;
         [Header("Items (monsters' drops are pulled in when close)")]
         [SerializeField, Min(0), Tooltip("Meters; items this close to the character fly to it.")]
         private float magnetRadius = 3.5f;
         [Header("Cover (crouches behind low walls)")]
         [SerializeField] private CoverSettings coverSettings = new CoverSettings();
+        [Header("Aim sway (the crosshair shakes; shots go where it is)")]
+        [SerializeField] private AimSwaySettings aimSway = new AimSwaySettings();
 
         // Degrees per second the body turns: to the cursor, along a route, and to where it walks without a cursor.
         private const float AimTurnRate = 1440, RouteTurnRate = 720, WalkTurnRate = 720;
@@ -66,20 +71,22 @@ namespace PWTA.Game
         private readonly PlayerAim aim = new PlayerAim(Team.Player);
         private readonly StatusLine status = new StatusLine();
         private PlayerCover cover;
+        private AimSway sway;
         private PlayerProjectileTarget hitbox;
 
         private Vector3 spawn;
         // The world was made by this player (none in the scene), so it goes when the player does.
         private bool ownsWorld;
         private ItemCollector collector;
-        private Gun weapon;
+        private PlayerWeapon loadout;
 
         public override Team Team => Team.Player;
         public override Vector3 Center =>
             transform.position + Vector3.up * (cover != null && cover.Crouched ? cover.Settings.CrouchCenterHeight : CenterHeight);
         /// <summary>The character model's Animator, when the body is a model that has one.</summary>
         public Animator CharacterAnimator => look != null ? look.Animator : null;
-        public Transform MuzzleTransform => muzzleTransform;
+        /// <summary>The held gun model's muzzle (null before Start, and for a body that holds no model).</summary>
+        public Transform MuzzleTransform => Loadout.Muzzle;
         /// <summary>How the body moves on the map's grid (null before Start).</summary>
         public GridMotor Motor => motor;
         /// <summary>The planned walk (null before Start).</summary>
@@ -92,26 +99,40 @@ namespace PWTA.Game
         public float Speed => movement != null ? movement.Speed : 0;
         /// <summary>Compass yaw the body faces.</summary>
         public float Heading => movement != null ? movement.Heading : transform.eulerAngles.y;
+        /// <summary>The shake on the aim (null before Awake).</summary>
+        public AimSway Sway => sway;
+        /// <summary>The mouse cursor (pixels) last frame, when it was over the game; <see cref="AimScreen"/> is where it aimed.</summary>
+        public Vector2? CursorScreen { get; private set; }
+        /// <summary>The shaken cursor (pixels) the player aimed and shot at last frame.</summary>
+        public Vector2? AimScreen { get; private set; }
         /// <summary>The player's item magnet (null until it joins a world).</summary>
         public ItemCollector Collector => collector;
-        /// <summary>The gun the character carries (made from the gun asset on first use).</summary>
-        public Gun Gun
+        /// <summary>The gun the character carries (made from the weapon prefab's specs on first use).</summary>
+        public Gun Gun => Loadout.Gun;
+        /// <summary>The weapon: the gun and the model in the hands.</summary>
+        public PlayerWeapon Loadout
         {
             get
             {
-                if (weapon == null)
+                if (loadout == null)
                 {
-                    weapon = new Gun(gun, this);
-                    weapon.ReloadStarted += seconds => { if (look != null) look.Reloading(seconds); };
+                    loadout = new PlayerWeapon(this, seconds => { if (look != null) look.Reloading(seconds); });
+                    loadout.Equip(weapon);
                 }
-                return weapon;
+                return loadout;
             }
         }
-        /// <summary>The gun asset (null: a default gun). Setting it swaps the gun in hand.</summary>
-        public GunDefinition GunDefinition
+        /// <summary>The weapon prefab (null: a default gun). Setting it swaps the gun and, once the body is built, the model in hand.</summary>
+        public HeldGun Weapon
         {
-            get => gun;
-            set { gun = value; weapon = null; }
+            get => weapon;
+            set
+            {
+                weapon = value;
+                Loadout.Equip(value);
+                if (movement != null) // the body is built (Start has run)
+                    Loadout.Show(look);
+            }
         }
 
         private void Awake()
@@ -122,6 +143,8 @@ namespace PWTA.Game
             sights = Ensure<GunSights>();
             handlers = GetComponents<IPlayerCommandHandler>();
             cover = new PlayerCover(coverSettings);
+            sway = new AimSway(aimSway, System.Environment.TickCount);
+            Ensure<Crosshair>();
             GridMotor.Preload(this, ProfileName);
         }
 
@@ -142,7 +165,7 @@ namespace PWTA.Game
             ResetToSpawn();
             look.Build(movement);
             rootStride = look.Stride as RootMotionStride;
-            look.BindMuzzleFlash(muzzleTransform);
+            Loadout.Show(look);
             JoinWorld();
             hitbox = PlayerProjectileTarget.AddTo(this);
             view = GameCamera.Follow(transform, Heading, World.Ground);
@@ -156,7 +179,7 @@ namespace PWTA.Game
             {
                 Debug.LogWarning("No Game World in the scene: using a default one. Add Assets/Map Resources/Game World.prefab "
                     + "(map_add_play_tester places it) to set monsters and their drops.", this);
-                world = GameWorld.Create(WorldGround.FromScene(), spawnMonsters: true);
+                world = GameWorld.Create(WorldGround.FromScene());
                 ownsWorld = true;
             }
             world.Characters.Add(this);
@@ -174,7 +197,7 @@ namespace PWTA.Game
                 Destroy(world.gameObject);
         }
 
-        private void OnDisable() => look?.StopMuzzleFlash();
+        private void OnDisable() => loadout?.Stop();
 
         // ---------- Control (also used by tests and automation) ----------
 
@@ -186,6 +209,7 @@ namespace PWTA.Game
             movement.Teleported();
             look.Teleported();
             cover.Leave();
+            sway.Settle();
             ShowCover();
         }
 
@@ -207,19 +231,25 @@ namespace PWTA.Game
         public void Step(in PlayerCommands commands, float dt)
         {
             movement.Measure(dt);
-            Gun.Tick(dt);
-            look.TickMuzzleFlash(dt);
+            Loadout.Tick(dt);
             route.ReplanIfBlocked(transform.position);
             if (commands.reset) ResetToSpawn();
             if (commands.reload) Gun.StartReload();
             if (commands.cancelRoute) route.Clear();
 
-            Ray? cursorRay = null;
+            // Clicks (routes, shock waves) go where the cursor is; the gun aims at the shaken point.
+            sway.Tick(dt, Speed / Mathf.Max(0.1f, runSpeed * Gun.MoveSpeedFactor), cover.InCover);
+            Ray? cursorRay = null, aimRay = null;
+            CursorScreen = commands.cursor;
+            AimScreen = commands.cursor.HasValue ? sway.Shake(commands.cursor.Value, Screen.height) : (Vector2?)null;
             if (commands.cursor.HasValue && CameraOrMain() is Camera camera)
+            {
                 cursorRay = camera.ScreenPointToRay(commands.cursor.Value);
+                aimRay = camera.ScreenPointToRay(AimScreen.Value);
+            }
             foreach (var handler in handlers)
                 handler.Handle(commands, cursorRay);
-            aim.Update(cursorRay, transform.position, Gun.Projectile.Range);
+            aim.Update(aimRay, transform.position, Gun.Projectile.Range);
             if (commands.roll && motor.HasGrid && rootStride?.TryRoll() == true)
             {
                 route.Clear();
@@ -251,7 +281,7 @@ namespace PWTA.Game
                 // Code strides move the body now; root motion moves it when the Animator plays (after Update).
                 Vector3 strideDirection = rolling ? Quaternion.Euler(0, Heading, 0) * Vector3.forward : intended;
                 look.Stride?.Step(strideDirection, dt);
-                movement.Settle(dt);
+                movement.Settle();
             }
             tools.Refresh();
             look.AimArms(!rolling && aim.HasAim && World != null ? aim.Point - Muzzle() : (Vector3?)null, Gun.Reloading,
@@ -345,8 +375,9 @@ namespace PWTA.Game
         /// <summary>The equipped gun's muzzle, with an estimated origin for bodies without a muzzle pivot.</summary>
         public Vector3 Muzzle()
         {
-            if (muzzleTransform != null)
-                return muzzleTransform.position;
+            Transform muzzle = MuzzleTransform;
+            if (muzzle != null)
+                return muzzle.position;
             float yaw = aim.HasAim ? aim.Yaw : Heading;
             bool model = look != null && look.HasModel;
             float up = model ? 1.4f : 1.1f;
@@ -367,14 +398,17 @@ namespace PWTA.Game
             if (!Gun.TryFire(World, muzzle, aim.HasAim ? aim.Point - muzzle : Quaternion.Euler(0, Heading, 0) * Vector3.forward))
                 return false;
             look.Fired();
+            Loadout.Fired();
+            sway.Kick(Gun.Definition.AimKick, cover.InCover, ScreenAimLine(muzzle));
             return true;
         }
 
-        /// <summary>The gun kicked: the character is pushed back, unless it is braced against cover.</summary>
-        public void ApplyRecoil(Vector3 push)
+        // The screen direction from the muzzle to the cursor: the shot's kick goes across it.
+        private Vector2 ScreenAimLine(Vector3 muzzle)
         {
-            if (cover == null || !cover.InCover)
-                movement?.Push(push);
+            if (!CursorScreen.HasValue || !(CameraOrMain() is Camera camera))
+                return Vector2.up;
+            return CursorScreen.Value - (Vector2)camera.WorldToScreenPoint(muzzle);
         }
     }
 }

@@ -7,9 +7,9 @@ using UnityEngine.Rendering;
 namespace PWTA.Game
 {
     /// <summary>
-    /// What the <see cref="Player"/> looks like: the <see cref="characterPrefab"/> model and its Animator (or a capsule), its
-    /// muzzle flash and the foliage push around it. The player builds it with <see cref="Build"/> and feeds it the body's intended
-    /// motion and actions each frame.
+    /// What the <see cref="Player"/> looks like: the <see cref="characterPrefab"/> model and its Animator (or a capsule), the
+    /// gun model in its hands (<see cref="Hold"/>) and the foliage push around it. The player builds it with <see cref="Build"/>
+    /// and feeds it the body's intended motion and actions each frame.
     /// <para>
     /// The model's Animator owns its animation: the code only sets parameters. The Locomotion layer stands in Idle, or
     /// while <c>Moving</c> plays Move, a 2D blend tree on the body's intended ground velocity (<c>MoveX</c>, <c>MoveZ</c>,
@@ -18,7 +18,7 @@ namespace PWTA.Game
     /// controller from these names.
     /// </para>
     /// <para>
-    /// On a humanoid model, <see cref="ArmAim"/> aligns the hands to the aim after animation.
+    /// On a humanoid model, <see cref="ArmAim"/> aligns the hands to the aim after animation, gripping the held gun.
     /// </para>
     /// <para>
     /// The body also decides where the ground steps come from (<see cref="Stride"/>): with the model's Apply Root Motion on,
@@ -50,7 +50,6 @@ namespace PWTA.Game
         // Ground speed of the fastest locomotion clips (run 4.13 m/s, back and side runs 4.61): faster than this, the
         // animation, and so its root motion, plays faster too.
         private const float ClipRunSpeed = 4.4f;
-        private const float MuzzleFlashDuration = 0.055f;
 
         [Header("Character")]
         [Tooltip("Character model prefab or its child instance on this player. Its Animator gets the MoveX/MoveZ/MoveScale "
@@ -75,8 +74,7 @@ namespace PWTA.Game
         private int actionLayer = -1;
         private float actionRestWeight, reloadRemaining;
         private ArmAim armAim;
-        private Light muzzleFlash;
-        private float flashRemaining;
+        private HeldGun held;
         private readonly List<Material> materials = new List<Material>();
 
         /// <summary>The character model's Animator, when the character body is a model that has one.</summary>
@@ -105,7 +103,7 @@ namespace PWTA.Game
         /// </summary>
         public void Build(IGroundTraveler traveler)
         {
-            // A model nested in the player keeps its instance references, including the equipped gun's muzzle.
+            // A model nested in the player keeps its instance references (the gun is loaded separately, see Hold).
             bool useChildModel = characterPrefab != null && characterPrefab.transform.IsChildOf(transform);
             if (visual != null)
             {
@@ -122,6 +120,7 @@ namespace PWTA.Game
             push.Recovery = pushRecovery;
             animator = null;
             armAim = null;
+            held = null; // went with the old visual
             Stride = new ScriptedStride(traveler);
             crouched = false;
             actionLayer = -1;
@@ -136,27 +135,26 @@ namespace PWTA.Game
             }
         }
 
-        internal void BindMuzzleFlash(Transform muzzle)
+        /// <summary>
+        /// Loads <paramref name="weapon"/> (a weapon prefab) into the model's hands, in place of the gun held before; returns
+        /// the instance. Only a humanoid model with arm aim holds one: null for the capsule, and for no prefab.
+        /// </summary>
+        internal HeldGun Hold(HeldGun weapon)
         {
-            StopMuzzleFlash();
-            muzzleFlash = muzzle != null ? muzzle.GetComponent<Light>() : null;
-            StopMuzzleFlash();
-        }
-
-        internal void TickMuzzleFlash(float dt)
-        {
-            if (flashRemaining <= 0)
-                return;
-            flashRemaining -= dt;
-            if (flashRemaining <= 0)
-                StopMuzzleFlash();
-        }
-
-        internal void StopMuzzleFlash()
-        {
-            flashRemaining = 0;
-            if (muzzleFlash != null)
-                muzzleFlash.enabled = false;
+            if (held != null)
+            {
+                held.gameObject.SetActive(false);
+                Destroy(held.gameObject);
+            }
+            held = null;
+            armAim?.Hold(null);
+            if (weapon == null || armAim == null)
+                return null;
+            held = Instantiate(weapon);
+            held.name = weapon.name;
+            RemoveColliders(held.gameObject);
+            armAim.Hold(held);
+            return held;
         }
 
         /// <summary>The body teleported (reset): the legs stop at once instead of easing out (and, with root motion, walking on).</summary>
@@ -171,17 +169,18 @@ namespace PWTA.Game
                 animator.SetBool(MovingId, false);
         }
 
-        /// <summary>A successful shot restarts the firing pose and pulses the light at the muzzle.</summary>
+        /// <summary>
+        /// A successful shot restarts the firing pose, unless a reload has begun: the last round starts the reload before
+        /// the shot is reported, and a Fire trigger then would cut the reload clip off (Any State → Fire).
+        /// </summary>
         public void Fired()
         {
-            if (animator != null && animatorHasFire)
+            if (animator != null && animatorHasFire && FireRestartsPose(reloadRemaining))
                 animator.SetTrigger(FireId);
-            if (muzzleFlash != null)
-            {
-                flashRemaining = MuzzleFlashDuration;
-                muzzleFlash.enabled = true;
-            }
         }
+
+        /// <summary>A shot restarts the firing pose only while no reload is playing (<paramref name="reloadRemaining"/> seconds left).</summary>
+        internal static bool FireRestartsPose(float reloadRemaining) => reloadRemaining <= 0;
 
         /// <summary>A reload of <paramref name="seconds"/>: the upper body plays the reload clip, sped up or slowed to fit.</summary>
         public void Reloading(float seconds)
@@ -257,11 +256,7 @@ namespace PWTA.Game
             model.name = characterPrefab.name;
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
-            foreach (var collider in model.GetComponentsInChildren<Collider>(true))
-            {
-                collider.enabled = false;
-                Destroy(collider);
-            }
+            RemoveColliders(model);
             animator = model.GetComponentInChildren<Animator>();
             if (animator == null)
                 return;
@@ -291,6 +286,15 @@ namespace PWTA.Game
                     rootMotion = animator.gameObject.AddComponent<RootMotionStride>();
                 rootMotion.Bind(traveler);
                 Stride = rootMotion;
+            }
+        }
+
+        private static void RemoveColliders(GameObject root)
+        {
+            foreach (var collider in root.GetComponentsInChildren<Collider>(true))
+            {
+                collider.enabled = false;
+                Destroy(collider);
             }
         }
 

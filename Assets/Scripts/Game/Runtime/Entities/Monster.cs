@@ -47,6 +47,8 @@ namespace PWTA.Game
         /// <summary>Ground velocity over the last tick (turrets lead their shots with it).</summary>
         public Vector3 Velocity { get; private set; }
         public Transform Body => transform;
+        /// <summary>The spawn point that brought it (null: made directly, as tests do). Only it brings the monster back after it dies.</summary>
+        public IMonsterSpawner Spawner { get; internal set; }
 
         MapNavKind INaviActor.NavKind => MapNavKind.Prop;
         MapNavShape INaviActor.NavShape => MapNavShape.Circle;

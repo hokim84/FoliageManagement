@@ -11,19 +11,21 @@
 | 어셈블리 | 폴더 | 참조 | 담긴 것 |
 | --- | --- | --- | --- |
 | `PWTA.Game` | `Runtime/` | MapTool.Runtime, InputSystem, URP | 아래 전부 |
-| `PWTA.Game.Editor` | `Editor/` | Game, MapTool.Runtime | `MainCharacterSetup`, `CoverWallSetup` |
+| `PWTA.Game.Editor` | `Editor/` | Game, MapTool.Runtime | `MainCharacterSetup`, `CoverWallSetup`, `MonsterSpawnPointEditor` |
 | `PWTA.Game.Tests` | `Tests/` | Game, Game.Editor, MapTool(+Editor, Editor.Tests) | Edit Mode 테스트 |
 
 - 의존 방향은 한쪽뿐이다: MapTool.Editor → Game → MapTool.Runtime.
 - 런타임 폴더
   - `Core/`: `GameWorld`, `GameManager`, `WorldGround`, `GroundProbe`(지점의 경사·표면·길), `GameEntity`, 팀·데미지(`Combat.cs`)
-  - `Managers/`: 관리자 7개
+  - `Managers/`: 관리자 8개
   - `Entities/`: `Monster`, `Turret`
   - `Cover/`: `ICover`, `CoverWall`(낮은 벽), `CoverBox`·`CoverSpot`(벽 외곽과 가장 가까운 면)
-  - `Projectiles/`: `Bullet`(날아가는 한 발), `ProjectileLook`(탄 에셋별 머티리얼)
+  - `Projectiles/`: `Bullet`(날아가는 한 발), `BulletModel`(총알 프리팹의 루트: 탄 스펙 참조, 몸체, 트레일, 불꽃 색)
   - `Items/`: `Item`(땅에 떨어진 아이템 하나)
   - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃)
-  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `PlayerDebugTools`
+  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `PlayerWeapon`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `AimSway`·`AimSwaySettings`, `Crosshair`, `PlayerDebugTools`
+  - `Spawning/`: `MonsterSpawnPoint`(맵에 놓는 스폰 포인트), `IMonsterSpawner`, `SpawnSchedule`(빈도 규칙), `SpawnArea`(회전된 사각 영역), `SpawnKind`(종류와 가중치)
+  - `Weapons/`: `HeldGun`(무기 프리팹의 루트: 총 스펙·총알 프리팹 참조, 총구·섬광, 왼손 그립)
   - `Data/`: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`, `Gun`, `IGunHolder`
 - `Runtime/AssemblyInfo.cs`가 `PWTA.Game.Editor`와 `PWTA.Game.Tests`에 internal을 연다. 정의 에셋과 월드 설정의 `internal set`은 이 두 곳(에셋 만들기, 테스트)만 쓴다.
 - 테스트 어셈블리는 `MapTestMaps`·`TestMap`(MapTool 테스트의 internal)을 `InternalsVisibleTo`로 쓴다. 씬 준비는 `GameTestSceneSetup`이 한다(`MapTestSceneSetup`을 물려받음. SetUpFixture는 자기 어셈블리에만 걸린다).
@@ -40,18 +42,18 @@
   5. `Items`(`ItemManager`)
   6. `Effects`(`EffectManager`)
   7. `Covers`(`CoverManager`)
-  - 총알이 몬스터보다 먼저 움직인다(이전 전투 오브젝트와 같은 순서). 포탑은 몬스터가 움직인 뒤 겨눈다.
-- **틱**: Play에서는 `Update`가 `Tick(min(deltaTime, 0.1))`을 부른다. `Now`는 틱의 합이다. 첫 프레임(모든 Start 뒤)에 `MonsterSettings.Count`마리를 낸다(`SpawnsMonstersOnStart`).
+  8. `Spawns`(`SpawnManager`)
+  - 총알이 몬스터보다 먼저 움직인다(이전 전투 오브젝트와 같은 순서). 포탑은 몬스터가 움직인 뒤 겨눈다. 스폰 포인트는 맨 끝에서 플레이어 위치가 갱신된 뒤 돈다.
+- **틱**: Play에서는 `Update`가 `Tick(min(deltaTime, 0.1))`을 부른다. `Now`는 틱의 합이다. 월드는 몬스터를 스스로 내지 않는다. 몬스터는 스폰 포인트(`MonsterSpawnPoint`)에서만 나온다.
 - **실행 순서**: `[DefaultExecutionOrder(-100)]`이라 Awake에서 관리자를 먼저 만든다. 플레이어와 포탑은 Start에서 들어온다.
 - **땅**(`Ground`, `WorldGround`): 맵의 그리드(Character 프로필)에서 높이와 이동 가능 여부를 얻는다. 그리드가 없으면 지형, 둘 다 없으면 평평한 땅이다. 처음 쓸 때 씬에서 찾는다.
 - **이벤트 연결**: 몬스터가 죽으면(`Monsters.Killed`) 월드가 `Effects.Burst`(조각과 불꽃)와 `Items.DropFrom`(그 몬스터 종류의 드롭)을 부른다. `MonsterManager.Died`는 `GameWorld.ReportKill`도 부른다. 이것이 월드의 `Killed`(모든 대상) 이벤트를 내고, 쏜 쪽이 `IKillCredit`이면 처치를 알린다(포탑의 처치 수).
 - **종료**: `Shutdown()`(파괴될 때도 불림)이 관리자를 거꾸로 닫는다. 각 관리자는 만든 오브젝트 루트와 머티리얼을 지운다. 닫힌 월드는 틱하지 않고, 총도 쏘지 않는다.
-- **설정**(인스펙터, `Assets/Map Resources/Game World.prefab`). 직렬화 필드는 `private`이고, 코드는 읽기 프로퍼티(`world.MonsterSettings.SpawnDistance` 등)로 읽는다.
-  - `monsterSettings`: `kinds`(MonsterDefinition 목록, 비면 기본 Test Shape), `count` 8, `spawnDistance` 10~30 m, `respawnDelay` 3초
+- **설정**(인스펙터, `Assets/Map Resources/Game World.prefab`). 직렬화 필드는 `private`이고, 코드는 읽기 프로퍼티(`world.MonsterSettings.Kinds` 등)로 읽는다.
+  - `monsterSettings`: `kinds`(종류를 정하지 않은 스폰 포인트가 고르는 MonsterDefinition 목록, 비면 기본 Test Shape), `homePlacement`(로봇이 향하는 집 배치 이름)
   - `itemSettings`: `pickupDelay` 0.5초, `magnetAcceleration` 30, `magnetMaxSpeed` 18
   - `effectSettings`: `minWaveInterval` 0.25초
-  - `spawnMonstersOnStart`
-- **테스트용**: `GameWorld.Create(ground, name, spawnMonsters)`는 초기화된 월드를 바로 만든다(땅을 안 주면 평지. `spawnMonsters`가 false면 아무것도 내지 않음). 테스트는 `world.Tick(dt)`을 직접 부른다.
+- **테스트용**: `GameWorld.Create(ground, name)`는 초기화된 월드를 바로 만든다(땅을 안 주면 평지). 테스트는 `world.Tick(dt)`을 직접 부르고, 몬스터는 `Monsters.SpawnAt`(테스트 도우미 `TestMonsters.Spawn`)으로 만든다.
 - **월드가 없는 씬**: 플레이어가 경고를 남기고 기본 월드를 만든다. 몬스터 종류와 드롭은 기본값이다.
 
 ## 관리자
@@ -63,10 +65,11 @@
 | 관리자 | 맡는 것 |
 | --- | --- |
 | `CharacterManager` | 플레이어 목록, `LocalPlayer`(처음 들어온 플레이어), `Anchor`(몬스터가 둘러싸고 나는 곳. 테스트는 아무 transform이나 줄 수 있음), 아이템 수집기(`ItemCollector`) |
-| `ProjectileManager` | `Fire`(총알 꺼내 발사, 총구 충격파), 매 틱 각 `Bullet`을 날리고 멈춘 것은 트레일이 사라질 때까지 두었다 풀로, 맞힘(`Damaged`: 불꽃·데미지·`Hit` 이벤트)과 빗나감(`Missed`: 불꽃·몬스터 놀람·착탄 충격파) 처리, `Shots`·`Hits`·`LastFireWaveOrigin` |
-| `MonsterManager` | 생성(`Spawn(count, kind, health)`), 몬스터 틱, 죽음과 부활, `Startle`, `Nearest`, `All`·`AliveCount`·`Kills`, `Killed` 이벤트 |
+| `ProjectileManager` | `Fire`(총알 프리팹의 복사본을 풀에서 꺼내 발사, 프리팹이 없으면 `DefaultBullet`, 총구 충격파), 매 틱 각 `Bullet`을 날리고 멈춘 것은 트레일이 사라질 때까지 두었다 프리팹별 풀로, 맞힘(`Damaged`: 불꽃·데미지·`Hit` 이벤트)과 빗나감(`Missed`: 불꽃·몬스터 놀람·착탄 충격파) 처리, `Shots`·`Hits`·`BulletCopies`·`LastFireWaveOrigin` |
+| `MonsterManager` | 생성(`SpawnAt(kind, 위치, spawner, health)`), 몬스터 틱, 죽음(스스로 되살리지 않음. 스폰 포인트가 `Respawn`으로 되살림), `Startle`, `Nearest`, `All`·`AliveCount`·`Kills`, `Killed` 이벤트 |
 | `TurretManager` | 씬 포탑 등록과 틱 |
 | `ItemManager` | 드롭(`DropFrom`, `Drop`), 매 틱 각 `Item`을 움직이고 획득·만료를 받아 세기와 풀, 종류별 머티리얼, `Collected`·`PickedUp`·`TotalValue`, `ItemCollected` 이벤트 |
+| `SpawnManager` | 씬의 `MonsterSpawnPoint` 목록. Play에서 시작할 때 씬의 포인트를 넣고, 뒤에 시작한 포인트는 스스로 들어온다(`Join`). 매 틱 각 포인트의 `Tick`을 부른다. 몬스터를 내는 유일한 곳이다. |
 | `CoverManager` | 엄폐물(`ICover`) 목록. 벽이 스스로 들어오고 나간다(`CoverWall.Join`, 파괴). `TryFindNearest(발, 거리)`가 가장 가까운 벽면(`CoverSpot`)을 준다. 틱은 없다. |
 | `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves` |
 
@@ -95,7 +98,7 @@
 | --- | --- |
 | `GridMotor` | 프로필 하나로 그리드 위를 움직인다: `TryMove`(막히면 X나 Z로 미끄러짐), `Stand`(땅 높이, 세우기), `OpenSpotNear`. `ForMapOf`가 맵과 프로필(`Character`, 없으면 첫 프로필)을 찾고, `Preload`가 Awake에서 뷰를 미리 만든다. |
 | `RouteFollower` | `PlanTo`(A*, 막힌 칸이면 4 m 안 같은 구역의 열린 칸, 없으면 거절과 빨간 고리), `DirectionFrom`(다음 지점 쪽 방향), `Advance(body, distance)`(경로선을 따라 그 거리만큼 걷기, 도착하면 "Arrived."), `ReplanIfBlocked`, `Remaining` |
-| `PlayerMovement` | 이동량을 몸에 적용한다(`IGroundTraveler.Travel`). 경로 중이면 이동량의 길이만큼 경로선을 따라가고(방향은 무시해서 계획한 경로를 벗어나지 않음), 아니면 `GridMotor.TryMove`로 그리드가 허락하는 곳만 간다. 그 뒤 땅에 세운다. 바라보는 방향(`Heading`, `Turn`), 총 반동(`Push`, `Settle`), 실제 지면 속도(`Speed`, `Measure`)도 맡는다. |
+| `PlayerMovement` | 이동량을 몸에 적용한다(`IGroundTraveler.Travel`). 경로 중이면 이동량의 길이만큼 경로선을 따라가고(방향은 무시해서 계획한 경로를 벗어나지 않음), 아니면 `GridMotor.TryMove`로 그리드가 허락하는 곳만 간다. 그 뒤 땅에 세운다. 바라보는 방향(`Heading`, `Turn`, `Settle`), 실제 지면 속도(`Speed`, `Measure`)도 맡는다. 총을 쏴도 몸은 밀리지 않는다. |
 | `ScriptedStride` | `IStride`. 의도한 속도 × dt를 바로 `Travel`로 넘긴다. 캡슐, 루트 모션이 꺼진 모델, 테스트가 쓴다. |
 | `PlayerAim` | 커서 광선이 가리키는 것: 적대 `ITarget`이면 그 가운데, 땅이면 0.5 m 위, 허공이면 광선 위 사거리 너머. `Target`, `Point`, `Yaw` |
 | `PlayerCover` | 엄폐 상태(앉음, 일어남, 없음). 매 프레임 가까운 벽, 원하는 속도, 방아쇠를 받아(`Tick`) 상태를 바꾸고, `Steer`가 엄폐 중의 이동을 벽 따라 옆걸음으로 바꾼다. 아래 [엄폐](#엄폐) 참고. |
@@ -123,8 +126,9 @@
 
 | 컴포넌트 | 맡는 것 | 설정 |
 | --- | --- | --- |
-| `PlayerBody` | 캐릭터 모델(또는 캡슐), Animator 구동, 이동량 공급원(`Stride`) 선택, 총구 섬광, 식생 밀기 | `characterPrefab`, `pushRadius`·`pushStrength`·`pushRecovery` |
+| `PlayerBody` | 캐릭터 모델(또는 캡슐), Animator 구동, 이동량 공급원(`Stride`) 선택, 무기 모델을 손에 들기(`Hold`), 식생 밀기 | `characterPrefab`, `pushRadius`·`pushStrength`·`pushRecovery` |
 | `GameHud` | 화면 왼쪽 위 패널(H). 패널 위 클릭은 월드로 가지 않는다(`Covers`). | `showHud` |
+| `Crosshair` | 커서 대신 그리는 조준 표시(화면 공간, `OnGUI`). 커서 자리에 가운데 점과 네 갈래 틱, 틱 간격 = 최소 5 px + 지금의 흔들림 폭. 흔들리지 않는다(흔들림은 조준선이 보여 준다). 총이 대상을 겨누면 빨강, 장전 중이면 흐림. 커서가 게임 위에 있으면 시스템 커서를 숨기고, HUD 위에서는 다시 보인다. | 틱 길이·두께·최소 간격·색 |
 | `GunSights` | 총 상태 표시: 캐릭터 중심에서 커서 쪽 조준선(대상 위면 끝이 빨강, 25 m), 장전 중에는 조준선을 감추고 발밑에 원형 쿨타이머(반경 0.85 m, 흐린 바탕 고리 위로 노란 호가 화면 위쪽에서 시계 방향으로 참). 선은 플레이어의 자식이라 함께 지워진다. `Refresh(GunSightState)`로 플레이어 없이 테스트한다. | 조준선 길이·폭·색, 링 반경·폭·색 |
 | `PlayerDebugTools` | 경로선과 목적지 고리, G 격자 오버레이, 커서 위치 충격파 | `showGrid`, 반경, 모드, 충격파 세기·반경·속도 |
 | `GameCamera` | 3인칭 궤도 카메라(오른쪽 드래그, 휠). `GameCamera.Follow`가 메인 카메라에 붙이고, 월드 지형(`WorldGround`) 위 0.6 m 아래로는 내려가지 않는다. 테스트는 `Attach`와 `Step(CameraControls, dt)`로 움직인다. | `framing`, `groundClearance` |
@@ -186,43 +190,68 @@
     - `Actions` 레이어의 IK Pass가 호출하는 `OnAnimatorIK`에서 양손 목표를 전달한다. 정지·걷기·달리기 중 발사에 성공하면 `Fire` 상태와 함께 IK가 적용된다. 가슴과 척추는 애니메이션 포즈를 따른다.
     - 처음 `Hold` 자세에서 양손의 위치와 회전을 읽어 조준선 방향에 맞춰 목표를 함께 돌린다. 손 목표가 팔 길이를 벗어나면 두 손의 간격을 유지하며 몸쪽으로 당긴다. 그래도 닿기 어려우면 양쪽 보정 강도를 함께 낮춘다.
     - `PlayerBody`의 `Arm Aim Weight`는 0~1이며 기본값은 1이다. `Fire`에서는 반동을 살리기 위해 설정값의 80%를 적용한다. 엄폐에서 일어서는 동안에도 같은 80%를 적용해, 첫 발 전에 총이 벽 위로 올라온다(`ArmAim.RaisedWeight`). `Hold`로 돌아가는 전환에서 보정이 사라지고, 장전 중이거나 조준점이 없을 때는 보정 강도가 0이다.
-    - `Character.prefab`의 `T-Pose → Arm IK Targets`에서 오른손과 왼손 목표의 로컬 위치·회전을 편집한다. 저장한 값은 Play 모드에서도 적용된다. Scene 뷰 Gizmos에서 오른손은 주황, 왼손은 하늘색이다. Play 모드에서 `Arm Aim → Preview Pose`를 켜면 발사 없이 손 자세를 확인할 수 있다.
-    - 같은 오브젝트 아래의 `Rifle Mockup`은 오른손을 따라가는 시각 모형이다. 사격 중에는 총열의 +Z가 조준 방향으로 돌아가고 양손 목표의 위치 가중치는 최대 1이 된다. 손목 회전에는 사격 클립이 일부 남는다. 모형의 `Muzzle`은 플레이어의 발사 위치다.
+    - `Character.prefab`의 `T-Pose → Arm IK Targets`는 조준을 따라 도는 틀이고, 그 아래 `Right/Left Hand IK Target`이 양손 목표다. 캐릭터는 총을 들고 있지 않다.
+    - **무기 원점 규칙**: 모든 무기 프리팹은 원점(0,0,0)이 오른손 그립이다. 정확히는 손이 권총 손잡이를 쥐었을 때 손목의 IK 지점이다. +Z가 총구 쪽, +Y가 위다. 모델이 다른 축으로 들어오면(K17 FBX는 총구가 −X) 자식 `Model`/메시를 돌리고 옮겨 맞춘다.
+    - 오른손 목표(`Right Hand IK Target`)는 **캐릭터의 것**이다. 무기를 손에 들면(`ArmAim.Hold`) 무기를 틀 안에서 오른손 목표 위치에, 틀과 같은 축으로 붙인다. 그래서 길이와 탄창이 달라도 모든 총이 손의 같은 곳에 온다. 오른손 자세(위치·회전)를 고치려면 `Character.prefab`의 목표를 편집한다.
+    - 왼손은 **무기가** 정한다. 무기의 `Left Hand IK Target`(원점, 즉 오른손 기준 위치·회전)을 틀 안의 왼손 목표로 옮긴다(`ArmIkTargets.GripLeft`). 왼손 위치를 고치려면 무기 프리팹의 이 마커를 편집한다.
+    - Scene 뷰 Gizmos에서 오른손은 주황, 왼손은 하늘색이다. Play 모드에서 `Arm Aim → Preview Pose`를 켜면 발사 없이 손 자세를 확인할 수 있다.
+    - 무기 프리팹: `Assets/Weapons/Prefabs/K17.prefab`(플레이어 기본), `Rifle.prefab`(모형).
+      - K17 원점은 손잡이 가운데(모델 x 0.135)에서 5.3 cm 뒤, 총열 축에서 8.6 cm 아래다(Rifle의 손목·손잡이·총열 관계를 그대로 옮김). 모델은 (0.016, −0.128, 0.188)에 Y 90° 회전.
+      - 같은 관계에서 K17 총구는 (0.009, 0.082, 0.538), 왼손은 총열 덮개 위 (−0.048, 0.032, 0.374)다.
+      - Rifle은 부품 전체를 옛 오른손 목표만큼(−0.207, 0.072, −0.175) 옮겼다. 총구는 (0.009, 0.086, 0.686), 왼손은 (−0.048, 0.008, 0.365)다. 손에 든 모습은 이전과 같다.
+    - 목표는 틀의 자식으로 두고 무기의 자식으로 두지 않는다. 무기는 LateUpdate에서 스스로 손을 따라 움직이므로, 목표가 무기를 따라가면 다음 프레임 IK가 틀어진다.
+    - 무기(`HeldGun`)는 오른손을 따라간다. 조준하지 않을 때는 오른손 뼈의 `Rifle Carry Socket`(캐릭터 쪽 데이터, `ArmAim.carrySocket`) 방향으로 들고, 사격 중에는 총열의 +Z가 조준 방향으로 돌아가며 양손 목표의 위치 가중치는 최대 1이 된다. 손목 회전에는 사격 클립이 일부 남는다.
   - 새 동작(예: 던지기, 근접 공격)은 Actions에 상태와 트리거를 더하고, `PlayerBody`에 트리거를 거는 메서드를 둔다. 다리까지 바꿔야 하는 동작(구르기, 죽음)은 별도 레이어나 Locomotion 쪽 상태로 넣는다.
   - `MainCharacterSetup`은 컨트롤러 에셋을 지우지 않고 비운 뒤 다시 채운다. GUID가 그대로라 프리팹 연결이 유지된다.
   - `Planting Day → Update Main Character Locomotion Clips`는 구르기·사망·엄폐 클립과 관련 상태·전환을 기존 컨트롤러에 갱신한다. 레이어 가중치는 바꾸지 않는다. 이미 설정된 클립은 프레임 범위(예: 구르기 끝 프레임 55)를 유지하고, 새 클립만 전체 길이로 가져온다.
-- 총구: 모델이 있으면 몸체 위 1.4 m, 앞 0.7 m. 캡슐은 1.1 m, 0.45 m.
+- 총구: 손에 든 무기의 `Muzzle`. 무기 모델이 없으면(캡슐, 비휴머노이드) 몸체 위 1.4 m·앞 0.7 m(모델), 1.1 m·0.45 m(캡슐)로 어림한다.
 
 ## 사격
 
 - 왼쪽 클릭(누르고 있으면 총의 연사 속도대로)으로 커서 쪽에 쏜다.
-  - `Player` 인스펙터의 `Muzzle Transform`에 총기의 발사 피벗을 연결한다. 탄은 피벗 위치에서 조준점으로 날아간다. 조준점이 없으면 플레이어 전방으로 쏜다.
-  - 플레이어 프리팹은 `Rifle Mockup/Muzzle`에 연결되어 있다. 해당 오브젝트의 Point Light는 발사에 성공할 때마다 0.055초 켜진다.
+  - `Player` 인스펙터의 `Weapon`에 무기 프리팹(`HeldGun`)을 넣는다. 비우면 모델 없는 기본 총이다. Start에서 `PlayerBody.Hold`가 프리팹을 Instantiate해 손에 들게 한다. `player.Weapon = 다른 프리팹`으로 바꾸면 손의 모델이 바뀌고 탄창이 가득 찬 새 총이 된다.
+  - 무기 프리팹(`HeldGun`)의 필드: `definition`(총 스펙, `GunDefinition`), `bullet`(쏘는 총알 프리팹, `BulletModel`. 비우면 기본 총알), `muzzle`(발사 위치), `leftGrip`(왼손 IK 목표. 오른손은 원점), `muzzleFlash`(Point Light), `flashSeconds`(섬광 시간, 0.055초).
+  - 탄은 무기의 `Muzzle`에서 조준점으로 날아간다. 조준점이 없으면 플레이어 전방으로 쏜다. 발사에 성공할 때마다 `Muzzle`의 Point Light가 켜진다.
+  - 플레이어 쪽 총 상태(런타임 `Gun`, 손에 든 모델, 섬광 틱)는 `PlayerWeapon`(`player.Loadout`)이 갖는다.
   - 커서가 몬스터를 가리키면 몬스터의 가운데를, 땅을 가리키면 땅에서 0.5 m 위를 겨눈다.
   - 허공이면 커서 광선 위, 몸체에서 사거리만큼 떨어진 점을 겨눈다.
+  - **조준 흔들림**(`AimSway`): 커서에서 조금 떨어진 흔들린 점을 겨누고 쏜다. 크로스헤어는 커서에 그대로 있고, 조준선(`GunSights`)이 흔들린 점을 가리킨다. 조준선 방향으로 탄이 간다. 클릭으로 하는 다른 동작(Ctrl+클릭 경로, 충격파)은 원래 커서 자리를 쓴다.
+    - 떠도는 폭 = `moveSway` × (속도 / 최고 달리기 속도)^1.3 × (엄폐 중이면 `coverSteadiness`). 서 있으면 떠돌지 않는다. 펄린 노이즈로 천천히 떠돌고(`wanderFrequency`), 상태가 바뀌면 `followRate`로 따라간다.
+    - 쏠 때마다 총의 `aimKick`만큼 사격선(화면에서 총구 → 커서)에 수직으로, 무작위로 왼쪽이나 오른쪽에 50~100% 크기로 튄다. 사격선을 따라서는 20%만 튄다. 엄폐 중이면 `coverSteadiness`배다. `recovery`/초로 지수 감쇠해 돌아온다.
+    - 화면 위쪽으로 튀게 하지 않는 이유: 카메라가 땅을 내려다보므로 화면 위쪽은 같은 사격선의 더 먼 곳이라 탄 방향이 거의 바뀌지 않는다. 사격선에 수직으로 튀어야 탄이 그만큼 돌아간다.
+    - 커서가 몬스터 위에 있으면 조준점은 몬스터 가운데다(`PlayerAim`). 흔들린 크로스헤어가 몬스터 실루엣 안에 있는 동안은 탄이 모두 가운데로 간다.
+    - 단위는 화면 높이의 비율이다(1080p에서 0.01 ≈ 11 px). 기본값(`Player`의 `Aim Sway`): `moveSway` 0.045(달리기 최고 ≈50 px), `coverSteadiness` 0.35, `recovery` 7, `wanderFrequency` 0.9 Hz, `followRate` 6.
+    - 그래서 서 있으면 반동만 있고, 걷기 < 달리기 순으로 흔들리며, 엄폐 중에는 덜 흔들린다. 연사하면 탄이 사격선 좌우로 퍼진다.
+    - HUD에 `Aim: sway … px · kick … px · braced`가 나온다.
   - 조준선의 기준점은 캐릭터 중심축의 총구 높이다. 조준점 방향으로 1 m 떨어진 지점부터 선을 그리며, 간격은 `GunSights`의 `Guide Start Offset`으로 조정한다. 몬스터를 가리키면 끝이 빨개진다.
-- **총**: 플레이어와 포탑(앞으로 몬스터도)은 같은 총 에셋을 든다. 에셋은 `Assets/Map Resources/Guns/`에 있다.
+- **총**: 플레이어(무기 프리팹을 거쳐)와 포탑, 로봇은 같은 총 에셋을 든다. 에셋은 `Assets/Map Resources/Guns/`에 있다. 무엇을 쏘는지는 총 에셋이 아니라 든 쪽이 고른다: 무기 프리팹(`HeldGun.bullet`), 포탑(`Turret.bullet`), 로봇(`RobotSphereEnemy.bullet`)의 인스펙터에 총알 프리팹을 넣는다. 비우면 기본 총알이다.
   - 아래 이름은 인스펙터의 직렬화 필드다. 필드는 `private`이고 코드는 같은 이름의 대문자 프로퍼티(`MagazineSize`, `FireShock` 등)로 읽는다. 게임 코드는 공유 에셋을 고치지 않는다.
   - `FoliageShock`은 값이다. 바꾸려면 새로 만든다(`shock.WithOffset(offset)`).
   - `GunDefinition`(메뉴 Planting Day/Gun)
-    1. 탄: `projectile`(`ProjectileDefinition`). 비우면 기본 총알(데미지 1, 관통 0).
-    2. 연사: `roundsPerMinute`.
-    3. 충격파: `fireShock`(세기·반경·속도·감쇠·오프셋). 한 발마다 총구 끝에서 시작한다. `offset`은 사격 방향 기준(x 오른쪽, y 위, z 총열 앞쪽) 미터로 시작점을 옮긴다. 동시에 4개까지라 새 충격파가 가장 오래된 것을 밀어낸다.
-    4. 반동: 쏠 때마다 사수를 발사 반대쪽 수평으로 `kickback` m/s만큼 민다. 플레이어는 초당 10배 비율로 줄며 그리드가 허락하는 만큼만 밀린다(경로 이동 중에는 밀리지 않음). 포탑은 무시한다. 탄 퍼짐은 없다.
-    5. 무게: `weight` kg. 이동 속도 × `1 − 0.04·kg`(최소 0.4), 회전 속도 × `1 / (1 + 0.05·kg)`.
-    6. 탄창: `magazineSize`발(0이면 탄창 없음, 무한), `reloadSeconds`초 장전.
+    1. 연사: `roundsPerMinute`.
+    2. 충격파: `fireShock`(세기·반경·속도·감쇠·오프셋·유지). 한 발마다 총구 끝에서 시작한다. `offset`은 사격 방향 기준(x 오른쪽, y 위, z 총열 앞쪽) 미터로 시작점을 옮긴다. 동시에 4개까지이고, 자리가 차면 가장 먼저 끝날 충격파를 밀어낸다.
+       - `hold`(초, 기본 0): 쏜 뒤 풀이 처음 눕는 자세에서 머무는 시간. 연사 간격보다 길게 두면, 연사하는 동안 새 충격파를 만들지 않고 하나를 이어 가며(시작점은 가장 최근 발로 옮김) 풀이 누운 채로 있다. 사격이 멈추면 한 번 되튀며 일어난다. 눌린 동안에는 잎 떨림이 커지지 않고 오히려 줄어든다. 0이면 발마다 따로 흔들린다.
+    3. 반동과 퍼짐: 사수를 밀지 않는다. 플레이어의 조준은 `aimKick`(화면 높이 비율, 0.015 ≈ 16 px)만큼 사격선 좌우로 튄다(조준 흔들림 참고). 포탑과 로봇은 `aimKick`을 쓰지 않는다. `spread`(도, 0~30)는 탄 퍼짐이다. 탄마다 조준에서 최대 그 각도까지, 원뿔 단면 위 고른 분포로 무작위로 벗어난다(`Gun.Scatter`). 0이면 조준 그대로 날아간다. 모든 사수에 같이 적용된다.
+    4. 무게: `weight` kg. 이동 속도 × `1 − 0.04·kg`(최소 0.4), 회전 속도 × `1 / (1 + 0.05·kg)`.
+    5. 탄창: `magazineSize`발(0이면 탄창 없음, 무한), `reloadSeconds`초 장전.
        - 마지막 발을 쏘면 바로 장전을 시작한다. 빈 탄창으로 방아쇠를 당겨도 장전을 시작한다.
        - R로 언제든 장전한다. 탄창이 가득 찼거나 이미 장전 중이면 무시한다.
        - 장전 중에는 쏘지 못한다. 끝나면 탄창이 가득 찬다.
-       - `Gun.ReloadStarted(seconds)`와 `ReloadFinished` 이벤트. 플레이어는 시작 이벤트로 장전 애니메이션을 튼다.
-  - `ProjectileDefinition`(메뉴 Planting Day/Projectile): `damage`, `penetration`, `penetrationDamageKeep`, `speed`, `range`, 겉모습(`emission`, `trailColor`, `trailTime` 0.06초, `trailWidth` 0.028 m, `size`, 몸체 두께 `bodyWidth` 0.035 m. 몸체 길이는 0.6 m × `size`, 궤적 길이는 속도 × `trailTime`), 착탄 충격파 `impactShock`, 근처 몬스터를 놀라게 하는 `startleRadius`.
-  - 런타임: 사수는 `IGunHolder`(`transform`, `ApplyRecoil`)를 구현하고, `Gun`을 들고 매 프레임 `Tick`, 쏠 때 `TryFire(world, muzzle, aim)`을 부른다. `Gun`이 연사 간격, 탄창과 장전, 밀림을 처리하고 `world.Projectiles.Fire`에 총알을 넘긴다. `Ammo`, `Reloading`, `ReloadProgress`로 상태를 읽는다.
-  - 기본 에셋: Rifle(Rifle Bullet, 500 rpm, 충격파 5·2 m·45 m/s, 밀림 0.35 m/s, 4 kg, 탄창 30발·장전 2.2초), Turret MG(탄창 없음, Heavy Bullet: 데미지 2·관통 1·감쇠 0.6·60 m/s·80 m, 200 rpm, 밀림 0, 15 kg).
+       - `Gun.ReloadStarted(seconds)`와 `ReloadFinished` 이벤트. 플레이어는 시작 이벤트로 장전 애니메이션을 튼다. 마지막 탄이 장전을 시작하면 그 발의 사격 자세(Fire 트리거)는 걸지 않는다. Actions 레이어의 Any State → Fire 전이가 장전 클립을 끊기 때문이다(`PlayerBody.FireRestartsPose`).
+  - 총알 프리팹(`BulletModel`, `Assets/Weapons/Bullets/`): 겉모습과 탄 스펙 참조를 갖는다. 프리팹은 +Z가 나는 방향이고 콜라이더를 두지 않는다(있으면 복사본에서 끈다).
+    - `definition`: 탄 스펙(`ProjectileDefinition`). 비우면 기본 탄(데미지 1, 관통 0, 45 m/s, 70 m).
+    - `body`: 몸체 렌더러. 착탄하면 숨는다.
+    - `trail`: `TrailRenderer`. 머티리얼, 폭, `Time`(궤적이 남는 시간, 궤적 길이는 속도 × Time)을 프리팹에서 정한다. 착탄 뒤 `Time`만큼 남았다가 풀로 돌아간다.
+    - `sparkColor`: 맞힌 자리 불꽃의 HDR 색.
+    - 기본 프리팹: Rifle Bullet(몸체 0.035 × 0.6 m, 트레일 0.028 m·0.06초, 주황), Heavy Bullet(몸체 0.046 × 0.78 m, 트레일 0.052 m·0.06초, 진한 주황). 몸체는 Lit에 HDR emission(`… Body.mat`), 트레일은 가산 혼합 URP Particles/Unlit(`… Trail.mat`)이다. `BulletModel.Create`로 같은 모양을 코드로 만들 수 있다.
+  - `ProjectileDefinition`(메뉴 Planting Day/Projectile): `damage`, `penetration`, `penetrationDamageKeep`, `speed`, `range`, 착탄 충격파 `impactShock`, 근처 몬스터를 놀라게 하는 `startleRadius`. 겉모습은 갖지 않는다.
+  - 런타임: 사수는 `IGunHolder`(`transform`)를 구현하고, `Gun`(총 스펙과 총알 프리팹, `new Gun(definition, holder, bullet)`)을 들고 매 프레임 `Tick`, 쏠 때 `TryFire(world, muzzle, aim)`을 부른다. `Gun`이 연사 간격, 탄창과 장전을 처리하고 `world.Projectiles.Fire`에 총알을 넘긴다. `Ammo`, `Reloading`, `ReloadProgress`로 상태를 읽는다.
+  - 기본 에셋: Rifle(500 rpm, 충격파 5·2 m·45 m/s, 조준 반동 0.015, 퍼짐 0, 4 kg, 탄창 30발·장전 2.2초), Turret MG(탄창 없음, 1000 rpm, 충격파 5·10 m·45 m/s·감쇠 0.5·유지 0.45초, 퍼짐 3°(20 m에서 약 1 m, 50 m에서 약 2.6 m), 15 kg). Robot Blaster는 퍼짐 0. 탄 스펙: Rifle Bullet(데미지 1, 45 m/s, 70 m), Heavy Bullet(데미지 2·관통 1·감쇠 0.6·60 m/s·80 m). 연결: K17·Rifle 무기 프리팹과 로봇은 Rifle Bullet, Hillside의 House Turret은 Heavy Bullet.
 - **비행**: 총알(`Bullet`)은 매 틱 스스로 이동 구간을 레이캐스트해 가까운 것부터 본다. 맞힘과 빗나감은 `ProjectileManager`에 알린다.
   - 사수 자신의 콜라이더, 이미 맞힌 대상, 같은 팀은 건너뛴다.
   - 다른 팀의 살아 있는 `IDamageable`은 데미지를 받는다. 관통이 남아 있으면 데미지가 줄어든 채로 지나간다.
   - 그 밖의 것(지형·건물·포탑)에서는 관통과 상관없이 멈추고, `startleRadius` 안의 몬스터를 1.5초 달아나게 하며, 작은 착탄 충격파를 낸다(0.25초에 한 번).
-- **겉모습**: 총알은 Lit 머티리얼에 HDR emission이라 블룸이 걸린다. 가산 혼합 트레일이 남고, 트레일이 다 사라진 뒤 풀로 돌아간다. 머티리얼은 탄 에셋마다 한 번 만든다. 카메라는 포스트 프로세싱을 켠다.
+- **겉모습**: 한 발마다 총알 프리팹의 복사본이 날아간다. 복사본은 `Projectiles` 루트 아래에 프리팹별 풀로 다시 쓴다. 기본 프리팹의 몸체는 HDR emission이라 블룸이 걸린다. 불꽃 머티리얼은 프리팹마다 한 번 만든다. 프리팹이 없을 때의 기본 총알(`ProjectileManager.DefaultBullet`)은 월드가 코드로 한 번 만든다. 카메라는 포스트 프로세싱을 켠다.
 
 ## 엄폐
 
@@ -265,22 +294,42 @@
   - 모양 `shapes`(큐브·구·실린더·캡슐 중 무작위), 크기 `size`(0.8~1.2), 무작위 색의 채도·밝기
   - 드롭: `drops`(ItemDefinition 목록, 가중치로 고름. 비면 기본 Coin), `dropsPerKill`(2~4, 0·0이면 없음)
   - 에셋: `Assets/Map Resources/Monsters/Test Shape.asset`(Coin, Gem, Capsule Cell, 2~4개, 체력 4)
-- 생성: 플레이어와 같은 연결 구역의 열린 칸에 `spawnDistance`만큼 떨어져 난다.
-- 기본 `Game World.prefab`은 `Robot Sphere`를 8기 생성한다. 프리팹은 가져온 `robotSphere` 모델과 로봇 전용 Animator, 콜라이더, 블래스터를 사용한다.
+- 생성: 스폰 포인트의 영역 안 열린 칸에서만 난다(스폰 포인트 참고). 스폰 포인트가 없는 씬에는 몬스터가 없다.
+- 기본 `Game World.prefab`의 몬스터 종류는 `Robot Sphere`다. 프리팹은 가져온 `robotSphere` 모델과 로봇 전용 Animator, 콜라이더, 블래스터를 사용한다.
 - G 길찾기 그리드의 Blocking 모드에서는 살아 있는 몬스터의 위치가 호박색 칸으로 표시된다. 표시는 이동을 따라가며, 죽으면 사라지고 리스폰 위치에 다시 나타난다. 몬스터 위치는 통행 가능한 표식으로 등록한다.
 - 로봇은 `homePlacement`에 설정된 집의 출입구 앞까지 Character 그리드 경로를 따라간다. Hillside의 목적지는 `Foremans Cottage`다. 멀리서는 접고 굴러가며, 플레이어가 가까워지면 펼쳐서 걷거나 대기한다. 총구는 이동과 별도로 플레이어를 추적하며 벽에 가려져 있으면 발사하지 않는다.
 - 로봇의 탄이 플레이어에게 닿으면 피격 이펙트가 발생한다. 씬의 일반 트리거는 탄이 통과한다.
 - `Test Shape`는 기본 대체 몬스터로 사용할 수 있다. 그리드 위에서 임의의 열린 지점으로 걸어가며, 맞으면 하얗게 번쩍이고 찌그러진 뒤 쏜 쪽 반대로 달아난다.
-- 죽으면: 처치 수와 `Killed` 이벤트, 조각 10개와 불꽃, 드롭. 3초 뒤 다른 자리에서 되살아난다.
+- 죽으면: 처치 수와 `Killed` 이벤트, 조각 10개와 불꽃, 드롭. 스폰 포인트가 자기 간격대로 영역 안에서 되살린다. 포인트가 없는 몬스터(테스트)는 죽은 채로 남는다.
+
+## 스폰 포인트
+
+맵에 놓아 "어디에서, 무엇이, 얼마나 자주" 나올지 정한다.
+
+- **배치**: Hierarchy의 GameObject → Planting Day → Monster Spawn Point. Scene 뷰 가운데 아래 지면에 생기고, 선택한 오브젝트가 있으면 그 자식이 된다. Undo된다.
+- **영역**: 오브젝트 위치가 중심인 사각형(`size`, m. x는 가로, y는 오브젝트 정면 방향). 오브젝트의 Y 회전을 따른다. 선택하면 Scene 뷰에서 네 변의 점을 끌어 크기를 바꾼다(반대쪽 변은 고정되고 오브젝트가 새 중심으로 옮겨진다).
+- **기즈모**: 모든 포인트가 주황 외곽선, 옅은 면(클릭하면 선택), 정면 화살표, 이름·종류·빈도 라벨을 그린다. 선택하면 면이 진해지고 활성 반경 원이 보인다. Play 중에는 라벨에 살아 있는 수와 낸 수가 붙는다. Scene 뷰의 Gizmos 토글이 켜져 있어야 보인다.
+- **인스펙터**(`MonsterSpawnPoint`)
+  - `kinds`: `MonsterDefinition`과 가중치(2는 1보다 두 배 자주). 비면 Game World의 Monster Settings 종류. 가중치가 모두 0이면 같은 확률.
+  - `initialCount`(2): 처음 활성이 될 때 한 번에 내는 수. `maxAlive`를 넘지 못한다.
+  - `interval`(5초): 살아 있는 수가 `maxAlive`보다 적은 동안 한 마리씩 내는 간격. 자리가 빈 순간부터 센다.
+  - `maxAlive`(4): 이 포인트의 몬스터가 동시에 살아 있을 수 있는 수.
+  - `totalLimit`(0): 이 포인트가 내는 총 수(되살림 포함). 0이면 무제한.
+  - `activationRadius`(0): 플레이어가 이 거리(수평) 안에 있을 때만 내고 시계도 흐른다. 0이면 항상.
+- **위치**: 영역 안 무작위 점 중 `WorldGround.IsWalkable`인 곳(최대 12번 시도), 높이는 땅 높이. 못 찾으면 다음 틱에 다시 한다.
+- **되살림**: 포인트가 낸 몬스터는 `Monster.Spawner`에 포인트를 기억한다. 죽어도 월드가 되살리지 않는다. 포인트가 간격이 되면 같은 종류의 죽은 몸을 영역 안 새 자리에서 `Respawn`하고, 없으면 새로 만든다.
+- **Game World와의 관계**: 월드는 몬스터를 스스로 내지 않는다. 스폰 포인트가 유일한 몬스터 출처이고, 포인트에 종류가 없으면 Game World의 `kinds`에서 고른다.
+- **구조**: 빈도 규칙은 `SpawnSchedule`(장치·시간 없이 `Tick(dt, 살아 있는 수, 활성)` → 낼 수, `Record(낸 수)`), 영역 계산은 `SpawnArea`, 가중치 선택은 `SpawnKind.Pick(kinds, roll)`이다. 기즈모와 핸들은 `PWTA.Game.Editor`의 `MonsterSpawnPointEditor`에 있다.
+- 설정은 포인트마다 다르므로 ScriptableObject 정의가 아니라 씬 컴포넌트의 직렬화 필드다(`Turret`, `CoverWall`과 같음). 런타임 상태는 포인트 안의 `SpawnSchedule`과 몬스터 목록이다.
 
 ## 포탑
 
 - `Turret`: 씬에 놓는 고정 포탑이다. 월드가 시작할 때 씬의 포탑을 등록하고, 뒤에 시작한 포탑은 스스로 들어온다. `TurretManager`가 틱한다.
-- Hillside에는 Foremans Cottage 동쪽 3 m에 "House Turret"이 있다(70.25, 8.87, 113.25). 머리 높이 4.2 m(`Create(…, mountHeight)`), Turret MG.
+- Hillside에는 Foremans Cottage 동쪽 3 m에 "House Turret"이 있다(70.25, 8.87, 113.25). 머리 높이 4.2 m(`Create(…, mountHeight)`), Turret MG, 총알 Heavy Bullet.
 - 대상: `World.CollectTargets(Team.Player)`가 준 적대 `ITarget` 중 땅 위 거리 `range`(50 m) 안에서 살아 있고 보이는 가장 가까운 것(지금은 몬스터). 죽거나, 범위를 벗어나거나, 가려질 때까지 쫓는다. 보인다는 것은 총구에서 대상 가운데로 쏜 레이캐스트에 자기 콜라이더를 빼고 처음 걸리는 것이 그 대상이라는 뜻이다.
 - 처치 기록: 월드가 `IKillCredit.CreditKill`로 알려 준다(`Kills`).
 - 조준: 머리(yaw)와 총열(pitch, −35~45°)을 초당 180° × 총 무게 비율로 돌린다. 몬스터 속도로 앞선 지점을 겨눈다. 총열이 닿지 않는 각도의 몬스터는 고르지 않는다.
-- 사격: 겨눈 곳에서 2° 안이면 총의 연사 속도로 쏜다. 대상이 없으면 머리가 천천히 돈다.
+- 사격: 겨눈 곳에서 2° 안이면 총의 연사 속도로 쏜다. 탄은 총의 `spread`만큼 퍼진다(Turret MG 3°). 대상이 없으면 머리가 천천히 돈다.
 - `MapNavActor`가 Play에서 포탑을 그리드에 올려, 몸체와 몬스터가 포탑을 돌아간다.
 
 ## 아이템
@@ -304,8 +353,8 @@
 
 ## 프리팹과 씬
 
-- `Assets/Characters/Prefab/PlayerCharacter.prefab`에는 `Player`(총 Rifle, 총구 Transform, 자석 3.5 m), `PlayerBody`(중첩된 Character 프리팹), `GameHud`, `PlayerDebugTools`, `GunSights`가 있다. `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
-- `Assets/Map Resources/Game World.prefab`: `GameWorld`(Robot Sphere 8기, 집 배치 이름 `Foremans Cottage`).
+- `Assets/Characters/Prefab/PlayerCharacter.prefab`에는 `Player`(무기 `Assets/Weapons/Prefabs/K17.prefab`, 자석 3.5 m), `PlayerBody`(중첩된 Character 프리팹), `GameHud`, `PlayerDebugTools`, `GunSights`가 있다. `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
+- `Assets/Map Resources/Game World.prefab`: `GameWorld`(몬스터 종류 Robot Sphere, 집 배치 이름 `Foremans Cottage`).
 - `Assets/Map Resources/Cover Wall.prefab`: 엄폐 벽(`CoverWall`, 박스 콜라이더, `MapNavActor`). Hillside 맵 루트의 `Cover Walls` 아래에 4개가 있다.
 - `map_add_play_tester`(`MapPlayTestAuthoring.Place`)는 맵 아래에 플레이어가 없으면 Player 프리팹 인스턴스를 놓고, 씬에 Game World가 없으면 Game World 프리팹 인스턴스를 놓는다(`EnsureGameWorld`). 프리팹이 없으면 빈 오브젝트에 컴포넌트를 붙인다.
 - 모든 맵에 적용할 설정은 프리팹을, 한 맵만 다르게 할 설정은 인스턴스 오버라이드를 고친다.
@@ -326,8 +375,12 @@
 
 - `GameWorldTests`: 관리자 순서와 `Get<T>`, 종료 정리, 같은 팀 통과, 몬스터 종류별 드롭, 수집기별 자석, 포탑 처치 기록
 - `GroundProbeTests`: 메모리에 만든 지형에서 경사, 가장 강한 레이어와 비중, 지형 밖, 지형 없는 맵
-- `PlayerPartsTests`: 조준(적대 대상 잠금, 땅 0.5 m, 허공, 커서 없음), `CollectTargets`(살아 있고 활성인 적대 대상만), 처치 알림(`IKillCredit`), `RouteFollower`(벽 돌아가기, 막힌 칸 대체, 닿을 수 없는 곳 거절. 평지 테스트 맵)
-- `PlayerMovementTests`: `ScriptedStride`(의도한 속도 × dt, 높이 버림, 정지 시 이동 없음), `PlayerMovement`(벽 앞에서 멈춤, 경로 중에는 옆으로 가는 이동량도 경로선을 따라 도착, 반동 밀림), `RootMotionAim`(거리는 루트 모션, 방향은 의도, 서 있을 때는 클립 그대로). `RootMotionStride`는 Animator가 있어야 해서 Play 모드에서 확인한다.
-- `CoverTests`: 벽 외곽의 가장 가까운 면(회전, 모서리, 안쪽), 엄폐 들어가기·벽을 향한 방향과 왼쪽 걷기의 45° 회전·벽 따라 걷기·내적 0.42/0.57 경계·구르기와 경로에서 풀림, 장전 중 Actions 가중치, 방아쇠로 일어서기·0.2초 뒤 사격 가능·0.6초 뒤 다시 앉기, 일어서는 동안의 양손 자세 가중치, 월드의 가장 가까운 벽 찾기(중복 없음, 파괴된 벽 빠짐, 종료 시 비움)
-- `GunTests`(탄창: 빈 탄창 자동 장전·장전 중 사격 불가·수동 장전 조건·탄창 없는 총), `ItemTests`, `TurretTests`
-- `MonsterTests`: 평지 테스트 맵(`MapTestMaps.WithFlatMap`)에서 생성·배회·피격·부활. 이 맵을 만드는 테스트는 에디터 GPU 오류를 낸 적이 있어, 씬을 저장한 뒤 돌린다.
+- `PlayerPartsTests`: 조준(적대 대상 잠금, 땅 0.5 m, 허공, 커서 없음), `CollectTargets`(살아 있고 활성인 적대 대상만), 처치 알림(`IKillCredit`), `RouteFollower`(벽 돌아가기, 막힌 칸 대체, 닿을 수 없는 곳 거절. 평지 테스트 맵), 플레이어 프리팹의 무기(K17.prefab, 스펙, 꺼진 섬광, 캐릭터에 총 없음), 무기 섬광 시간
+- `HeldGunTests`: 왼손 목표 = 오른손 목표 + 무기 왼손 그립(오른손 목표는 그대로), Rifle·K17 각각 틀을 돌려도 원점이 오른손에·왼손 그립이 왼손 목표에 붙고 총열이 조준을 따름, 두 무기가 원점 규칙을 지킴(총구 +Z 앞·손 축 위, 왼손이 앞, 개머리판이 뒤, 손잡이가 원점 아래, 꺼진 섬광), `PlayerWeapon`이 프리팹 스펙으로 총을 만듦(없으면 기본 총, 교체하면 새 총)
+- `PlayerMovementTests`: `ScriptedStride`(의도한 속도 × dt, 높이 버림, 정지 시 이동 없음), `PlayerMovement`(벽 앞에서 멈춤, 경로 중에는 옆으로 가는 이동량도 경로선을 따라 도착), `RootMotionAim`(거리는 루트 모션, 방향은 의도, 서 있을 때는 클립 그대로). `RootMotionStride`는 Animator가 있어야 해서 Play 모드에서 확인한다.
+- `CoverTests`: 벽 외곽의 가장 가까운 면(회전, 모서리, 안쪽), 엄폐 들어가기·벽을 향한 방향과 왼쪽 걷기의 45° 회전·벽 따라 걷기·내적 0.42/0.57 경계·구르기와 경로에서 풀림, 장전 중 Actions 가중치, 장전 중에는 사격 자세를 다시 걸지 않음, 방아쇠로 일어서기·0.2초 뒤 사격 가능·0.6초 뒤 다시 앉기, 일어서는 동안의 양손 자세 가중치, 월드의 가장 가까운 벽 찾기(중복 없음, 파괴된 벽 빠짐, 종료 시 비움)
+- `AimSwayTests`: 서 있으면 떠돌지 않음, 걷기가 달리기보다 훨씬 안정, 엄폐 중 감소, 반동이 사격선 좌우(양쪽 모두)로 튀고 1초 뒤 5% 미만, 내려다보는 카메라에서 반동이 탄의 수평 각도를 1° 넘게 바꿈(화면 위쪽 반동은 0.01° 미만), 엄폐 중 반동 감소, 오프셋이 폭 + 반동을 넘지 않고 시드가 같으면 같음, 화면 크기 비례, 기본 `aimKick`, 크로스헤어 틱 배치
+- `GunTests`(탄창: 빈 탄창 자동 장전·장전 중 사격 불가·수동 장전 조건·탄창 없는 총, 퍼짐: 0이면 그대로·원뿔 안·가장자리까지·사방으로·수직 조준, 에셋별 퍼짐 값), `ItemTests`, `TurretTests`
+- `BulletTests`: 한 발마다 프리팹 복사본이 날아감(+Z가 비행 방향, 착탄하면 몸체가 숨고 트레일이 사라지면 풀로), 프리팹별 풀 재사용, 프리팹이 없으면 기본 총알, 총·포탑·무기 프리팹이 고른 총알을 쏨, 무기·로봇 프리팹과 총알 프리팹 에셋 연결
+- `SpawnPointTests`: `SpawnSchedule`(시작 수가 최대·한도로 잘림, 간격마다 한 마리, 꽉 차거나 비활성이면 시계 멈춤, 자리를 못 찾으면 다시, 총 한도), `SpawnArea`(회전된 사각형 안의 점, 모서리), `SpawnKind.Pick`(가중치 경계, 빈 항목·가중치 0), 평지 월드에서 시작 수만큼 영역 안에 스폰·`Spawner` 설정, 죽은 몬스터를 월드가 아니라 포인트가 간격 뒤 같은 몸으로 되살림·최대 수, 활성 반경, 파괴되면 빠짐·월드는 스스로 몬스터를 내지 않음
+- `MonsterTests`: 평지 테스트 맵(`MapTestMaps.WithFlatMap`)에서 배회, 피격, 죽은 뒤 그대로 남음, `Respawn` 뒤 그리드 표식 복구. 이 맵을 만드는 테스트는 에디터 GPU 오류를 낸 적이 있어, 씬을 저장한 뒤 돌린다.

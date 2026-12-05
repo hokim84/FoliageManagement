@@ -16,6 +16,7 @@ namespace PWTA.Game
         [SerializeField] private CapsuleCollider hitbox;
         [SerializeField] private Transform blaster, barrel, muzzle;
         [SerializeField] private GunDefinition gunDefinition;
+        [SerializeField, Tooltip("The bullet prefab its blaster fires. Empty: a default bullet.")] private BulletModel bullet;
         [SerializeField, Min(1)] private float attackRange = 28;
         [SerializeField, Min(0.1f)] private float rollSpeed = 4.5f;
 
@@ -32,7 +33,6 @@ namespace PWTA.Game
         public int Shots => gun?.Shots ?? 0;
         internal override Vector3 Center => hitbox.transform.TransformPoint(hitbox.center);
         Transform IGunHolder.transform => owner.transform;
-        void IGunHolder.ApplyRecoil(Vector3 push) { }
 
         internal override void Bind(Monster monster)
         {
@@ -46,7 +46,7 @@ namespace PWTA.Game
 
         internal override void Revive()
         {
-            gun = new Gun(gunDefinition, this);
+            gun = new Gun(gunDefinition, this, bullet);
             route.Clear();
             replanAt = 0;
             traveling = rollRequested = false;

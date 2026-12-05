@@ -163,7 +163,9 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - **Import**는 터레인 나무를 같은 위치의 프리팹 오브젝트로 되돌린다.
 - **흔들림(BotD/Lit 바람 코드)**: 바람 외에 두 가지가 식생을 기울인다. 레이어 렌더러, 프리팹 오브젝트, 터레인 나무 모두 같은 머티리얼로 반응한다.
   - 두 효과의 상태는 씬마다 `FoliageEffects` 컴포넌트가 갖는다. `FoliageEffects.For(scene)`가 씬 루트에서 찾고, 없으면 숨은 오브젝트(저장하지 않음)로 만든다. 셰이더 전역값은 활성 씬의 것만 카메라 렌더 직전에 올린다. 정적 상태는 없다.
-  - 충격파 `FoliageEffects.For(scene).Shockwaves.Trigger`: 동시에 4개. 새 충격파가 가장 오래된 것을 밀어낸다. 종류별 반응은 Shock Amplitude / Damping / Frequency Scale.
+  - 충격파 `FoliageEffects.For(scene).Shockwaves.Trigger`: 동시에 4개. 자리가 차면 가장 먼저 끝날 충격파를 밀어낸다. 종류별 반응은 Shock Amplitude / Damping / Frequency Scale.
+    - `hold`(초): 식물을 첫 기울기(진동의 1/4 주기)에서 그만큼 붙잡는다. 같은 설정의 충격파가 유지 시간 안에 다시 오면 새로 만들지 않고 기존 것의 시작점을 옮기고 유지를 늘린다(연사). 유지가 끝나면 그 자리에서 이어 감쇠 진동한다. 셰이더(`GetShockwave`)와 C#(`FoliageShockwaves.PlantTime`)이 같은 식을 쓴다.
+    - 붙잡힌 부분은 잎 떨림 증폭(`ShockwaveFlutterBoost`)에서 빼고, 눌린 만큼 떨림을 줄인다.
   - 밀어내기 `FoliageInteractor` 컴포넌트: 오브젝트와 지나온 경로 주변의 식생이 거리에 따라 점점 기울고, 지나간 자리는 `recovery`초에 걸쳐 선다.
     - 경로는 선분으로 보낸다(`FoliageEffects.Interaction`, 셰이더 슬롯 16개). 인터랙터는 켜질 때 자기 씬의 효과에 등록한다.
     - 바깥쪽 기울기는 중심선 0 → 반경 40%에서 최대 → 반경 끝 0이다. 중심선 근처는 진행 방향으로 눕는다.

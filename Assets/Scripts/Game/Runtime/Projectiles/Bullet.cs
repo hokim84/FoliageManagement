@@ -3,36 +3,22 @@ using UnityEngine;
 
 namespace PWTA.Game
 {
-    /// <summary>The materials of one kind of round: its body, its trail and its sparks (made once per projectile asset).</summary>
-    public sealed class ProjectileLook
-    {
-        public ProjectileLook(Material bullet, Material trail, Material spark)
-        {
-            Bullet = bullet;
-            Trail = trail;
-            Spark = spark;
-        }
-
-        public Material Bullet { get; }
-        public Material Trail { get; }
-        public Material Spark { get; }
-    }
-
     /// <summary>
     /// One round. It flies straight, raycasting each step nearest first: an <see cref="IDamageable"/> of a hostile team
     /// takes damage and the round passes through while it has penetration left; the shooter's own colliders and its own
     /// team are passed without harm; anything else (ground, walls, turrets) stops it. It tells its
-    /// <see cref="ProjectileManager"/> about each hit and miss. A spent round keeps its trail until it has faded.
+    /// <see cref="ProjectileManager"/> about each hit and miss. It shows itself with a copy of its bullet prefab
+    /// (<see cref="BulletModel"/>); a spent round hides its body but keeps its trail until it has faded.
     /// </summary>
     public sealed class Bullet
     {
         private readonly ProjectileManager owner;
         private readonly Transform view;
-        private readonly MeshRenderer mesh;
+        private readonly Renderer body;
         private readonly TrailRenderer trail;
+        private readonly float trailTime;
         // Targets it already hit, so a pierced one is not hit twice.
         private readonly List<IDamageable> struck = new List<IDamageable>();
-        private ProjectileLook look;
         private Vector3 position, velocity;
         private float travelled, fadeUntil, damage;
         private int pierceLeft;
@@ -41,46 +27,51 @@ namespace PWTA.Game
         private Team team;
         private Vector3 shooterPosition;
 
-        public Bullet(ProjectileManager owner, Transform bulletView, TrailRenderer bulletTrail)
+        /// <param name="template">The bullet prefab (or the default bullet) <paramref name="copy"/> was made from.</param>
+        /// <param name="copy">This round's own copy of the prefab, which it moves and shows.</param>
+        /// <param name="spark">The material of the sparks where it hits.</param>
+        public Bullet(ProjectileManager owner, BulletModel template, BulletModel copy, Material spark)
         {
             this.owner = owner;
-            view = bulletView;
-            mesh = bulletView.GetComponent<MeshRenderer>();
-            trail = bulletTrail;
+            Template = template;
+            Projectile = template.Definition;
+            Spark = spark;
+            view = copy.transform;
+            body = copy.Body;
+            trail = copy.Trail;
+            trailTime = copy.TrailTime;
         }
 
-        public ProjectileDefinition Projectile { get; private set; }
+        /// <summary>The bullet prefab it was made from (its pool).</summary>
+        public BulletModel Template { get; }
+        public ProjectileDefinition Projectile { get; }
+        public Material Spark { get; }
         public Vector3 Position => position;
 
         /// <summary>
         /// Sends the round from <paramref name="origin"/> along <paramref name="direction"/> for <paramref name="firedBy"/>
         /// (null: nobody), who stood at <paramref name="firedFrom"/>.
         /// </summary>
-        public void Launch(ProjectileDefinition projectile, ProjectileLook roundLook, Vector3 origin, Vector3 direction,
-            Transform firedBy, Vector3 firedFrom)
+        public void Launch(Vector3 origin, Vector3 direction, Transform firedBy, Vector3 firedFrom)
         {
-            Projectile = projectile;
-            look = roundLook;
-            velocity = direction.normalized * projectile.Speed;
+            velocity = direction.normalized * Projectile.Speed;
             position = origin;
             travelled = 0;
-            damage = projectile.Damage;
-            pierceLeft = projectile.Penetration;
+            damage = Projectile.Damage;
+            pierceLeft = Projectile.Penetration;
             struck.Clear();
             shooter = firedBy;
             team = GameEntity.TeamOf(firedBy);
             shooterPosition = firedFrom;
-            view.SetPositionAndRotation(origin, Quaternion.LookRotation(velocity) * Quaternion.Euler(90, 0, 0));
-            // The capsule mesh is 1 m across and 2 m long: the body is BodyWidth across and 0.6 m long at size 1.
-            view.localScale = new Vector3(projectile.BodyWidth, 0.3f, projectile.BodyWidth) * projectile.Size;
-            mesh.sharedMaterial = look.Bullet;
-            mesh.enabled = true;
+            view.SetPositionAndRotation(origin, Quaternion.LookRotation(velocity));
+            if (body != null)
+                body.enabled = true;
             view.gameObject.SetActive(true);
-            trail.sharedMaterial = look.Trail;
-            trail.time = projectile.TrailTime;
-            trail.widthMultiplier = projectile.TrailWidth * projectile.Size;
-            trail.Clear(); // a pooled bullet must not streak from where it last landed
-            trail.emitting = projectile.TrailTime > 0;
+            if (trail != null)
+            {
+                trail.Clear(); // a pooled bullet must not streak from where it last landed
+                trail.emitting = true;
+            }
         }
 
         /// <summary>Flies <paramref name="dt"/> seconds. True when the round is spent: it stopped on something or ran out of range.</summary>
@@ -117,14 +108,14 @@ namespace PWTA.Game
                 {
                     if (hit.collider.isTrigger)
                         continue;
-                    owner.Missed(this, hit.point, look, shooterPosition);
+                    owner.Missed(this, hit.point, shooterPosition);
                     stop = hit.point;
                     return true;
                 }
                 if (!target.Alive || struck.Contains(target) || !Teams.Hostile(team, target.Team))
                     continue;
                 struck.Add(target);
-                owner.Damaged(target, new DamageInfo(damage, team, velocity, hit.point, shooterPosition, shooter), look);
+                owner.Damaged(this, target, new DamageInfo(damage, team, velocity, hit.point, shooterPosition, shooter));
                 if (pierceLeft <= 0)
                 {
                     stop = hit.point;
@@ -139,9 +130,11 @@ namespace PWTA.Game
         /// <summary>The round disappears at <paramref name="now"/>, but its trail stays until it has faded.</summary>
         public void Retire(float now)
         {
-            mesh.enabled = false;
-            trail.emitting = false;
-            fadeUntil = now + Projectile.TrailTime;
+            if (body != null)
+                body.enabled = false;
+            if (trail != null)
+                trail.emitting = false;
+            fadeUntil = now + trailTime;
         }
 
         public bool HasFaded(float now) => now >= fadeUntil;

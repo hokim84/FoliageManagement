@@ -129,6 +129,15 @@ namespace PWTA.Game
         }
 
         [Test]
+        public void TheLastShotDoesNotCutOffTheReloadItStarts()
+        {
+            // The last round starts the reload (PlayerBody.Reloading) before the shot is reported (PlayerBody.Fired); a Fire
+            // trigger then would take Any State → Fire on the next frame and cut the reload clip off.
+            Assert.That(PlayerBody.FireRestartsPose(2.2f), Is.False, "a reload is playing");
+            Assert.That(PlayerBody.FireRestartsPose(0), Is.True, "otherwise each shot restarts the firing pose");
+        }
+
+        [Test]
         public void UpOverCoverTheHandsTakeTheFiringHoldBeforeTheFirstShot()
         {
             Assert.That(ArmAim.RaisedWeight(true, false), Is.EqualTo(ArmAim.FiringWeight(true, true, 0, false)),

@@ -144,6 +144,7 @@ MonoBehaviour:
   barrel: {fileID: 282938806871941417}
   muzzle: {fileID: 8963492481341407011}
   gunDefinition: {fileID: 11400000, guid: 2e271b63f4ed0394cbd00d2b17f337e4, type: 2}
+  bullet: {fileID: 7034240443326583364, guid: 9571deaefecaab44a821367decad0842, type: 3}
   attackRange: 28
   rollSpeed: 4.5
 --- !u!1 &4995509330804808914

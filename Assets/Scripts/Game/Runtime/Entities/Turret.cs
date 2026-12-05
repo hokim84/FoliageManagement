@@ -6,7 +6,7 @@ using PWTA.MapTool;
 namespace PWTA.Game
 {
     /// <summary>
-    /// A fixed mount for a <see cref="GunDefinition"/>, on the player's team. It picks the nearest living hostile
+    /// A fixed mount for a <see cref="GunDefinition"/> firing a bullet prefab (<see cref="BulletModel"/>), on the player's team. It picks the nearest living hostile
     /// <see cref="ITarget"/> of its world (<see cref="GameWorld.CollectTargets"/>) within <see cref="range"/> that it can see, turns its head (yaw) and barrel (pitch) toward
     /// where the enemy will be when the round arrives, and fires once it is on target. The gun sets the rate of fire,
     /// and, by its weight, how fast the head turns; the mount does not move, so the gun's kick is ignored.
@@ -21,6 +21,8 @@ namespace PWTA.Game
         [SerializeField, Tooltip("Tilts up and down (pitch); a child of the head.")] private Transform barrel;
         [SerializeField, Tooltip("Where bullets leave; a child of the barrel, just past its tip.")] private Transform muzzle;
         [SerializeField, Tooltip("The gun on the mount. Empty: a default gun.")] private GunDefinition gun;
+        [SerializeField, Tooltip("The bullet prefab it fires: damage, speed and range, and its look. Empty: a default bullet.")]
+        private BulletModel bullet;
         [SerializeField, Min(1), Tooltip("Meters, measured on the ground from the turret to the enemy.")]
         private float range = 50;
         [SerializeField, Min(1), Tooltip("Degrees per second, for both yaw and pitch, with a weightless gun (the gun's weight slows it).")]
@@ -52,15 +54,20 @@ namespace PWTA.Game
         public Vector2 PitchLimits => pitchLimits;
         public override Team Team => Team.Player;
         /// <summary>The gun in use (made on the first tick).</summary>
-        public Gun Gun => weapon ??= new Gun(gun, this);
+        public Gun Gun => weapon ??= new Gun(gun, this, bullet);
         /// <summary>The gun asset on the mount (null: a default gun).</summary>
         public GunDefinition GunDefinition
         {
             get => gun;
             set { gun = value; weapon = null; }
         }
+        /// <summary>The bullet prefab it fires (null: a default bullet).</summary>
+        public BulletModel Bullet
+        {
+            get => bullet;
+            set { bullet = value; weapon = null; }
+        }
 
-        void IGunHolder.ApplyRecoil(Vector3 push) { } // bolted down
 
         void IKillCredit.CreditKill(ITarget victim) => Kills++;
 
@@ -213,10 +220,10 @@ namespace PWTA.Game
         /// Builds a turret from primitives at <paramref name="position"/> (on the ground) facing <paramref name="facing"/>
         /// degrees: a base, a pillar up to <paramref name="mountHeight"/> when that is above the base, a head that turns, a
         /// barrel that tilts and a muzzle point. Raise the mount to see over a crest. Colliders stay on. In the editor the two
-        /// materials are saved with the scene. <paramref name="gun"/> is the gun on it (null: a default gun).
+        /// materials are saved with the scene. <paramref name="gun"/> is the gun on it (null: a default gun) and <paramref name="bullet"/> the bullet prefab it fires (null: a default bullet).
         /// </summary>
         public static Turret Create(Vector3 position, float facing, Transform parent = null, string name = "Turret",
-            float mountHeight = 0.8f, GunDefinition gun = null)
+            float mountHeight = 0.8f, GunDefinition gun = null, BulletModel bullet = null)
         {
             var root = new GameObject(name);
             if (parent != null)
@@ -248,6 +255,7 @@ namespace PWTA.Game
             turret.barrel = barrel;
             turret.muzzle = muzzle;
             turret.gun = gun;
+            turret.bullet = bullet;
             var actor = root.AddComponent<MapNavActor>();
             actor.Kind = MapNavKind.Prop;
             actor.Shape = MapNavShape.Box;

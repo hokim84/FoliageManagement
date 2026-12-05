@@ -17,11 +17,5 @@ MonoBehaviour:
   penetrationDamageKeep: 0.6
   speed: 45
   range: 70
-  emission: {r: 8, g: 4.4, b: 1.2, a: 8}
-  trailColor: {r: 3, g: 1.3499999, b: 0.3, a: 3}
-  trailTime: 0.06
-  trailWidth: 0.028
-  size: 1
-  bodyWidth: 0.035
   impactShock: 0.45
   startleRadius: 4

@@ -12,15 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac8d00aa907ec114bab05bc909f0124d, type: 3}
   m_Name: Turret MG
   m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.GunDefinition
-  projectile: {fileID: 11400000, guid: 5b95ec0fe9940744091c7077cb3e51ef, type: 2}
   roundsPerMinute: 1000
   fireShock:
     strength: 5
     radius: 10
     speed: 45
-    decay: 1.4
+    decay: 0.5
     offset: {x: 0, y: 1, z: 1}
-  kickback: 0
+    hold: 0.45
+  aimKick: 0.015
+  spread: 3
   weight: 15
   magazineSize: 1000
   reloadSeconds: 0.05

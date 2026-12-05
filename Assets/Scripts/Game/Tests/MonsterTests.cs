@@ -17,7 +17,6 @@ namespace PWTA.Game
             {
                 player.position = f.At(40, 40);
                 world.Characters.Anchor = player;
-                world.MonsterSettings.SpawnDistance = new Vector2(8, 12);
                 test(grid, player, world);
             }
             finally
@@ -29,14 +28,14 @@ namespace PWTA.Game
         }
 
         // A round fast enough that one tick reaches the target, so wandering cannot dodge it.
-        private static ProjectileDefinition FastRound()
+        private static BulletModel FastRound()
         {
             var round = ProjectileDefinition.CreateDefault();
             round.Speed = 600;
-            return round;
+            return TestBullets.Of(round);
         }
 
-        private static void Fire(GameWorld world, ProjectileDefinition round, Vector3 origin, Vector3 direction) =>
+        private static void Fire(GameWorld world, BulletModel round, Vector3 origin, Vector3 direction) =>
             world.Projectiles.Fire(round, origin, direction, null, FoliageShock.Default);
 
         private static float FlatDistance(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
@@ -48,8 +47,7 @@ namespace PWTA.Game
             {
                 var view = grid.GetView(f.Character);
                 int routeVersion = grid.ObjectsVersion;
-                world.Monsters.Spawn(1);
-                var enemy = world.Monsters.All[0];
+                var enemy = world.Monsters.SpawnAt(null, f.At(48, 40));
                 Assert.That(grid.Objects.TryGetActorOccupant(enemy, out var marker), Is.True);
                 Assert.That(marker.label, Is.EqualTo(enemy.name));
                 Assert.That(marker.Radius, Is.GreaterThan(0));
@@ -71,7 +69,10 @@ namespace PWTA.Game
                 enemy.TakeDamage(new DamageInfo(100, Team.Player));
                 Assert.That(grid.Objects.ActorCount, Is.Zero);
                 Assert.That(MapNavDebug.CellColor(grid, view, x, z, MapNavDebugMode.Blocking, null), Is.Not.EqualTo(MapNavDebug.Actor));
-                world.Tick(world.MonsterSettings.RespawnDelay + 0.1f);
+                world.Tick(5);
+                Assert.That(grid.Objects.ActorCount, Is.Zero, "nothing brings it back by itself");
+                world.Monsters.Respawn(enemy, f.At(36, 44)); // as its spawn point would
+                world.Tick(0);
                 Assert.That(grid.Objects.TryGetActorOccupant(enemy, out marker), Is.True);
                 Assert.That(marker.center, Is.EqualTo(new Vector2(enemy.transform.position.x, enemy.transform.position.z)));
                 Assert.That(grid.ObjectsVersion, Is.EqualTo(routeVersion));
@@ -79,11 +80,16 @@ namespace PWTA.Game
         }
 
         [Test]
-        public void EnemiesSpawnOnOpenGroundAndWanderWithoutEnteringBlockedCells()
+        public void EnemiesWanderOnOpenGroundWithoutEnteringBlockedCells()
         {
             MapTestMaps.WithFlatMap("CombatTest", f => WithCombat(f, (grid, player, world) =>
             {
-                world.Monsters.Spawn(6);
+                // Six round the shooter, 10 m out (the wall is 15 m east).
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = i * 60 * Mathf.Deg2Rad;
+                    world.Monsters.SpawnAt(null, f.At(40 + 10 * Mathf.Cos(angle), 40 + 10 * Mathf.Sin(angle)));
+                }
                 Assert.That(world.Monsters.All.Count, Is.EqualTo(6));
                 var start = new Vector3[6];
                 for (int i = 0; i < 6; i++)
@@ -91,7 +97,6 @@ namespace PWTA.Game
                     var enemy = world.Monsters.All[i];
                     start[i] = enemy.transform.position;
                     Assert.That(grid.IsWalkable(f.Character, start[i]), Is.True, enemy.name);
-                    Assert.That(FlatDistance(start[i], player.position), Is.InRange(7.9f, 12.1f), enemy.name);
                     Assert.That(enemy.Health, Is.EqualTo(enemy.MaxHealth));
                 }
                 for (int step = 0; step < 300; step++)
@@ -112,14 +117,12 @@ namespace PWTA.Game
         }
 
         [Test]
-        public void ShotsHitKnockBackAndScareEnemiesWhichRespawnAfterDying()
+        public void ShotsHitKnockBackAndScareEnemiesWhichStayDownAfterDying()
         {
             MapTestMaps.WithFlatMap("CombatTest", f => WithCombat(f, (grid, player, world) =>
             {
                 var round = FastRound();
-                world.Monsters.Spawn(1, health: 2);
-                var enemy = world.Monsters.All[0];
-                enemy.transform.position = f.At(46, 40);
+                var enemy = world.Monsters.SpawnAt(null, f.At(46, 40), health: 2);
                 world.Tick(0.001f);
                 Vector3 muzzle = player.position + Vector3.up;
 
@@ -148,12 +151,10 @@ namespace PWTA.Game
                 Assert.That(world.Monsters.AliveCount, Is.Zero);
 
                 for (int i = 0; i < 40; i++) world.Tick(0.1f);
-                Assert.That(enemy.Alive, Is.True, "back after respawnDelay");
-                Assert.That(enemy.Health, Is.EqualTo(enemy.MaxHealth));
-                Assert.That(grid.IsWalkable(f.Character, enemy.transform.position), Is.True);
+                Assert.That(enemy.Alive, Is.False, "without a spawn point nothing brings it back");
                 Assert.That(world.Projectiles.Shots, Is.EqualTo(3));
                 Assert.That(world.Projectiles.FadingTrails, Is.Zero, "trails are gone after trailTime");
-                Assert.That(world.GetComponentsInChildren<TrailRenderer>(true).Length, Is.EqualTo(2), "two bullets were in the air at once; the kill shot reused one");
+                Assert.That(world.Projectiles.BulletCopies, Is.EqualTo(2), "two bullets were in the air at once; the kill shot reused one");
             }));
         }
 
@@ -163,9 +164,7 @@ namespace PWTA.Game
             MapTestMaps.WithFlatMap("CombatTest", f => WithCombat(f, (grid, player, world) =>
             {
                 var round = FastRound();
-                world.Monsters.Spawn(1);
-                var enemy = world.Monsters.All[0];
-                enemy.transform.position = f.At(40, 50);
+                var enemy = world.Monsters.SpawnAt(null, f.At(40, 50));
                 world.Tick(0.001f);
                 Assert.That(enemy.Fleeing, Is.False);
 

@@ -5944,6 +5944,59 @@ MonoBehaviour:
   generatedScale: {x: 1.004277, y: 1.004277, z: 1.004277}
   clearance: 1
   pinned: 0
+--- !u!1 &269073901
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 269073903}
+  - component: {fileID: 269073902}
+  m_Layer: 0
+  m_Name: MonsterSpawnPoint (1)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &269073902
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 269073901}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6ec529e13c23fd43ac7864fe86017a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.MonsterSpawnPoint
+  kinds:
+  - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
+    weight: 0
+  size: {x: 6, y: 6}
+  initialCount: 2
+  interval: 5
+  maxAlive: 4
+  totalLimit: 0
+  activationRadius: 0
+--- !u!4 &269073903
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 269073901}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 45.28, y: 3.97927, z: 9.8}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &271443272
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -10033,6 +10086,59 @@ MonoBehaviour:
   generatedScale: {x: 1.1060841, y: 1.1060842, z: 1.1060841}
   clearance: 1.2
   pinned: 0
+--- !u!1 &445304875
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 445304877}
+  - component: {fileID: 445304876}
+  m_Layer: 0
+  m_Name: MonsterSpawnPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &445304876
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 445304875}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6ec529e13c23fd43ac7864fe86017a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.MonsterSpawnPoint
+  kinds:
+  - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
+    weight: 0
+  size: {x: 6, y: 6}
+  initialCount: 2
+  interval: 5
+  maxAlive: 4
+  totalLimit: 0
+  activationRadius: 0
+--- !u!4 &445304877
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 445304875}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 25.55, y: 3.97927, z: 30.66}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &460034819
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -20839,6 +20945,59 @@ MonoBehaviour:
   generatedScale: {x: 1.1177933, y: 1.117793, z: 1.1177933}
   clearance: 0.8
   pinned: 0
+--- !u!1 &1037501757
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1037501759}
+  - component: {fileID: 1037501758}
+  m_Layer: 0
+  m_Name: MonsterSpawnPoint (3)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1037501758
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1037501757}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6ec529e13c23fd43ac7864fe86017a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.MonsterSpawnPoint
+  kinds:
+  - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
+    weight: 0
+  size: {x: 6, y: 6}
+  initialCount: 2
+  interval: 5
+  maxAlive: 4
+  totalLimit: 0
+  activationRadius: 0
+--- !u!4 &1037501759
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1037501757}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 103, y: 3.97927, z: 17.52}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1038011671
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -23735,10 +23894,11 @@ MonoBehaviour:
   barrel: {fileID: 2076881137}
   muzzle: {fileID: 846328331}
   gun: {fileID: 11400000, guid: 9e68ae71943a2c34c8bde9a55d6cf48e, type: 2}
+  bullet: {fileID: 8613238322567455104, guid: 4a5d146903f1ac84a863ea16f7d589ca, type: 3}
   range: 50
   turnSpeed: 180
   pitchLimits: {x: -35, y: 45}
-  aimTolerance: 2
+  aimTolerance: 20
   idleSweepSpeed: 20
 --- !u!1001 &1187647012
 PrefabInstance:
@@ -41959,6 +42119,59 @@ MonoBehaviour:
   generatedScale: {x: 1.0297182, y: 1.0297182, z: 1.0297182}
   clearance: 1
   pinned: 0
+--- !u!1 &2094251581
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2094251583}
+  - component: {fileID: 2094251582}
+  m_Layer: 0
+  m_Name: MonsterSpawnPoint (2)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2094251582
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2094251581}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6ec529e13c23fd43ac7864fe86017a2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.MonsterSpawnPoint
+  kinds:
+  - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
+    weight: 0
+  size: {x: 6, y: 6}
+  initialCount: 2
+  interval: 5
+  maxAlive: 4
+  totalLimit: 0
+  activationRadius: 0
+--- !u!4 &2094251583
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2094251581}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 86, y: 3.97927, z: 12.7}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &2100244383
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -59440,7 +59653,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 703634863824736097, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
       propertyPath: m_Name
-      value: MapPlayTester
+      value: Monster Spawn Point
       objectReference: {fileID: 0}
     - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
       propertyPath: m_LocalPosition.x
@@ -59482,6 +59695,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5539249464362361207, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
+      propertyPath: weapon
+      value: 
+      objectReference: {fileID: 6901390376399477922, guid: 117130de8ab05ed4b9984a604f51c77d, type: 3}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -59496,3 +59713,7 @@ SceneRoots:
   - {fileID: 929423056}
   - {fileID: 1657553004}
   - {fileID: 1405186686}
+  - {fileID: 445304877}
+  - {fileID: 269073903}
+  - {fileID: 2094251583}
+  - {fileID: 1037501759}

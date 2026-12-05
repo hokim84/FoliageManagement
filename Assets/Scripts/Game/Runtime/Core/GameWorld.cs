@@ -5,24 +5,20 @@ using Object = UnityEngine.Object;
 
 namespace PWTA.Game
 {
-    /// <summary>How the world spawns monsters. Set in the Game World prefab; the game only reads it.</summary>
+    /// <summary>
+    /// The world's monster defaults. Set in the Game World prefab; the game only reads it. The world does not spawn monsters
+    /// itself: Monster Spawn Points do (<see cref="MonsterSpawnPoint"/>).
+    /// </summary>
     [Serializable]
     public sealed class MonsterSettings
     {
-        [SerializeField, Tooltip("Kinds spawned at random. Empty: a default test shape.")] private MonsterDefinition[] kinds = new MonsterDefinition[0];
-        [SerializeField, Min(0), Tooltip("Monsters spawned when Play starts.")] private int count = 8;
-        [SerializeField, Tooltip("Meters from the player (min, max) where monsters spawn and respawn.")] private Vector2 spawnDistance = new Vector2(10, 30);
-        [SerializeField, Min(0), Tooltip("Seconds before a killed monster comes back.")] private float respawnDelay = 3;
+        [SerializeField, Tooltip("Kinds a spawn point without its own kinds picks from. Empty: a default test shape.")]
+        private MonsterDefinition[] kinds = new MonsterDefinition[0];
         [SerializeField, Tooltip("Name of the scene's map placement that moving robot enemies approach.")]
         private string homePlacement = "Foremans Cottage";
 
         public IReadOnlyList<MonsterDefinition> Kinds => kinds;
-        public int Count => count;
         public string HomePlacement => homePlacement;
-        /// <summary>Meters from the player (min, max) where monsters spawn and respawn.</summary>
-        public Vector2 SpawnDistance { get => spawnDistance; internal set => spawnDistance = value; }
-        /// <summary>Seconds before a killed monster comes back.</summary>
-        public float RespawnDelay { get => respawnDelay; internal set => respawnDelay = value; }
 
         /// <summary>Replaces the kinds spawned at random (setup code).</summary>
         internal void SetKinds(params MonsterDefinition[] newKinds) => kinds = newKinds ?? new MonsterDefinition[0];
@@ -58,7 +54,8 @@ namespace PWTA.Game
     /// The game running in a scene: it owns one manager per kind of object and advances them all each frame. Managers are
     /// created, initialised and ticked in this order, and shut down in reverse:
     /// <see cref="Characters"/> → <see cref="Projectiles"/> → <see cref="Monsters"/> → <see cref="Turrets"/> →
-    /// <see cref="Items"/> → <see cref="Effects"/> → <see cref="Covers"/>. There is one world per scene and nothing static: find it with
+    /// <see cref="Items"/> → <see cref="Effects"/> → <see cref="Covers"/> → <see cref="Spawns"/>. There is one world per scene and
+    /// nothing static: find it with
     /// <see cref="Find"/>, reach managers through it. Tests build one with <see cref="Create"/> and call <see cref="Tick"/>.
     /// See docs/game-framework.md.
     /// </summary>
@@ -69,17 +66,14 @@ namespace PWTA.Game
         [SerializeField] private MonsterSettings monsterSettings = new MonsterSettings();
         [SerializeField] private ItemSettings itemSettings = new ItemSettings();
         [SerializeField] private EffectSettings effectSettings = new EffectSettings();
-        [SerializeField, Tooltip("Spawn Monster Settings' count on the first frame of Play.")] private bool spawnMonstersOnStart = true;
 
         private readonly List<GameManager> managers = new List<GameManager>();
         private WorldGround ground;
-        private bool initialised, shutDown, started;
+        private bool initialised, shutDown;
 
         public MonsterSettings MonsterSettings => monsterSettings;
         public ItemSettings ItemSettings => itemSettings;
         public EffectSettings EffectSettings => effectSettings;
-        /// <summary>True when the world spawns its monsters on the first frame of Play.</summary>
-        public bool SpawnsMonstersOnStart => spawnMonstersOnStart;
 
         public CharacterManager Characters { get; private set; }
         public ProjectileManager Projectiles { get; private set; }
@@ -89,6 +83,8 @@ namespace PWTA.Game
         public EffectManager Effects { get; private set; }
         /// <summary>Low walls bodies crouch behind.</summary>
         public CoverManager Covers { get; private set; }
+        /// <summary>The scene's monster spawn points.</summary>
+        public SpawnManager Spawns { get; private set; }
         public IReadOnlyList<GameManager> Managers => managers;
         /// <summary>Any target died; the transform is the shooter that killed it (null for nobody in particular).</summary>
         public event Action<ITarget, Transform> Killed;
@@ -114,13 +110,12 @@ namespace PWTA.Game
         /// <summary>
         /// A new world on <paramref name="worldGround"/> (flat ground when null, whatever map the scene has), initialised and
         /// ready to <see cref="Tick"/>.
-        /// It spawns monsters on the first frame of Play only when <paramref name="spawnMonsters"/> is set. Used by tests,
+        /// Used by tests,
         /// and by a player that finds no world in its scene.
         /// </summary>
-        public static GameWorld Create(WorldGround worldGround = null, string name = "Game World", bool spawnMonsters = false)
+        public static GameWorld Create(WorldGround worldGround = null, string name = "Game World")
         {
             var world = new GameObject(name).AddComponent<GameWorld>();
-            world.spawnMonstersOnStart = spawnMonsters;
             world.Initialise(worldGround ?? WorldGround.Flat);
             return world;
         }
@@ -141,6 +136,7 @@ namespace PWTA.Game
             Items = Add(new ItemManager());
             Effects = Add(new EffectManager());
             Covers = Add(new CoverManager());
+            Spawns = Add(new SpawnManager());
             foreach (var manager in managers)
                 manager.Initialize();
             Monsters.Killed += OnMonsterKilled;
@@ -174,7 +170,7 @@ namespace PWTA.Game
                 credit.CreditKill(victim);
         }
 
-        // A kill bursts the body into debris and drops its loot; then the monster leaves until it respawns.
+        // A kill bursts the body into debris and drops its loot; then the monster leaves until its spawn point brings it back.
         private void OnMonsterKilled(Monster monster, Transform killer)
         {
             Effects.Burst(monster);
@@ -185,13 +181,6 @@ namespace PWTA.Game
         {
             if (!Application.isPlaying || shutDown)
                 return;
-            if (!started)
-            {
-                // After every Start, so the player has registered and monsters spawn around it.
-                started = true;
-                if (spawnMonstersOnStart && monsterSettings.Count > 0)
-                    Monsters.Spawn(monsterSettings.Count);
-            }
             Tick(Mathf.Min(Time.deltaTime, 0.1f));
         }
 

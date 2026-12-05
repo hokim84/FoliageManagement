@@ -54,26 +54,5 @@ namespace PWTA.Game
 
         public bool IsWalkable(Vector3 world) => Grid == null || Grid.IsWalkable(Profile, world);
 
-        /// <summary>
-        /// A random open spot <paramref name="distance"/> (min, max) away from <paramref name="center"/>, in its connected
-        /// area when the grid knows areas. Falls back to the last open spot found, then to the centre.
-        /// </summary>
-        public Vector3 FindSpawnPoint(Vector3 center, Vector2 distance)
-        {
-            Vector3 fallback = center;
-            for (int attempt = 0; attempt < 40; attempt++)
-            {
-                float yaw = Random.Range(0f, 360f), range = Random.Range(distance.x, distance.y);
-                Vector3 point = center + Quaternion.Euler(0, yaw, 0) * Vector3.forward * range;
-                if (Grid == null)
-                    return point;
-                if (!Grid.IsWalkable(Profile, point))
-                    continue;
-                fallback = point;
-                if (Grid.AreaAt(Profile, center) == 0 || Grid.AreConnected(Profile, center, point))
-                    return point;
-            }
-            return fallback;
-        }
     }
 }

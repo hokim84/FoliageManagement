@@ -2,6 +2,128 @@
 
 새 항목이 위에 옵니다. 현재 동작은 [map-tool-spec.md](map-tool-spec.md)에 정리되어 있고, 이 문서는 바뀐 내용과 당시의 측정·검증 기록을 남깁니다.
 
+## 2026-12-05 연사 중 풀이 누운 채로 있게(충격파 유지)
+
+- 문제: 포탑(Turret MG, 1000 rpm)이 쏘면 한 발마다 따로 감쇠 진동하는 충격파가 생겼다. 서로 다른 위상의 파동 4개가 겹쳐 풀이 떨렸고, 사격이 멈추면 0.2초 만에 일어섰다. 착탄 충격파가 4칸을 채우면서 가장 오래된 발사 충격파를 밀어내기도 했다.
+- `FoliageShock.hold`(초) 추가. `FoliageShockwaves.Trigger(…, hold)`
+  - 식물은 첫 기울기(1/4 주기)에서 `hold`만큼 머문다.
+  - 같은 설정의 충격파가 유지 시간 안에 다시 오면 새로 만들지 않는다. 기존 충격파의 시작점을 새 발로 옮기고 유지를 늘린다.
+  - 사격이 멈추면 머물던 자세에서 이어 한 번 되튀며 감쇠한다. 셰이더(`BotD_Wind_ShaderGraph.cginc`의 `_ShockwaveHold`, `GetShockwave`)와 C#(`PlantTime`)이 같은 식이다.
+- 붙잡힌 부분은 잎 떨림 증폭에서 빼고, 눌린 만큼 떨림을 줄였다(단일 피벗 풀, 나무 lv1 잎).
+- 자리가 차면 가장 오래된 것이 아니라 가장 먼저 끝날 충격파를 밀어낸다. 착탄 충격파끼리 교체되고, 오래 붙잡는 발사 충격파는 남는다.
+- Turret MG의 `hold`는 0.45초다(연사 간격 0.06초). Rifle은 0이라 전과 같다.
+- 확인
+  - 셰이더 식 그대로 계산(풀 반응값, 포탑에서 4 m)
+    - 연사 중 기울기: 3.27~5.48 사이로 출렁이던 것이 2.51로 고정됐다.
+    - 멈춘 뒤 0.1 아래로 돌아올 때까지: 0.22초에서 약 0.75초로 늘었고, 한 번 되튄다.
+  - Hillside Play: 포탑 연사 동안 발사 충격파 하나가 이어졌다(유지 7.6초에서 10.2초로 늘어남). 나머지 세 칸은 착탄 충격파였다. 셰이더 컴파일 오류와 콘솔 오류는 없었다.
+  - 테스트: `PWTA.Game.Tests` 97개, `FoliageEffectsTests` 6개 통과(3개 추가).
+
+## 2026-12-05 총알 프리팹 분리
+
+- 총알을 프리팹으로 뺐다(`BulletModel`, `Assets/Weapons/Bullets/`). 프리팹은 겉모습(몸체 렌더러, 트레일, 불꽃 색)을 갖고, 데미지·속도·사거리 같은 탄 스펙은 `ProjectileDefinition` 에셋을 참조한다.
+  - 기본 프리팹: Rifle Bullet, Heavy Bullet. 모양과 색은 예전 탄 에셋의 겉모습 값으로 만들었다. 몸체·트레일 머티리얼도 같은 폴더의 에셋이다.
+  - `ProjectileDefinition`에서 겉모습 필드(`emission`, `trailColor`, `trailTime`, `trailWidth`, `size`, `bodyWidth`)를 지웠다. 트레일 시간과 폭은 프리팹의 `TrailRenderer`에서 정한다.
+- 어떤 총알을 쏠지는 든 쪽의 인스펙터에서 고른다. 총 스펙(`GunDefinition`)의 `projectile` 필드는 지웠다(머리글 번호가 하나씩 당겨졌다).
+  - 무기 프리팹 `HeldGun.bullet`: K17, Rifle → Rifle Bullet
+  - 포탑 `Turret.bullet`(`Turret.Create`의 `bullet` 인자): Hillside House Turret → Heavy Bullet
+  - 로봇 `RobotSphereEnemy.bullet`: Robot Sphere Enemy → Rifle Bullet
+  - 비우면 월드의 기본 총알(`ProjectileManager.DefaultBullet`)을 쏜다.
+- 런타임: `new Gun(definition, holder, bullet, seed)`. `Gun.Bullet`이 프리팹이고 `Gun.Projectile`은 그 프리팹의 탄 스펙이다. `ProjectileManager.Fire(BulletModel, …)`는 프리팹 복사본을 프리팹별 풀에서 꺼내 쏜다(`BulletCopies`). `ProjectileLook`은 없앴다.
+- 총·탄 에셋을 다시 저장해 지운 필드를 정리했다. 테스트 97개 통과(`BulletTests` 3개 추가). Hillside Play: House Turret이 Heavy Bullet(60 m/s)로 쏘고, 플레이어 총은 Rifle Bullet, 풀에 두 프리팹의 복사본만 있음, 콘솔 오류 없음.
+
+## 2026-12-05 총 스펙에 탄 퍼짐 추가(포탑 3°)
+
+- `GunDefinition.spread`(도, 0~30, 기본 0): 탄마다 조준에서 최대 그 각도까지 원뿔 안으로 무작위로 벗어난다. `Gun.TryFire`가 `Gun.Scatter`로 방향을 정한다. 인스펙터 머리글은 "4. Recoil and spread"다.
+- 총 스펙이라 그 총을 든 모든 사수에 적용된다. Turret MG만 3°로 정했다(20 m에서 약 1 m, 50 m에서 약 2.6 m). Rifle(플레이어는 조준 흔들림이 퍼짐 역할)과 Robot Blaster는 0이다.
+- `Gun`에 퍼짐 난수용 `seed` 인자를 더했다(테스트용, 생략하면 총마다 다른 패턴).
+- 테스트 94개 통과(퍼짐 분포, 에셋 값 2개 추가). Hillside Play 30초: House Turret이 Turret MG(퍼짐 3°)로 261발 쏘고 12킬, 콘솔 오류 없음.
+
+## 2026-12-05 사격 밀림 제거, 자동 장전 모션 수정
+
+- 쏠 때 몸이 뒤로 밀리던 기능을 없앴다. 미는 대상이 플레이어뿐이었으므로 경로 전체를 지웠다.
+  - `GunDefinition.kickback`
+  - `IGunHolder.ApplyRecoil`, `Player.ApplyRecoil`
+  - `PlayerMovement.Push`와 밀림 감쇠
+  - `PlayerMovement.Settle(dt)`는 `Settle()`이 되었다.
+- 총 에셋(Rifle, Robot Blaster, Turret MG)을 다시 저장해 `kickback` 값을 정리했다. 조준 반동(`aimKick`)은 그대로다.
+- 자동 장전 모션
+  - 원인: 마지막 탄을 쏘면 `Gun.TryFire` 안에서 장전이 시작되고(`PlayerBody.Reloading`: Fire 트리거 지움, Reload 트리거 켬), 그 뒤 `Player.Shoot`이 `PlayerBody.Fired`로 Fire 트리거를 다시 켰다. 그 프레임에 Any State → Reload로 들어가도, 남은 Fire 트리거 때문에 다음 프레임에 Any State → Fire가 장전 클립을 끊었다. 수동 장전(R)은 이 순서가 없어 정상이었다.
+  - 수정: 장전이 재생 중이면 `Fired`가 Fire 트리거를 켜지 않는다(`PlayerBody.FireRestartsPose`).
+  - Play 확인(Hillside, 30발 연사): 장전 시작 0.15초 뒤 Reload 상태로 들어가 2.2초 동안 클립이 0→1.00으로 끝까지 재생되고 Hold로 돌아간다. 콘솔 오류 없음.
+- 테스트 92개 통과(밀림 테스트 1개 삭제, 장전 트리거 규칙 테스트 1개 추가).
+
+## 2026-12-05 Game World의 몬스터 스폰 제거
+
+- Game World가 첫 프레임에 플레이어 주변으로 몬스터를 내던 기능(`MonsterSettings.count` 8기, `spawnDistance` 10~30 m)과 죽은 몬스터를 3초 뒤 되살리던 기능(`respawnDelay`)을 없앴다. 몬스터는 이제 스폰 포인트(`MonsterSpawnPoint`)에서만 나온다. 스폰 포인트가 없는 씬에는 몬스터가 없다.
+- 지운 것
+  - `GameWorld`: `spawnMonstersOnStart`, `SpawnsMonstersOnStart`, `SpawnsGlobally`, `Create`의 `spawnMonsters` 인자
+  - `MonsterSettings`: `count`, `spawnDistance`, `respawnDelay`
+  - `MonsterManager`: `Spawn(count, kind, health)`, 부활 대기열
+  - `WorldGround.FindSpawnPoint`, `SpawnManager.HasPoints`
+- 남긴 것: `MonsterSettings.kinds`(종류를 정하지 않은 스폰 포인트가 고름), `homePlacement`. `MonsterManager.SpawnAt`에 `health` 인자를 더했다.
+- `Game World.prefab`을 다시 저장해 지운 필드의 값을 정리했다.
+- 테스트: `Monsters.Spawn` 대신 원점에 만드는 `TestMonsters.Spawn`을 쓴다. `MonsterTests`는 전역 생성 위치와 3초 부활 대신, 테스트가 정한 자리에서 배회, 죽은 뒤 그대로 남음, `Respawn` 뒤 그리드 표식 복구를 확인한다. 92개 통과.
+
+## 2026-12-05 흔들림을 크로스헤어 대신 조준선으로 표시
+
+- 크로스헤어는 커서 자리에 고정하고 흔들리지 않는다. 흔들림은 조준선(`GunSights`)이 보여 준다. 조준선은 이미 흔들린 조준점(`aim.Point`)을 가리키고 있었으므로, 탄이 가는 방향 그대로다.
+- 커서 자리에 그리던 옅은 점은 크로스헤어와 겹치므로 없앴다(`Crosshair.cursorDot` 필드 삭제). 틱 간격은 지금의 흔들림 폭을 계속 보여 준다.
+
+## 2026-12-05 반동이 탄을 실제로 퍼뜨리도록 수정
+
+- 문제: 크로스헤어는 흔들리는데 탄은 한곳으로 날아갔다. 반동이 화면 위쪽으로 튀었는데, 카메라가 땅을 내려다보므로 화면 위쪽은 같은 사격선의 더 먼 지점이다. 탄의 수평 방향이 바뀌지 않았다(1920×1080, 55° 카메라에서 0.01° 미만). 서 있을 때의 흔들림을 없앤 뒤로는 이 반동만 남아 더 잘 드러났다.
+- 수정: `AimSway.Kick(amount, braced, aimLine)`이 화면의 사격선(총구 → 커서)에 수직으로, 무작위 쪽에 50~100% 크기로 튄다. 사격선을 따라서는 20%만 튄다. 같은 조건에서 한 발에 탄 방향이 1° 넘게 바뀐다.
+- 남은 동작: 커서가 몬스터 위에 있으면 조준점은 몬스터 가운데라(`PlayerAim`), 흔들린 크로스헤어가 실루엣 안에 있는 동안은 탄이 모두 가운데로 간다.
+- 테스트 92개 통과(`UnderACameraLookingDownTheKickTurnsTheShot` 추가).
+
+## 2026-12-05 서 있을 때의 조준 흔들림 제거
+
+- `AimSwaySettings.stillSway`(서 있을 때 ≈4 px 떠돎)를 없앴다. 느낌이 좋지 않다는 피드백이다. 이제 서 있으면 반동만 있고, 떠도는 흔들림은 움직일 때만 생긴다(`moveSway` × 속도 비율^1.3, 엄폐 중 ×0.35).
+
+## 2026-12-05 조준 크로스헤어와 흔들림
+
+- 커서 대신 화면 공간 크로스헤어(`Crosshair`)를 그린다. 가운데 점과 네 갈래 틱이고, 대상 위면 빨강, 장전 중이면 흐리다. 실제 마우스 자리에는 옅은 점이 남는다. 커서가 게임 위에 있으면 시스템 커서를 숨긴다.
+- 조준이 흔들린다(`AimSway`). 엄폐 중이 가장 안정되고(×0.35), 빨리 달릴수록 크게 떠돈다(정지 ≈4 px, 달리기 최고 ≈50 px, 1080p). 틱 간격이 그 폭만큼 벌어진다.
+- 쏠 때마다 조준이 위로 튄다. 크기는 총 스펙 `GunDefinition.aimKick`(기본 0.015 화면 높이 ≈ 16 px)이고 초당 7배 비율로 돌아온다. 엄폐 중에는 0.35배다.
+- 탄은 흔들린 조준점으로 날아간다(보이는 것 = 실제). 이전에는 커서로 정확히 날아갔다. Ctrl+클릭 경로와 충격파는 원래 커서 자리를 쓴다.
+- 조정값은 `Player` 인스펙터의 `Aim Sway`와 총 에셋의 `aimKick`이다. HUD에 `Aim: sway … px · kick … px · braced` 줄을 넣었다.
+- 테스트 `AimSwayTests` 7개, `PWTA.Game.Tests` 91개 통과.
+- Play에서 확인(1920×1080): 정지 시 흔들림 폭 4.3 px, 연사 중 반동 17~30 px. 크로스헤어를 쓰는 동안 시스템 커서가 숨겨진다. 이동·엄폐별 값은 사용자가 직접 조작하던 중이라 따로 재지 못했다(되돌아옴은 테스트로 확인).
+
+## 2026-12-05 몬스터 스폰 포인트
+
+- 맵에 놓는 `MonsterSpawnPoint`를 추가했다. GameObject → Planting Day → Monster Spawn Point로 Scene 뷰 가운데 지면에 놓는다.
+- 사각 영역(`size`)은 오브젝트를 중심으로 Y 회전을 따른다. 선택하면 Scene 뷰에서 변을 끌어 조정한다(Undo 지원). 기즈모는 외곽선, 옅은 면, 정면 화살표, 종류·빈도 라벨이고, 선택하면 활성 반경 원이 보인다.
+- 인스펙터: 종류와 가중치(`kinds`, 비면 월드 종류), 시작 수, 간격, 동시 최대, 총 한도(0 무제한), 활성 반경(0 항상).
+- 씬에 포인트가 있으면 Game World의 첫 프레임 스폰과 부활은 멈춘다(`GameWorld.SpawnsGlobally`). 포인트가 낸 몬스터(`Monster.Spawner`)는 포인트가 간격대로 같은 몸을 영역 안에서 되살린다.
+- 새 관리자 `SpawnManager`(`world.Spawns`)를 틱 순서 맨 끝에 두었다. `MonsterManager`에 `SpawnAt`, `Respawn`을 더하고 기존 `Spawn`과 생성 코드를 나눠 쓴다.
+- 빈도 규칙(`SpawnSchedule`), 영역(`SpawnArea`), 가중치 선택(`SpawnKind.Pick`)은 장치 없이 테스트한다(`SpawnPointTests` 10개). `PWTA.Game.Tests` 84개가 모두 통과한다.
+- Hillside에서 확인(저장하지 않음): 포인트 두 개(A: Robot Sphere, 6×10 m, 2개·4초·최대 3 / B: 월드 종류, 1개·3초·최대 2·총 5·반경 20 m)를 놓고 Play했다. 전역 몬스터는 0기였고, 포탑이 44초 동안 계속 처치하는 사이 A는 13번 냈고 B는 5번에서 멈췄다. 콘솔 오류는 없었다.
+
+## 2026-12-05 무기 원점을 오른손 그립으로 통일(K17 기준)
+
+- 규칙: 무기 프리팹의 원점은 오른손 그립(손잡이를 쥔 손목의 IK 지점), +Z는 총구, +Y는 위다. 오른손 IK 목표는 캐릭터가 갖고, 무기는 원점을 그 목표에 맞춰 붙는다. 무기는 왼손 그립(`Left Hand IK Target`)만 정한다.
+- `HeldGun`의 `rightGrip` 필드를 없앴다. `Mount`가 무기를 오른손 목표 위치에 놓고, `LateUpdate`는 원점을 손목(`Rifle Carry Socket`)에 맞춘다. 이전처럼 오른손 그립만큼 되돌리는 계산은 없어졌다. `ArmIkTargets.Grip(right, left)`는 `GripLeft(left)`로 바꿨다(오른손 목표는 건드리지 않음).
+- `K17.prefab`(사용자가 만든 것)을 규칙에 맞췄다.
+  - FBX는 총구가 −X이고 원점이 모델 아래 가운데다. `k17pdw`를 Y 90° 돌리고 (0.016, −0.128, 0.188)로 옮겼다.
+  - 원점은 손잡이 가운데(모델 x 0.135, 사용자가 둔 오른손 목표 위치)에서 5.3 cm 뒤, 총열 축에서 8.6 cm 아래다. Rifle의 손목·손잡이·총열 관계를 그대로 옮긴 값이다.
+  - 총구는 (0.009, 0.082, 0.538), 왼손은 총열 덮개 위 (−0.048, 0.032, 0.374)다(눈대중 값, 프리팹에서 다듬으면 된다). 프리팹 안의 오른손 목표는 지웠다.
+- `Rifle.prefab`의 부품 전체를 옛 오른손 목표만큼(−0.207, 0.072, −0.175) 옮겼다. 손에 든 모습은 이전과 같다.
+- 플레이어 프리팹과 새 플레이 테스터의 기본 무기를 `K17.prefab`으로 바꿨다. K17의 스펙은 사용자가 지정한 대로 `Rifle.asset`을 쓴다.
+- Play에서 확인: 두 무기 모두 원점이 오른손에, 왼손 그립이 왼손에 0.000 m로 붙는다. K17은 조준 시 어깨 높이에서 수평이다.
+
+## 2026-12-05 무기를 캐릭터에서 별도 프리팹으로 분리
+
+- 소총을 `Character.prefab`에서 꺼내 `Assets/Weapons/Prefabs/Rifle.prefab`으로 옮겼다. 모형(Rifle Mockup)의 부품과 총구, Point Light는 그대로다.
+- 무기 프리팹의 루트 컴포넌트 `HeldGun`(`HeldRifle`의 이름과 위치를 바꿈, GUID 유지)이 총 스펙 `GunDefinition`(Rifle.asset), `muzzle`, 양손 그립(`Right/Left Hand IK Target`), `muzzleFlash`, `flashSeconds`를 갖는다.
+- `Player`의 `gun`(GunDefinition)과 `muzzleTransform` 필드를 없애고 `weapon`(무기 프리팹) 하나로 바꿨다. 런타임 총은 프리팹의 `definition`으로 만든다. 연사·탄창·반동·무게는 이전처럼 `GunDefinition`에 있다(포탑, 로봇도 그대로 쓴다).
+- Start에서 `PlayerBody.Hold`가 무기를 Instantiate해 `Arm IK Targets` 틀의 원점에 붙이고, `ArmAim.Hold`가 무기 그립의 포즈를 양손 IK 목표에 복사한다. `player.Weapon`을 바꾸면 이전 모델을 지우고 새 무기를 든다.
+- 무기 그립의 값은 이전 캐릭터 IK 목표의 값을 그대로 옮겼다(모형이 틀 안에서 원점에 있었으므로 같은 자세). Play에서 오른손 그립과 손목의 거리 0.000 m, 사격·섬광·HUD(`Rifle · 30/30 · 500 rpm · 4 kg`)를 확인했다.
+- 오른손 운반 방향(`Rifle Carry Socket`)은 캐릭터 쪽 데이터라 캐릭터에 남기고 `ArmAim.carrySocket`으로 참조한다.
+- 총구 섬광을 `PlayerBody`에서 `HeldGun`으로, 플레이어 쪽 총 상태(런타임 `Gun`, 든 모델)를 `Player`에서 새 `PlayerWeapon`(`player.Loadout`)으로 옮겼다.
+- `map_add_play_tester`로 만든 플레이 테스터가 무기를 갖고 있지 않으면 Rifle.prefab을 넣는다.
+
 ## 2026-12-05 총알과 궤적을 가늘고 짧게
 
 - 총알 몸체(캡슐)의 두께를 `ProjectileDefinition.bodyWidth`로 옮겼다. 이전에는 `Bullet`에 9 cm로 고정되어 있었다. 기본값은 3.5 cm(0.39배)다. 길이는 그대로 60 cm다. Heavy는 크기 1.3을 곱해 4.6 cm다.

@@ -132,7 +132,7 @@ namespace PWTA.Game
             if (shock.Strength <= 0)
                 return false;
             if (Application.isPlaying)
-                Foliage?.Shockwaves.Trigger(at, shock.Strength, shock.Radius, shock.Speed, shock.Decay);
+                Foliage?.Shockwaves.Trigger(at, shock.Strength, shock.Radius, shock.Speed, shock.Decay, shock.Hold);
             FoliageWaves++;
             return true;
         }

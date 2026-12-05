@@ -1,16 +1,16 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace PWTA.Game
 {
     /// <summary>
-    /// Rounds in flight: <see cref="Fire(Gun, Vector3, Vector3)"/> launches a <see cref="Bullet"/> straight along the aim,
-    /// starts the gun's foliage wave and makes each round's materials once. Each tick every bullet flies itself; the
-    /// manager counts what they hit (<see cref="Damaged"/>), answers misses (sparks, startled monsters, an impact wave on
-    /// the foliage, <see cref="Missed"/>), keeps spent rounds until their trails fade and pools them.
+    /// Rounds in flight: <see cref="Fire(Gun, Vector3, Vector3)"/> launches a <see cref="Bullet"/> of the gun's bullet prefab
+    /// (<see cref="BulletModel"/>; a default bullet without one) and starts the gun's foliage wave. Each tick every bullet
+    /// flies itself; the manager counts what they hit (<see cref="Damaged"/>), answers misses (sparks, startled monsters, an
+    /// impact wave on the foliage, <see cref="Missed"/>), keeps spent rounds until their trails fade and pools them, one pool
+    /// of prefab copies per bullet prefab.
     /// </summary>
     public sealed class ProjectileManager : GameManager
     {
@@ -22,11 +22,12 @@ namespace PWTA.Game
         private readonly RaycastHit[] stepHits = new RaycastHit[32];
         private readonly HitDistance byDistance = new HitDistance();
         private readonly List<Bullet> bullets = new List<Bullet>();
-        private readonly Stack<Bullet> pool = new Stack<Bullet>();
+        private readonly Dictionary<BulletModel, Stack<Bullet>> pools = new Dictionary<BulletModel, Stack<Bullet>>();
         // Spent bullets whose trail is still fading out behind the impact.
         private readonly List<Bullet> fading = new List<Bullet>();
-        private readonly Dictionary<ProjectileDefinition, ProjectileLook> looks = new Dictionary<ProjectileDefinition, ProjectileLook>();
+        private readonly Dictionary<BulletModel, Material> sparks = new Dictionary<BulletModel, Material>();
         private Transform root;
+        private BulletModel defaultBullet;
 
         public int Shots { get; private set; }
         /// <summary>Rounds that damaged something.</summary>
@@ -38,29 +39,34 @@ namespace PWTA.Game
         public Vector3 LastFireWaveOrigin { get; private set; }
         /// <summary>Holds the bullets (pooled ones included).</summary>
         public Transform Root => root != null ? root : root = World.CreateRoot("Projectiles");
+        /// <summary>The bullet fired without a prefab: a small orange round with a short trail (made on first use).</summary>
+        public BulletModel DefaultBullet => defaultBullet != null ? defaultBullet : defaultBullet = MakeDefaultBullet();
+        /// <summary>Copies of bullet prefabs made so far (in flight, fading or pooled).</summary>
+        public int BulletCopies { get; private set; }
         /// <summary>Something took damage from a round: the target, the hit, and the round's damage left after it.</summary>
         public event Action<IDamageable, DamageInfo> Hit;
 
-        /// <summary>Fires one round of <paramref name="gun"/> (its projectile and per-shot foliage wave) for its holder.</summary>
+        /// <summary>Fires one round of <paramref name="gun"/> (its bullet prefab and per-shot foliage wave) for its holder.</summary>
         public void Fire(Gun gun, Vector3 origin, Vector3 direction) =>
-            Fire(gun.Projectile, origin, direction, gun.Holder, gun.Definition.FireShock);
+            Fire(gun.Bullet, origin, direction, gun.Holder, gun.Definition.FireShock);
 
         /// <summary>
-        /// Fires one <paramref name="projectile"/> from <paramref name="origin"/> along <paramref name="direction"/> (guns do
-        /// not scatter). <paramref name="holder"/> is who fires: its colliders are skipped, its team is spared, kills are
+        /// Fires one round of the <paramref name="bullet"/> prefab (null: <see cref="DefaultBullet"/>) from
+        /// <paramref name="origin"/> along <paramref name="direction"/>. <paramref name="holder"/> is who fires: its colliders are skipped, its team is spared, kills are
         /// credited to it and monsters run from where it stands (null: nobody; monsters run from the local player).
         /// <paramref name="shock"/> is the foliage wave started at the muzzle tip, moved by its offset along the shot.
         /// </summary>
-        public void Fire(ProjectileDefinition projectile, Vector3 origin, Vector3 direction, IGunHolder holder, FoliageShock shock)
+        public void Fire(BulletModel bullet, Vector3 origin, Vector3 direction, IGunHolder holder, FoliageShock shock)
         {
-            if (projectile == null || direction.sqrMagnitude < 1e-8f)
+            if (direction.sqrMagnitude < 1e-8f)
                 return;
             Shots++;
-            Bullet bullet = pool.Count > 0 ? pool.Pop() : NewBullet();
+            BulletModel template = bullet != null ? bullet : DefaultBullet;
+            Bullet round = PoolOf(template).Count > 0 ? PoolOf(template).Pop() : NewBullet(template);
             Transform shooter = Present(holder) ? holder.transform : null;
             Transform source = shooter != null ? shooter : World.Characters.Anchor;
-            bullet.Launch(projectile, LookOf(projectile), origin, direction, shooter, source != null ? source.position : origin);
-            bullets.Add(bullet);
+            round.Launch(origin, direction, shooter, source != null ? source.position : origin);
+            bullets.Add(round);
             Vector3 waveAt = shock.Origin(origin, direction);
             if (World.Effects.FireWave(waveAt, shock))
                 LastFireWaveOrigin = waveAt;
@@ -86,7 +92,7 @@ namespace PWTA.Game
                 if (!fading[i].HasFaded(World.Now))
                     continue;
                 fading[i].Park();
-                pool.Push(fading[i]);
+                PoolOf(fading[i].Template).Push(fading[i]);
                 fading.RemoveAt(i);
             }
         }
@@ -101,58 +107,62 @@ namespace PWTA.Game
         }
 
         /// <summary>A bullet hit <paramref name="target"/>: a spark, the damage, the count and <see cref="Hit"/>.</summary>
-        internal void Damaged(IDamageable target, in DamageInfo damage, ProjectileLook look)
+        internal void Damaged(Bullet bullet, IDamageable target, in DamageInfo damage)
         {
-            World.Effects.Spark(damage.Point, 0.6f, look.Spark);
+            World.Effects.Spark(damage.Point, 0.6f, bullet.Spark);
             Hits++;
             target.TakeDamage(damage);
             Hit?.Invoke(target, damage);
         }
 
         /// <summary>A bullet stopped on ground, a wall or a turret: monsters close by run, and the foliage around it ripples.</summary>
-        internal void Missed(Bullet bullet, Vector3 point, ProjectileLook look, Vector3 shooterPosition)
+        internal void Missed(Bullet bullet, Vector3 point, Vector3 shooterPosition)
         {
-            World.Effects.Spark(point, 0.4f, look.Spark);
+            World.Effects.Spark(point, 0.4f, bullet.Spark);
             World.Monsters.Startle(point, bullet.Projectile.StartleRadius, shooterPosition);
             World.Effects.ImpactWave(point + Vector3.up * 0.3f, bullet.Projectile.ImpactShock);
         }
 
-        // The round's lit, emissive material and its additive trail and spark materials.
-        private ProjectileLook LookOf(ProjectileDefinition projectile)
+        private Stack<Bullet> PoolOf(BulletModel template)
         {
-            if (looks.TryGetValue(projectile, out ProjectileLook look))
-                return look;
-            var effects = World.Effects;
-            look = new ProjectileLook(effects.Emissive(projectile.name, new Color(1f, 0.8f, 0.4f), projectile.Emission),
-                effects.Keep(EffectManager.Additive(projectile.TrailColor)),
-                effects.Keep(EffectManager.Additive(projectile.TrailColor * 1.5f)));
-            looks.Add(projectile, look);
-            return look;
+            if (!pools.TryGetValue(template, out Stack<Bullet> pool))
+                pools.Add(template, pool = new Stack<Bullet>());
+            return pool;
         }
 
-        private Bullet NewBullet()
+        // A copy of the prefab under the root, hidden until launched, and its sparks' material (made once per prefab).
+        private Bullet NewBullet(BulletModel template)
         {
-            Transform view = World.Effects.MakeShape("Bullet", PrimitiveType.Capsule, World.Effects.LitTemplate, Root);
-            var trail = view.gameObject.AddComponent<TrailRenderer>();
-            trail.minVertexDistance = 0.1f;
-            trail.widthCurve = AnimationCurve.Linear(0, 1, 1, 0);
-            trail.colorGradient = new Gradient
-            {
-                colorKeys = new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
-                alphaKeys = new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0, 1) },
-            };
-            trail.shadowCastingMode = ShadowCastingMode.Off;
-            trail.receiveShadows = false;
-            trail.autodestruct = false;
-            return new Bullet(this, view, trail);
+            BulletModel copy = Object.Instantiate(template, Root);
+            copy.name = template.name;
+            copy.gameObject.SetActive(false);
+            // A prefab should have none; a collider on a round would stop the other rounds.
+            foreach (var collider in copy.GetComponentsInChildren<Collider>(true))
+                collider.enabled = false;
+            BulletCopies++;
+            if (!sparks.TryGetValue(template, out Material spark))
+                sparks.Add(template, spark = World.Effects.Keep(EffectManager.Additive(template.SparkColor)));
+            return new Bullet(this, template, copy, spark);
+        }
+
+        private BulletModel MakeDefaultBullet()
+        {
+            var effects = World.Effects;
+            var trailColor = new Color(1f, 0.45f, 0.1f) * 3;
+            BulletModel model = BulletModel.Create("Default Bullet", null,
+                effects.Emissive("Default Bullet", new Color(1f, 0.8f, 0.4f), new Color(1f, 0.55f, 0.15f) * 8),
+                effects.Keep(EffectManager.Additive(trailColor)), trailColor * 1.5f, parent: Root);
+            model.gameObject.SetActive(false); // a template, never flown itself
+            return model;
         }
 
         protected internal override void Shutdown()
         {
             bullets.Clear();
             fading.Clear();
-            pool.Clear();
-            looks.Clear();
+            pools.Clear();
+            sparks.Clear();
+            defaultBullet = null;
             if (root != null)
                 GameWorld.Remove(root.gameObject);
         }

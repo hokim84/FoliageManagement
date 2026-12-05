@@ -27,6 +27,8 @@ namespace PWTA.Game
         private const string PrefabGuid = "6cde8abad09e1a843bb304146a72526a";
         /// <summary>The character model prefab (Assets/Characters/Prefab/Character.prefab when this was written).</summary>
         public static string PrefabPath => AssetDatabase.GUIDToAssetPath(PrefabGuid);
+        /// <summary>The weapon prefab a new play tester carries (the model loads into the character's hands at run time).</summary>
+        public const string WeaponPrefabPath = "Assets/Weapons/Prefabs/K17.prefab";
         public const string ControllerPath = Folder + "/MainCharacter.controller";
         public const string MaskPath = Folder + "/MainCharacter Upper Body.mask";
         private const string ModelPath = Folder + "/T-Pose.fbx";

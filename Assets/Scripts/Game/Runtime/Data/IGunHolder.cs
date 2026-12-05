@@ -10,8 +10,5 @@ namespace PWTA.Game
     public interface IGunHolder
     {
         Transform transform { get; }
-
-        /// <summary>The gun kicked: a horizontal push in meters per second (a fixed turret ignores it).</summary>
-        void ApplyRecoil(Vector3 push);
     }
 }

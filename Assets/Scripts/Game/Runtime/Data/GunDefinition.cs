@@ -14,14 +14,19 @@ namespace PWTA.Game
         [SerializeField, Min(0.01f), Tooltip("1/s; higher settles faster.")] private float decay;
         [SerializeField, Tooltip("Meters from the muzzle tip, along the shot: x right, y up, z forward down the barrel.")]
         private Vector3 offset;
+        [SerializeField, Min(0), Tooltip("Seconds plants stay leaning after a shot. Set it longer than the time between shots and "
+            + "the grass stays down while the gun keeps firing, then springs back once it stops. 0: every shot sways it on its own.")]
+        private float hold;
 
-        public FoliageShock(float strength, float radius, float speed, float decay = FoliageShockwaves.DefaultDecay, Vector3 offset = default)
+        public FoliageShock(float strength, float radius, float speed, float decay = FoliageShockwaves.DefaultDecay,
+            Vector3 offset = default, float hold = 0)
         {
             this.strength = strength;
             this.radius = radius;
             this.speed = speed;
             this.decay = decay;
             this.offset = offset;
+            this.hold = hold;
         }
 
         /// <summary>0 turns the wave off.</summary>
@@ -31,9 +36,13 @@ namespace PWTA.Game
         public float Decay => decay;
         /// <summary>Meters from the muzzle tip, along the shot: x right, y up, z forward.</summary>
         public Vector3 Offset => offset;
+        /// <summary>Seconds plants stay leaning after a shot; shots closer together keep them down (0: no hold).</summary>
+        public float Hold => hold;
 
         /// <summary>The same wave started <paramref name="newOffset"/> from the muzzle tip.</summary>
-        public FoliageShock WithOffset(Vector3 newOffset) => new FoliageShock(strength, radius, speed, decay, newOffset);
+        public FoliageShock WithOffset(Vector3 newOffset) => new FoliageShock(strength, radius, speed, decay, newOffset, hold);
+        /// <summary>The same wave holding plants <paramref name="seconds"/> after each shot.</summary>
+        public FoliageShock WithHold(float seconds) => new FoliageShock(strength, radius, speed, decay, offset, seconds);
 
         /// <summary>Where the wave starts for a shot from <paramref name="muzzle"/> along <paramref name="direction"/>.</summary>
         public Vector3 Origin(Vector3 muzzle, Vector3 direction)
@@ -50,8 +59,9 @@ namespace PWTA.Game
     }
 
     /// <summary>
-    /// A gun anyone can carry (the play tester, a turret, later an enemy): what it fires, how fast, how much it shakes the
-    /// grass, how it kicks, how heavy it is and how many rounds a magazine holds. Carriers hold a runtime <see cref="Gun"/> made from it.
+    /// A gun anyone can carry (the player, a turret, an enemy): how fast it fires, how much it shakes the grass, how it kicks
+    /// the player's aim, how far its rounds scatter, how heavy it is and how many rounds a magazine holds. What it fires is
+    /// the carrier's choice of bullet prefab (<see cref="BulletModel"/>). Carriers hold a runtime <see cref="Gun"/> made from it.
     /// </summary>
     [CreateAssetMenu(menuName = "Planting Day/Gun", fileName = "Gun")]
     public sealed class GunDefinition : ScriptableObject
@@ -63,39 +73,39 @@ namespace PWTA.Game
         /// <summary>Turn speed is divided by 1 + weight × this (4 kg: 83%, 15 kg: 57%).</summary>
         public const float TurnLossPerKg = 0.05f;
 
-        [Header("1. Ammunition")]
-        [SerializeField, Tooltip("What it fires. Empty: a default 1-damage bullet.")]
-        private ProjectileDefinition projectile;
-
-        [Header("2. Rate of fire")]
+        [Header("1. Rate of fire")]
         [SerializeField, Min(1), Tooltip("Rounds per minute while the trigger is held.")]
         private float roundsPerMinute = 500;
 
-        [Header("3. Foliage shock wave per shot")]
+        [Header("2. Foliage shock wave per shot")]
         [SerializeField, Tooltip("Started at the muzzle tip (moved by its offset) on every shot.")]
         private FoliageShock fireShock = FoliageShock.Default;
 
-        [Header("4. Recoil")]
-        [SerializeField, Min(0), Tooltip("Meters per second each shot pushes the shooter back (fixed turrets ignore it).")]
-        private float kickback = 0.35f;
+        [Header("3. Recoil and spread")]
+        [SerializeField, Min(0), Tooltip("Screen heights each shot kicks the player's aim sideways across the line of fire (0.015 "
+            + "is about 16 px at 1080p), to a random side; it settles back. Turrets and enemies do not use it.")]
+        private float aimKick = 0.015f;
+        [SerializeField, Range(0, 30), Tooltip("Degrees: each round leaves up to this far off the aim, anywhere round it (a cone). "
+            + "0: straight along the aim.")]
+        private float spread;
 
-        [Header("5. Weight")]
+        [Header("4. Weight")]
         [SerializeField, Min(0), Tooltip("Kilograms. Heavier guns slow the carrier's walking and turning.")]
         private float weight = 4;
 
-        [Header("6. Magazine")]
+        [Header("5. Magazine")]
         [SerializeField, Min(0), Tooltip("Rounds per magazine. 0: never runs dry (no reloading).")]
         private int magazineSize;
         [SerializeField, Min(0.05f), Tooltip("Seconds a reload takes; the reload animation is played to fit.")]
         private float reloadSeconds = 1f;
 
-        [NonSerialized] private ProjectileDefinition fallback;
-
         public float RoundsPerMinute { get => roundsPerMinute; internal set => roundsPerMinute = value; }
         /// <summary>The foliage wave each shot starts at the muzzle tip.</summary>
         public FoliageShock FireShock { get => fireShock; internal set => fireShock = value; }
-        /// <summary>Meters per second each shot pushes the shooter back.</summary>
-        public float Kickback { get => kickback; internal set => kickback = value; }
+        /// <summary>Screen heights each shot kicks the player's aim across the line of fire (see <see cref="AimSway.Kick"/>).</summary>
+        public float AimKick { get => aimKick; internal set => aimKick = value; }
+        /// <summary>Degrees each round may leave off the aim (the cone's half angle; 0: straight).</summary>
+        public float Spread { get => spread; internal set => spread = Mathf.Clamp(value, 0, 30); }
         /// <summary>Kilograms.</summary>
         public float Weight { get => weight; internal set => weight = value; }
         /// <summary>Rounds per magazine (0: never runs dry).</summary>
@@ -107,12 +117,6 @@ namespace PWTA.Game
         public bool UsesMagazine => magazineSize > 0;
         /// <summary>Seconds between shots.</summary>
         public float Interval => 60f / Mathf.Max(1, roundsPerMinute);
-        /// <summary>The projectile, or a default one when none is set. Setup code may set it (null: the default).</summary>
-        public ProjectileDefinition Projectile
-        {
-            get => projectile != null ? projectile : fallback != null ? fallback : fallback = ProjectileDefinition.CreateDefault();
-            internal set => projectile = value;
-        }
         /// <summary>Multiplier on the carrier's walking speed.</summary>
         public float MoveSpeedFactor => Mathf.Clamp(1 - weight * MoveLossPerKg, MinMoveFactor, 1);
         /// <summary>Multiplier on how fast the carrier (or a turret head) turns to aim.</summary>

@@ -12,7 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ac8d00aa907ec114bab05bc909f0124d, type: 3}
   m_Name: Robot Blaster
   m_EditorClassIdentifier: PWTA.Game::PWTA.Game.GunDefinition
-  projectile: {fileID: 11400000, guid: 2c8ec104a5801d14198e8906cb31eb62, type: 2}
   roundsPerMinute: 55
   fireShock:
     strength: 0
@@ -20,7 +19,8 @@ MonoBehaviour:
     speed: 45
     decay: 1.4
     offset: {x: 0, y: 0, z: 0}
-  kickback: 0
+  aimKick: 0.015
+  spread: 0
   weight: 4
   magazineSize: 0
   reloadSeconds: 2.2

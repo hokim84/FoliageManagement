@@ -118,10 +118,12 @@ float4x4 _WindData_2;
 CBUFFER_END
 
 // Shock waves (FoliageShockwave.cs). Each wave: data = (origin xyz, age in seconds),
-// params = (strength, radius, speed, decay). Count is 0 when no wave is active.
+// params = (strength, radius, speed, decay), hold.x = seconds a plant stays at its first lean (sustained
+// fire; 0: none). Count is 0 when no wave is active.
 CBUFFER_START(GlobalShockwaveParams)
 float4 _ShockwaveData[4];
 float4 _ShockwaveParams[4];
+float4 _ShockwaveHold[4];
 float _ShockwaveFrequency;
 float _ShockwaveCount;
 CBUFFER_END
@@ -223,13 +225,17 @@ float4 QuaternionMultiply(float4 q1, float4 q2) {
 // Horizontal sway vector at a pivot from all active shock waves. Its direction is away from the
 // blast (it flips while the plant rebounds) and its length is a dimensionless amplitude, about 1
 // for a strong sway. The front reaches a point after distance / speed, then the plant swings out
-// and back as a damped oscillation.
+// and back as a damped oscillation. A wave with a hold keeps the plant at its first lean (a quarter
+// period in) for the hold, then lets it swing back (FoliageShockwaves.PlantTime is the same mapping).
 #ifndef BOTD_SHOCK_RESPONSE
 #define BOTD_SHOCK_RESPONSE float3(1, 1, 1)
 #endif
 
-float3 GetShockwave(float3 pivot) {
+// held: the part of the sway from waves holding the plant at its lean right now (sustained fire),
+// which should not make leaves rustle.
+float3 GetShockwave(float3 pivot, out float3 held) {
 	float3 sway = 0;
+	held = 0;
 	// Per material: amplitude, damping and frequency multipliers (grass is light and quick, trees heavy).
 	float3 response = BOTD_SHOCK_RESPONSE;
 	int count = (int)_ShockwaveCount;
@@ -242,12 +248,26 @@ float3 GetShockwave(float3 pivot) {
 		float t = data.w - dist / max(prm.z, 0.01f);
 		if (t <= 0.f || reach <= 0.f)
 			continue;
+		float omega = _ShockwaveFrequency * response.z;
+		float hold = _ShockwaveHold[i].x;
+		float peak = 1.5707963f / max(omega, 1e-3f);
+		bool holding = hold > 0.f && t >= peak && t - hold <= peak;
+		if (hold > 0.f && t >= peak)
+			t = max(peak, t - hold);
 		float3 flatDelta = float3(delta.x, 0, delta.z);
 		float flatLen = length(flatDelta);
 		float3 dir = flatLen > 1e-3f ? flatDelta / flatLen : float3(1, 0, 0);
-		sway += dir * (prm.x * response.x * reach * reach * exp(-prm.w * response.y * t) * sin(_ShockwaveFrequency * response.z * t));
+		float3 one = dir * (prm.x * response.x * reach * reach * exp(-prm.w * response.y * t) * sin(omega * t));
+		sway += one;
+		if (holding)
+			held += one;
 	}
 	return sway;
+}
+
+float3 GetShockwave(float3 pivot) {
+	float3 held;
+	return GetShockwave(pivot, held);
 }
 
 // Per material: how strongly the plant is pushed aside by interactors. 0 (the fallback, used by
@@ -331,6 +351,12 @@ float4 ShockwaveQuat(float3 sway, float3 fwd, float maxAngle) {
 // Leaves rustle harder while a wave passes.
 float ShockwaveFlutterBoost(float3 sway) {
 	return 1.f + 3.f * saturate(length(sway) * 0.7f);
+}
+
+// The same for a sway of which held is pressed and still (sustained fire): only the moving rest
+// rustles the leaves, and a plant pressed down rustles less, like one pushed aside.
+float ShockwaveFlutterBoost(float3 sway, float3 held) {
+	return ShockwaveFlutterBoost(sway - held) * (1.f - 0.6f * saturate(length(held) * 0.7f));
 }
 
 // Maximum tilt per level (radians) at sway 1.
@@ -452,9 +478,10 @@ void AnimateVegetationHierarchyPivot(float3 worldPos, float3 worldNrm, float3 pi
 
 			float vertexFlutterPhase = dot(worldPosOut, _WindFlutterPhase);
 			float windFlutterCos = cos(WIND_PI2 * (time + timeNudge + vertexFlutterPhase) / (_WindTreeFlutterGustVariancePeriod * _WindFlutterPeriodScale));
-			float3 lv1Shock = GetShockwave(lv1PosStatic);
+			float3 lv1Held;
+			float3 lv1Shock = GetShockwave(lv1PosStatic, lv1Held);
 			float windFlutterStrength = lv1Elasticity * _WindFlutterElasticity * _WindFlutterScale * (_WindTreeFlutterStrength + saturate((max(0.f, lv0BaseGustWind.z) - _WindTreeFlutterGustStrengthOffset) / _WindTreeFlutterGustStrengthScale) * _WindTreeFlutterGustStrength);
-			windFlutterStrength *= ShockwaveFlutterBoost(lv1Shock);
+			windFlutterStrength *= ShockwaveFlutterBoost(lv1Shock, lv1Held);
 
 			float3 lv1WindAxis = cross(windFwd, lv1Fwd);
 			worldPosOut += lv1WindAxis * windFlutterCos * windFlutterStrength;
@@ -495,11 +522,12 @@ void AnimateVegetationSinglePivot(float3 worldPos, float3 worldNrm, float3 world
 
 	float vertexFlutterPhase = dot(worldPos, _WindFlutterPhase / relativeObjectScale);
     	float windFlutterCos = cos(WIND_PI2 * (time + timeNudge + vertexFlutterPhase) / (_WindFlutterGustVariancePeriod * _WindFlutterPeriodScale));
-    	float3 shock = GetShockwave(worldElementPivot);
+    	float3 shockHeld;
+    	float3 shock = GetShockwave(worldElementPivot, shockHeld);
     	float3 push = GetFoliagePush(worldElementPivot) * BOTD_INTERACTION_RESPONSE;
     	float windFlutterStrength = distScale * _WindFlutterElasticity * _WindFlutterScale * (_WindFlutterStrength + saturate((max(0.f, windGust) - _WindFlutterGustStrengthOffset) / _WindFlutterGustStrengthScale) * _WindFlutterGustStrength);
-    	// A passing wave makes leaves rustle harder; a plant held down by a push rustles less.
-    	windFlutterStrength *= ShockwaveFlutterBoost(shock) * (1.f - 0.6f * saturate(length(push)));
+    	// A passing wave makes leaves rustle harder; a plant held down by a push or by sustained fire rustles less.
+    	windFlutterStrength *= ShockwaveFlutterBoost(shock, shockHeld) * (1.f - 0.6f * saturate(length(push)));
     	worldPos += windAxis * windFlutterCos * windFlutterStrength * relativeObjectScale;
 
 	float perpendicularFactor = dot(worldElementPivotFwd, windRight);

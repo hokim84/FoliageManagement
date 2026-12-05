@@ -87,13 +87,6 @@ namespace PWTA.Game
                     }
                     Assert.That(route.Active, Is.False, "arrived");
                     Assert.That(Vector2.Distance(new Vector2(body.position.x, body.position.z), new Vector2(64, 50)), Is.LessThan(0.6f));
-
-                    // The gun's push slides the body back, dying out; no route is active now.
-                    Vector3 before = body.position;
-                    movement.Push(new Vector3(-3, 0, 0));
-                    for (int i = 0; i < 30; i++)
-                        movement.Settle(1 / 30f);
-                    Assert.That(body.position.x, Is.LessThan(before.x - 0.1f), "pushed back");
                     movement.Measure(1);
                     movement.Measure(1);
                     Assert.That(movement.Speed, Is.EqualTo(0), "no movement since the last measure");

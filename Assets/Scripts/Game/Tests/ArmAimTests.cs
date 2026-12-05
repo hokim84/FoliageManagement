@@ -93,6 +93,10 @@ namespace PWTA.Game
             Assert.That(authored, Is.Not.Null);
             Assert.That(authored.Right, Is.SameAs(animator.transform.Find("Arm IK Targets/Right Hand IK Target")));
             Assert.That(authored.Left, Is.SameAs(animator.transform.Find("Arm IK Targets/Left Hand IK Target")));
+            var socket = data.FindProperty("carrySocket").objectReferenceValue as Transform;
+            Assert.That(socket, Is.Not.Null, "a held gun rests at the carry socket");
+            Assert.That(socket.IsChildOf(animator.transform), Is.True);
+            Assert.That(socket.parent.name, Does.Contain("RightHand"), "on the right wrist");
         }
 
         [TestCase(false, false, 0f, false, 0f)]

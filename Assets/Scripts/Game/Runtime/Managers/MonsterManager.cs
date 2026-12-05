@@ -6,15 +6,13 @@ using UnityEngine;
 namespace PWTA.Game
 {
     /// <summary>
-    /// The monsters: spawns them at random open spots of the local player's area (<see cref="MonsterSettings.SpawnDistance"/>
-    /// away, where the ground lets them walk), ticks each one, and when one dies counts the kill, raises
-    /// <see cref="Killed"/> (the world bursts it and drops its loot) and brings it back after
-    /// <see cref="MonsterSettings.RespawnDelay"/>.
+    /// The monsters: makes one where it is asked (<see cref="SpawnAt"/>, by spawn points and tests), ticks each one, and when
+    /// one dies counts the kill and raises <see cref="Killed"/> (the world bursts it and drops its loot). A dead monster stays
+    /// down until its spawn point brings it back (<see cref="Respawn"/>); the manager never does.
     /// </summary>
     public sealed class MonsterManager : GameManager, ITargetSource
     {
         private readonly List<Monster> monsters = new List<Monster>();
-        private readonly List<(Monster monster, float at)> respawns = new List<(Monster, float)>();
         private MonsterDefinition fallback;
         private Transform root;
         private MapPrefabPlacement home;
@@ -66,21 +64,35 @@ namespace PWTA.Game
         }
 
         /// <summary>
-        /// Spawns <paramref name="count"/> monsters of <paramref name="kind"/> (random kinds when null) around the local
-        /// player. <paramref name="health"/> above 0 replaces the kind's health.
+        /// A new monster of <paramref name="kind"/> (a random kind when null) at <paramref name="position"/>, belonging to
+        /// <paramref name="spawner"/> (null: nobody's), which brings it back when it dies (see <see cref="Respawn"/>).
+        /// <paramref name="health"/> above 0 replaces the kind's health.
         /// </summary>
-        public void Spawn(int count, MonsterDefinition kind = null, float health = 0)
+        public Monster SpawnAt(MonsterDefinition kind, Vector3 position, IMonsterSpawner spawner = null, float health = 0)
         {
-            for (int i = 0; i < count; i++)
-            {
-                MonsterDefinition use = kind != null ? kind : PickKind();
-                var monster = new GameObject($"{use.name} {monsters.Count + 1}").AddComponent<Monster>();
-                monster.transform.SetParent(Root, false);
-                monster.transform.position = SpawnPoint();
-                monster.World = World;
-                monster.Build(use, health > 0 ? health : use.Health, World.Effects.LitTemplate);
-                monsters.Add(monster);
-            }
+            MonsterDefinition use = kind != null ? kind : PickKind();
+            return Create(use, position, health > 0 ? health : use.Health, spawner);
+        }
+
+        /// <summary>Brings a dead <paramref name="monster"/> back at <paramref name="position"/> with full health.</summary>
+        public void Respawn(Monster monster, Vector3 position)
+        {
+            if (monster == null)
+                return;
+            monster.transform.position = position;
+            monster.Revive();
+        }
+
+        private Monster Create(MonsterDefinition kind, Vector3 position, float health, IMonsterSpawner spawner)
+        {
+            var monster = new GameObject($"{kind.name} {monsters.Count + 1}").AddComponent<Monster>();
+            monster.transform.SetParent(Root, false);
+            monster.transform.position = position;
+            monster.World = World;
+            monster.Spawner = spawner;
+            monster.Build(kind, health, World.Effects.LitTemplate);
+            monsters.Add(monster);
+            return monster;
         }
 
         /// <summary>Monsters within <paramref name="radius"/> of <paramref name="point"/> run from <paramref name="from"/>.</summary>
@@ -125,37 +137,17 @@ namespace PWTA.Game
             Killed?.Invoke(monster, killer);
             World.ReportKill(monster, killer);
             monster.gameObject.SetActive(false);
-            respawns.Add((monster, World.Now + World.MonsterSettings.RespawnDelay));
         }
 
         protected internal override void Tick(float dt)
         {
             foreach (var monster in monsters)
                 if (monster != null) monster.Tick(dt);
-            for (int i = respawns.Count - 1; i >= 0; i--)
-            {
-                if (World.Now < respawns[i].at)
-                    continue;
-                var monster = respawns[i].monster;
-                respawns.RemoveAt(i);
-                if (monster == null)
-                    continue;
-                monster.transform.position = SpawnPoint();
-                monster.Revive();
-            }
-        }
-
-        private Vector3 SpawnPoint()
-        {
-            Transform anchor = World.Characters.Anchor;
-            Vector3 center = anchor != null ? anchor.position : World.transform.position;
-            return World.Ground.FindSpawnPoint(center, World.MonsterSettings.SpawnDistance);
         }
 
         protected internal override void Shutdown()
         {
             monsters.Clear();
-            respawns.Clear();
             if (root != null)
                 GameWorld.Remove(root.gameObject);
             GameWorld.Remove(fallback);

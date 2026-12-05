@@ -70,6 +70,10 @@ namespace PWTA.Game
             string ammo = !held.UsesMagazine ? "" : gun.Reloading ? $" · reloading {gun.ReloadProgress * 100:0}%"
                 : $" · {gun.Ammo}/{held.MagazineSize}";
             text.AppendLine($"Gun: {held.name}{ammo} · {held.RoundsPerMinute:0} rpm · {held.Weight:0.#} kg");
+            AimSway sway = player.Sway;
+            if (sway != null)
+                text.AppendLine($"Aim: sway {sway.Spread * Screen.height:0} px · kick {sway.KickOffset.magnitude * Screen.height:0} px"
+                    + (sway.Braced ? " · braced" : ""));
             if (world != null)
                 foreach (var turret in world.Turrets.All)
                 {

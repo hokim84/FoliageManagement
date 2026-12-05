@@ -14,13 +14,10 @@ namespace PWTA.Game
     /// </summary>
     public sealed class GunTests
     {
-        // A carrier that only records the kicks it gets.
+        // A carrier with nothing but a transform.
         private sealed class Holder : IGunHolder
         {
             public Transform transform { get; set; }
-            public Vector3 pushed;
-            public int kicks;
-            public void ApplyRecoil(Vector3 push) { pushed += push; kicks++; }
         }
 
         private static void WithCombat(Action<GameWorld, Holder> test)
@@ -44,16 +41,18 @@ namespace PWTA.Game
             }
         }
 
-        private static GunDefinition NewGun(float rpm = 600, ProjectileDefinition round = null)
+        private static GunDefinition NewGun(float rpm = 600)
         {
             var gun = GunDefinition.CreateDefault();
             gun.RoundsPerMinute = rpm;
-            gun.Projectile = round;
             return gun;
         }
 
-        // Fast enough that one tick covers the whole line of targets.
-        private static ProjectileDefinition NewRound(float damage = 1, int penetration = 0, float keep = 0.6f)
+        // A bullet prefab firing a round fast enough that one tick covers the whole line of targets.
+        private static BulletModel NewRound(float damage = 1, int penetration = 0, float keep = 0.6f) =>
+            TestBullets.Of(Round(damage, penetration, keep));
+
+        private static ProjectileDefinition Round(float damage, int penetration, float keep)
         {
             var round = ProjectileDefinition.CreateDefault();
             round.Speed = 600;
@@ -66,7 +65,7 @@ namespace PWTA.Game
         // Enemies standing still on the +Z axis at the given distances, ten hit points each.
         private static Monster[] LineUp(GameWorld world, params float[] distances)
         {
-            world.Monsters.Spawn(distances.Length, health: 10);
+            TestMonsters.Spawn(world, distances.Length, health: 10);
             var line = new Monster[distances.Length];
             for (int i = 0; i < distances.Length; i++)
             {
@@ -114,9 +113,9 @@ namespace PWTA.Game
         {
             WithCombat((world, holder) =>
             {
-                var definition = NewGun(round: NewRound(damage: 2, penetration: 1, keep: 0.5f));
+                var bullet = NewRound(damage: 2, penetration: 1, keep: 0.5f);
                 var line = LineUp(world, 10, 13, 16);
-                Assert.That(new Gun(definition, holder).TryFire(world, Muzzle, Vector3.forward), Is.True);
+                Assert.That(new Gun(NewGun(), holder, bullet).TryFire(world, Muzzle, Vector3.forward), Is.True);
                 Fly(world);
                 Assert.That(line[0].Health, Is.EqualTo(8).Within(1e-4f), "full damage");
                 Assert.That(line[1].Health, Is.EqualTo(9).Within(1e-4f), "half damage after passing through one");
@@ -131,13 +130,13 @@ namespace PWTA.Game
         {
             WithCombat((world, holder) =>
             {
-                var definition = NewGun(round: NewRound(penetration: 5));
+                var bullet = NewRound(penetration: 5);
                 var line = LineUp(world, 10, 16);
                 var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 wall.transform.position = new Vector3(0, 1, 13);
                 wall.transform.localScale = new Vector3(4, 2, 0.5f);
                 Physics.SyncTransforms();
-                new Gun(definition, holder).TryFire(world, Muzzle, Vector3.forward);
+                new Gun(NewGun(), holder, bullet).TryFire(world, Muzzle, Vector3.forward);
                 Fly(world);
                 Assert.That(line[0].Health, Is.EqualTo(9));
                 Assert.That(line[1].Health, Is.EqualTo(10), "the wall stopped it");
@@ -146,24 +145,40 @@ namespace PWTA.Game
         }
 
         [Test]
-        public void EachShotPushesTheShooterBack()
+        public void RoundsScatterWithinTheGunsSpreadEvenlyRoundTheAim()
         {
-            WithCombat((world, holder) =>
+            Vector3 aim = new Vector3(1, 0.2f, 0.5f).normalized;
+            Assert.That(Gun.Scatter(aim, 0, 0.7f, 0.3f), Is.EqualTo(aim), "no spread: straight");
+            var random = new System.Random(11);
+            float widest = 0;
+            int left = 0, right = 0, up = 0, down = 0;
+            Vector3 side = Vector3.Cross(aim, Vector3.up).normalized, lift = Vector3.Cross(side, aim);
+            for (int i = 0; i < 500; i++)
             {
-                var definition = NewGun();
-                definition.Kickback = 0.5f;
-                var gun = new Gun(definition, holder);
-                gun.TryFire(world, Muzzle, new Vector3(1, 0.3f, 0));
-                Assert.That(holder.kicks, Is.EqualTo(1));
-                Assert.That(holder.pushed.x, Is.EqualTo(-0.5f).Within(1e-4f), "opposite the shot, flat");
-                Assert.That(holder.pushed.y, Is.Zero);
-                Assert.That(holder.pushed.z, Is.EqualTo(0).Within(1e-4f));
+                Vector3 shot = Gun.Scatter(aim, 4, (float)random.NextDouble(), (float)random.NextDouble());
+                float off = Vector3.Angle(aim, shot);
+                Assert.That(off, Is.LessThanOrEqualTo(4.001f));
+                widest = Mathf.Max(widest, off);
+                if (Vector3.Dot(shot, side) > 0) right++; else left++;
+                if (Vector3.Dot(shot, lift) > 0) up++; else down++;
+            }
+            Assert.That(widest, Is.GreaterThan(3.8f), "reaches the cone's edge");
+            Assert.That(Mathf.Min(left, right, up, down), Is.GreaterThan(180), "every way round");
+            Assert.That(Vector3.Angle(Vector3.up, Gun.Scatter(Vector3.up, 4, 1, 0.5f)), Is.EqualTo(4).Within(0.01f), "straight up too");
+        }
 
-                definition.Kickback = 0;
-                gun.Tick(1);
-                gun.TryFire(world, Muzzle, Vector3.forward);
-                Assert.That(holder.kicks, Is.EqualTo(1), "no kick, no push");
-            });
+        [Test]
+        public void TheTurretGunScattersAndTheRifleDoesNot()
+        {
+            var turret = UnityEditor.AssetDatabase.LoadAssetAtPath<GunDefinition>("Assets/Map Resources/Guns/Turret MG.asset");
+            var rifle = UnityEditor.AssetDatabase.LoadAssetAtPath<GunDefinition>("Assets/Map Resources/Guns/Rifle.asset");
+            Assert.That(turret.Spread, Is.GreaterThan(0));
+            Assert.That(rifle.Spread, Is.Zero, "the player's aim sway is the rifle's scatter");
+            Assert.That(turret.FireShock.Hold, Is.GreaterThan(turret.Interval), "the grass stays down between the turret's shots");
+            Assert.That(rifle.FireShock.Hold, Is.Zero);
+            var fresh = GunDefinition.CreateDefault();
+            Assert.That(fresh.Spread, Is.Zero);
+            Object.DestroyImmediate(fresh);
         }
 
         [Test]
@@ -274,11 +289,11 @@ namespace PWTA.Game
                 var shield = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 shield.transform.SetParent(holder.transform, false);
                 shield.transform.localPosition = new Vector3(0, 0.5f, 1);
-                var definition = NewGun(round: NewRound(damage: 10));
+                var bullet = NewRound(damage: 10);
                 var line = LineUp(world, 10);
                 Transform killer = null;
                 world.Monsters.Killed += (enemy, by) => killer = by;
-                new Gun(definition, holder).TryFire(world, Muzzle, Vector3.forward);
+                new Gun(NewGun(), holder, bullet).TryFire(world, Muzzle, Vector3.forward);
                 Fly(world);
                 Assert.That(world.Monsters.Kills, Is.EqualTo(1));
                 Assert.That(line[0].Alive, Is.False);
@@ -301,7 +316,7 @@ namespace PWTA.Game
 
                 IDamageable hit = null;
                 world.Projectiles.Hit += (target, damage) => hit = target;
-                var gun = new Gun(NewGun(round: NewRound()), holder);
+                var gun = new Gun(NewGun(), holder, NewRound());
                 Assert.That(gun.TryFire(world, Muzzle, Vector3.forward), Is.True);
                 Fly(world);
                 Assert.That(hit, Is.SameAs(player.GetComponentInChildren<PlayerProjectileTarget>()));

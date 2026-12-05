@@ -38,7 +38,7 @@ namespace PWTA.Game
 
         private static Monster SpawnAt(GameWorld world, Vector3 position)
         {
-            world.Monsters.Spawn(1, health: 10);
+            TestMonsters.Spawn(world, 1, health: 10);
             Monster monster = world.Monsters.All[world.Monsters.All.Count - 1];
             monster.transform.position = position;
             Physics.SyncTransforms();
@@ -48,33 +48,45 @@ namespace PWTA.Game
         private static Ray Down(Vector3 at) => new Ray(at + Vector3.up * 20, Vector3.down);
 
         [Test]
-        public void PlayerPrefabUsesItsRifleMuzzleAndPulsesItsLight()
+        public void PlayerPrefabCarriesTheDefaultWeaponWithItsSpecsMuzzleAndLight()
         {
-            WithWorld(world =>
-            {
-                const string playerPath = "Assets/Characters/Prefab/PlayerCharacter.prefab";
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(playerPath);
-                var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab, world.gameObject.scene);
-                var player = instance.GetComponent<Player>();
-                var body = instance.GetComponent<PlayerBody>();
-                var muzzle = player.MuzzleTransform;
-                Assert.That(muzzle, Is.Not.Null);
-                Assert.That(muzzle.IsChildOf(body.CharacterPrefab.transform), Is.True);
-                Assert.That(muzzle.parent.GetComponent<HeldRifle>(), Is.Not.Null);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Characters/Prefab/PlayerCharacter.prefab");
+            var player = prefab.GetComponent<Player>();
+            HeldGun weapon = player.Weapon;
+            Assert.That(weapon, Is.Not.Null, "the player carries a weapon prefab");
+            Assert.That(AssetDatabase.GetAssetPath(weapon), Is.EqualTo(MainCharacterSetup.WeaponPrefabPath));
+            Assert.That(weapon.Definition, Is.Not.Null);
+            Assert.That(weapon.Muzzle, Is.Not.Null);
+            Assert.That(weapon.Muzzle.IsChildOf(weapon.transform), Is.True);
+            Assert.That(weapon.HasLeftGrip, Is.True);
+            var flash = weapon.Muzzle.GetComponent<Light>();
+            Assert.That(flash, Is.Not.Null);
+            Assert.That(flash.enabled, Is.False, "the muzzle light starts off");
 
-                muzzle.SetPositionAndRotation(new Vector3(2, 3, 4), Quaternion.Euler(30, 90, 0));
-                Assert.That(player.Muzzle(), Is.EqualTo(muzzle.position));
-                var flash = muzzle.GetComponent<Light>();
-                Assert.That(flash, Is.Not.Null);
-                Assert.That(flash.enabled, Is.False);
-                body.BindMuzzleFlash(muzzle);
-                body.Fired();
+            var character = AssetDatabase.LoadAssetAtPath<GameObject>(MainCharacterSetup.PrefabPath);
+            Assert.That(character.GetComponentInChildren<HeldGun>(true), Is.Null, "the character model holds no gun of its own");
+            Assert.That(player.Loadout.Gun.Definition, Is.SameAs(weapon.Definition), "the gun's specs come from the weapon prefab");
+        }
+
+        [Test]
+        public void TheHeldGunPulsesItsMuzzleLight()
+        {
+            var rifle = Object.Instantiate(AssetDatabase.LoadAssetAtPath<HeldGun>(MainCharacterSetup.WeaponPrefabPath));
+            try
+            {
+                var flash = rifle.Muzzle.GetComponent<Light>();
+                rifle.StopFlash();
+                rifle.Flash();
                 Assert.That(flash.enabled, Is.True);
-                body.TickMuzzleFlash(0.03f);
+                rifle.TickFlash(rifle.FlashSeconds * 0.6f);
                 Assert.That(flash.enabled, Is.True);
-                body.TickMuzzleFlash(0.03f);
+                rifle.TickFlash(rifle.FlashSeconds * 0.6f);
                 Assert.That(flash.enabled, Is.False);
-            });
+            }
+            finally
+            {
+                Object.DestroyImmediate(rifle.gameObject);
+            }
         }
 
         [Test]

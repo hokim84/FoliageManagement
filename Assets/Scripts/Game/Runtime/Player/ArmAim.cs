@@ -2,7 +2,11 @@ using UnityEngine;
 
 namespace PWTA.Game
 {
-    /// <summary>Gives the Animator two hand goals while its firing animation plays.</summary>
+    /// <summary>
+    /// Gives the Animator two hand goals while its firing animation plays. The goals sit in a frame that follows the aim
+    /// (Arm IK Targets). The right hand's target is the character's own; a held gun (<see cref="Hold"/>) sits with its origin
+    /// on it and says where the left hand goes.
+    /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Animator))]
     public sealed class ArmAim : MonoBehaviour
@@ -14,7 +18,9 @@ namespace PWTA.Game
         private Transform rightHandTarget;
         [SerializeField, Tooltip("Adjust this transform's local position and rotation inside Arm IK Targets.")]
         private Transform leftHandTarget;
-        [SerializeField] private HeldRifle rifle;
+        [SerializeField, Tooltip("The carry orientation at the animated right wrist: where a held gun rests while the hands "
+            + "are not aiming.")]
+        private Transform carrySocket;
 #if UNITY_EDITOR
         [SerializeField, Tooltip("In Play Mode, apply hand IK while inspecting the targets without firing.")]
         private bool previewPose;
@@ -26,6 +32,7 @@ namespace PWTA.Game
         private Vector3? direction;
         private bool reloading, raised;
         private float strength;
+        private HeldGun gun;
 
         internal static ArmAim Bind(Animator animator)
         {
@@ -67,6 +74,29 @@ namespace PWTA.Game
 
         internal void ResetAim() => direction = null;
 
+        /// <summary>
+        /// Takes <paramref name="held"/> in both hands: the gun goes into the targets' frame with its origin on the right hand's
+        /// target, and the left hand's target moves to its left grip. Null lets go (the left target keeps its last grip).
+        /// Before the targets exist (no authored ones) the gun waits until they are made.
+        /// </summary>
+        internal void Hold(HeldGun held)
+        {
+            gun = held;
+            Grip();
+        }
+
+        /// <summary>The gun in the hands (null: none).</summary>
+        internal HeldGun Held => gun;
+
+        private void Grip()
+        {
+            if (gun == null || targets == null || !targets.IsValid)
+                return;
+            if (gun.HasLeftGrip)
+                targets.GripLeft(gun.LeftGripPose);
+            gun.Mount(targets.Frame, targets.Right.localPosition, carrySocket);
+        }
+
         private void OnAnimatorIK(int layerIndex)
         {
             if (animator == null || layerIndex != actionLayer)
@@ -74,8 +104,11 @@ namespace PWTA.Game
 
             if (targets == null && rightHandTarget == null && leftHandTarget == null
                 && animator.GetCurrentAnimatorStateInfo(actionLayer).IsName(PlayerBody.HoldState))
+            {
                 targets = ArmIkTargets.Create(transform, ReadGoal(AvatarIKGoal.RightHand), ReadGoal(AvatarIKGoal.LeftHand),
                     (right.Shoulder + left.Shoulder) * 0.5f, transform.up);
+                Grip();
+            }
 
             if (targets != null && targets.IsValid)
             {
@@ -87,16 +120,18 @@ namespace PWTA.Game
                     weight = strength * reach;
 #endif
                 // Hold the rigid prop at both grips while letting the clip contribute wrist rotation.
-                float positionWeight = rifle != null ? Mathf.Clamp01(weight / FireWeight) : weight;
+                float positionWeight = gun != null ? Mathf.Clamp01(weight / FireWeight) : weight;
                 WriteGoal(AvatarIKGoal.RightHand, targets.Right, positionWeight, weight);
                 WriteGoal(AvatarIKGoal.LeftHand, targets.Left, positionWeight, weight);
-                rifle?.FollowGrip(targets.Right, positionWeight);
+                if (gun != null)
+                    gun.FollowAim(positionWeight);
                 return;
             }
 
             WriteGoal(AvatarIKGoal.RightHand, null, 0, 0);
             WriteGoal(AvatarIKGoal.LeftHand, null, 0, 0);
-            rifle?.FollowGrip(rightHandTarget, 0);
+            if (gun != null)
+                gun.FollowAim(0);
         }
 
         private float GetFacing(out Quaternion facing)
@@ -187,6 +222,15 @@ namespace PWTA.Game
         internal bool IsValid => frame != null && frame.parent != null
             && Right != null && Right.parent == frame && Left != null && Left.parent == frame;
         internal Quaternion RestFacing => frame.parent.rotation * restFacing;
+        /// <summary>The frame that follows the aim; the hand targets (and a held gun) are its children.</summary>
+        internal Transform Frame => frame;
+
+        /// <summary>
+        /// Moves the left hand's target to a gun's left grip, given from the gun's origin. The gun sits with its origin on the
+        /// right hand's target and its axes on this frame's.
+        /// </summary>
+        internal void GripLeft(Pose left) =>
+            Left.SetLocalPositionAndRotation(Right.localPosition + left.position, left.rotation);
 
         internal static ArmIkTargets FromPrefab(Transform model, Transform right, Transform left)
         {

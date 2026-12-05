@@ -66,13 +66,13 @@ namespace PWTA.Game
         internal static void KillOne(GameWorld world, MonsterDefinition kind = null)
         {
             int kills = world.Monsters.Kills;
-            world.Monsters.Spawn(1, kind, health: 1);
+            TestMonsters.Spawn(world, 1, kind, health: 1);
             var monster = world.Monsters.All[world.Monsters.All.Count - 1];
             monster.transform.position = Vector3.zero;
             Physics.SyncTransforms();
             var round = ProjectileDefinition.CreateDefault();
             round.Speed = 600;
-            world.Projectiles.Fire(round, new Vector3(0, 0.5f, -10), Vector3.forward, null, default);
+            world.Projectiles.Fire(TestBullets.Of(round), new Vector3(0, 0.5f, -10), Vector3.forward, null, default);
             for (int i = 0; i < 5 && world.Monsters.Kills == kills; i++)
                 world.Tick(0.02f);
             Object.DestroyImmediate(round);

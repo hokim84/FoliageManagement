@@ -4,9 +4,10 @@ using UnityEngine;
 namespace PWTA.Game
 {
     /// <summary>
-    /// A <see cref="GunDefinition"/> in someone's hands: its cooldown and magazine. Call <see cref="Tick"/> every frame and
+    /// A <see cref="GunDefinition"/> in someone's hands, firing a bullet prefab (<see cref="BulletModel"/>): its cooldown
+    /// and magazine. Call <see cref="Tick"/> every frame and
     /// <see cref="TryFire"/> while the trigger is held; it keeps the rate of fire, hands the round to
-    /// <see cref="ProjectileManager"/> (straight along the aim: guns do not scatter) and pushes the holder back. A gun with
+    /// <see cref="ProjectileManager"/> (within <see cref="GunDefinition.Spread"/> degrees of the aim). A gun with
     /// a magazine counts its rounds, reloads by itself when it runs dry (or on <see cref="StartReload"/>), and cannot fire
     /// while reloading.
     /// </summary>
@@ -14,17 +15,27 @@ namespace PWTA.Game
     {
         private float cooldown;
         private float reloadLeft;
+        private readonly System.Random random;
+        private ProjectileDefinition fallback;
 
-        public Gun(GunDefinition definition, IGunHolder holder)
+        /// <param name="bullet">The bullet prefab it fires (null: the world's default bullet).</param>
+        /// <param name="seed">Seeds the rounds' scatter (tests); none: a different pattern each gun.</param>
+        public Gun(GunDefinition definition, IGunHolder holder, BulletModel bullet = null, int? seed = null)
         {
             Definition = definition != null ? definition : GunDefinition.CreateDefault();
             Holder = holder;
+            Bullet = bullet;
             Ammo = Definition.MagazineSize;
+            random = seed.HasValue ? new System.Random(seed.Value) : new System.Random();
         }
 
         public GunDefinition Definition { get; }
         public IGunHolder Holder { get; }
-        public ProjectileDefinition Projectile => Definition.Projectile;
+        /// <summary>The bullet prefab it fires (null: the world's default bullet).</summary>
+        public BulletModel Bullet { get; }
+        /// <summary>The specs of the rounds it fires: range, speed, damage (a default round without a bullet prefab).</summary>
+        public ProjectileDefinition Projectile => Bullet != null ? Bullet.Definition :
+            fallback != null ? fallback : fallback = ProjectileDefinition.CreateDefault();
         public int Shots { get; private set; }
         /// <summary>Rounds left in the magazine (0 for a gun without one).</summary>
         public int Ammo { get; private set; }
@@ -70,8 +81,8 @@ namespace PWTA.Game
         }
 
         /// <summary>
-        /// Fires one round from <paramref name="muzzle"/> along <paramref name="aim"/> (a direction) when the gun is ready,
-        /// and pushes the holder back. False while the gun is cooling down or reloading, or without a world to fly the
+        /// Fires one round from <paramref name="muzzle"/> along <paramref name="aim"/> (a direction, scattered by the gun's
+        /// spread) when the gun is ready. False while the gun is cooling down or reloading, or without a world to fly the
         /// round. An empty magazine starts a reload instead.
         /// </summary>
         public bool TryFire(GameWorld world, Vector3 muzzle, Vector3 aim)
@@ -83,18 +94,31 @@ namespace PWTA.Game
                 StartReload();
                 return false;
             }
-            Vector3 direction = aim.normalized;
+            Vector3 direction = Scatter(aim.normalized, Definition.Spread, (float)random.NextDouble(), (float)random.NextDouble());
             world.Projectiles.Fire(this, muzzle, direction);
             Shots++;
             cooldown += Definition.Interval;
             if (cooldown <= 0) // a long pause must not bank shots
                 cooldown = Definition.Interval;
-            var back = new Vector3(-direction.x, 0, -direction.z);
-            if (Definition.Kickback > 0 && back.sqrMagnitude > 1e-6f)
-                Holder?.ApplyRecoil(back.normalized * Definition.Kickback);
             if (Definition.UsesMagazine && --Ammo == 0)
                 StartReload(); // the last round: reload straight away
             return true;
+        }
+
+        /// <summary>
+        /// <paramref name="direction"/> (unit) turned off itself by up to <paramref name="spreadDegrees"/>: <paramref name="u"/>
+        /// (0..1) sets how far, spread evenly over the cone's disc, and <paramref name="v"/> (0..1) which way round.
+        /// </summary>
+        internal static Vector3 Scatter(Vector3 direction, float spreadDegrees, float u, float v)
+        {
+            if (spreadDegrees <= 0)
+                return direction;
+            Vector3 side = Vector3.Cross(direction, Vector3.up);
+            if (side.sqrMagnitude < 1e-6f)
+                side = Vector3.Cross(direction, Vector3.right);
+            float off = spreadDegrees * Mathf.Sqrt(Mathf.Clamp01(u));
+            Quaternion turn = Quaternion.AngleAxis(360 * v, direction) * Quaternion.AngleAxis(off, side.normalized);
+            return (turn * direction).normalized;
         }
     }
 }
