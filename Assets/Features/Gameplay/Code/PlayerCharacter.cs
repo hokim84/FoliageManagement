@@ -78,6 +78,8 @@ public class PlayerCharacter : MonoBehaviour {
     Vector3 _lastVegetationPosition;
     int _feetPlanted;
 
+    [SerializeField, Tooltip("The transform of the muzzle, used for spawning projectiles.")] Transform _muzzleTransform;
+
     public void OnSpawn(Vector3 angles, bool reset, CharacterController characterController) {
         var position = transform.position;
 

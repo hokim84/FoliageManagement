@@ -87,7 +87,7 @@ namespace PWTA.Game
         [SerializeField, Min(0), Tooltip("Rounds per magazine. 0: never runs dry (no reloading).")]
         private int magazineSize;
         [SerializeField, Min(0.05f), Tooltip("Seconds a reload takes; the reload animation is played to fit.")]
-        private float reloadSeconds = 2.2f;
+        private float reloadSeconds = 1f;
 
         [NonSerialized] private ProjectileDefinition fallback;
 
