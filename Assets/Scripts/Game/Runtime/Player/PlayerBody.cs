@@ -23,7 +23,7 @@ namespace PWTA.Game
     /// <para>
     /// The body also decides where the ground steps come from (<see cref="Stride"/>): with the model's Apply Root Motion on,
     /// the walking clips move the body (<see cref="RootMotionStride"/>); otherwise, and for the capsule, the code does
-    /// (<see cref="ScriptedStride"/>).
+    /// (<see cref="ScriptedStride"/>). Crouched behind cover (<see cref="Crouch"/>) the crouch walks' root motion moves it.
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
@@ -31,19 +31,20 @@ namespace PWTA.Game
     {
         /// <summary>Animator parameters the character model is driven by (see MainCharacterSetup).</summary>
         public const string MovingParameter = "Moving", MoveXParameter = "MoveX", MoveZParameter = "MoveZ",
-            MoveScaleParameter = "MoveScale", FireParameter = "Fire", ReloadParameter = "Reload", ReloadSpeedParameter = "ReloadSpeed";
+            MoveScaleParameter = "MoveScale", FireParameter = "Fire", ReloadParameter = "Reload", ReloadSpeedParameter = "ReloadSpeed",
+            CrouchParameter = "Crouch";
         /// <summary>Layers of the controller: movement below, the upper body's actions over it.</summary>
         public const string LocomotionLayer = "Locomotion", ActionLayer = "Actions";
         /// <summary>States of the Locomotion layer.</summary>
-        public const string IdleState = "Idle", MoveState = "Move";
+        public const string IdleState = "Idle", MoveState = "Move", CrouchState = "Crouch";
         /// <summary>States of the Actions layer.</summary>
-        public const string HoldState = "Hold", FireState = "Fire", ReloadState = "Reload";
+        public const string HoldState = "Hold", FireState = "Fire", ReloadState = "Reload", CrouchHoldState = "CrouchHold";
         /// <summary>The reload clip; its length sets how fast it plays to fit the gun's reload time.</summary>
         public const string ReloadClip = "Reloading";
         private static readonly int MovingId = Animator.StringToHash(MovingParameter), MoveXId = Animator.StringToHash(MoveXParameter),
             MoveZId = Animator.StringToHash(MoveZParameter), MoveScaleId = Animator.StringToHash(MoveScaleParameter),
             FireId = Animator.StringToHash(FireParameter), ReloadId = Animator.StringToHash(ReloadParameter),
-            ReloadSpeedId = Animator.StringToHash(ReloadSpeedParameter);
+            ReloadSpeedId = Animator.StringToHash(ReloadSpeedParameter), CrouchId = Animator.StringToHash(CrouchParameter);
         // Below this intended speed (m/s) the legs stand in Idle.
         private const float MovingSpeed = 0.05f;
         // Ground speed of the fastest locomotion clips (run 4.13 m/s, back and side runs 4.61): faster than this, the
@@ -65,8 +66,14 @@ namespace PWTA.Game
         private Transform visual;
         // The character model's Animator (null for the capsule) and what drives it.
         private Animator animator;
-        private bool animatorHasMove, animatorHasMoving, animatorHasFire, animatorHasReload;
+        private bool animatorHasMove, animatorHasMoving, animatorHasFire, animatorHasReload, animatorHasCrouch;
         private float reloadClipLength;
+        private bool crouched;
+        // The Actions layer rests at the controller's weight (0: the locomotion's upper body shows) and is raised to full
+        // while a reload plays, fading in and out over ActionFade seconds.
+        private const float ActionFade = 0.15f;
+        private int actionLayer = -1;
+        private float actionRestWeight, reloadRemaining;
         private ArmAim armAim;
         private Light muzzleFlash;
         private float flashRemaining;
@@ -79,6 +86,8 @@ namespace PWTA.Game
         public Transform Visual => visual;
         /// <summary>Where the body's ground steps come from: the clips' root motion or the code (null before <see cref="Build"/>).</summary>
         public IStride Stride { get; private set; }
+        /// <summary>True while the body crouches (behind cover).</summary>
+        public bool Crouched => crouched;
         /// <summary>The character model (null: a capsule). Editor code sets it through the serialized field.</summary>
         public GameObject CharacterPrefab => characterPrefab;
         public float PushRadius => pushRadius;
@@ -114,6 +123,9 @@ namespace PWTA.Game
             animator = null;
             armAim = null;
             Stride = new ScriptedStride(traveler);
+            crouched = false;
+            actionLayer = -1;
+            reloadRemaining = 0;
             if (characterPrefab != null)
                 BuildCharacterModel(traveler, useChildModel);
             else
@@ -180,6 +192,7 @@ namespace PWTA.Game
                 animator.SetFloat(ReloadSpeedId, reloadClipLength / Mathf.Max(0.05f, seconds));
             animator.ResetTrigger(FireId);
             animator.SetTrigger(ReloadId);
+            reloadRemaining = seconds;
         }
 
         /// <summary>
@@ -189,6 +202,7 @@ namespace PWTA.Game
         /// </summary>
         public void Animate(Vector3 intendedVelocity, float heading, float dt)
         {
+            WeighActions(dt);
             if (animator == null || !animator.isActiveAndEnabled || !animatorHasMove)
                 return;
             var velocity = new Vector3(intendedVelocity.x, 0, intendedVelocity.z);
@@ -200,8 +214,37 @@ namespace PWTA.Game
             animator.SetFloat(MoveScaleId, Mathf.Max(1, velocity.magnitude / ClipRunSpeed), 0.2f, dt);
         }
 
-        internal void AimArms(Vector3? direction, bool reloading) =>
-            armAim?.SetAim(direction, armAimWeight, reloading);
+        /// <summary>
+        /// Crouches the body behind cover (or stands it up): the Animator gets <c>Crouch</c>, and its crouch tree plays still or
+        /// walking sideways on <c>MoveX</c> (the body faces the wall).
+        /// </summary>
+        public void Crouch(bool crouch)
+        {
+            if (crouch == crouched)
+                return;
+            crouched = crouch;
+            if (animator != null && animatorHasCrouch)
+                animator.SetBool(CrouchId, crouch);
+        }
+
+        /// <summary>Hands to the aim while firing, and while <paramref name="raised"/> (up over cover, about to fire).</summary>
+        // The Actions layer shows while a reload plays (it would not at its rest weight 0), and fades back as it ends.
+        private void WeighActions(float dt)
+        {
+            if (animator == null || actionLayer < 0)
+                return;
+            reloadRemaining = Mathf.Max(0, reloadRemaining - dt);
+            float target = ActionTargetWeight(reloadRemaining, actionRestWeight);
+            float weight = Mathf.MoveTowards(animator.GetLayerWeight(actionLayer), target, dt / ActionFade);
+            animator.SetLayerWeight(actionLayer, weight);
+        }
+
+        /// <summary>Full while more than the fade-out of a reload is left, else the layer's rest weight.</summary>
+        internal static float ActionTargetWeight(float reloadRemaining, float restWeight) =>
+            reloadRemaining > ActionFade ? 1 : restWeight;
+
+        internal void AimArms(Vector3? direction, bool reloading, bool raised = false) =>
+            armAim?.SetAim(direction, armAimWeight, reloading, raised);
 
         // The character prefab stands at the body's feet facing its heading. Its colliders go (clicks and rounds must pass),
         // and its Animator is driven from the body's intended movement and shots. With the Animator's Apply Root Motion on
@@ -222,16 +265,19 @@ namespace PWTA.Game
             animator = model.GetComponentInChildren<Animator>();
             if (animator == null)
                 return;
-            animatorHasMove = animatorHasMoving = animatorHasFire = animatorHasReload = false;
+            animatorHasMove = animatorHasMoving = animatorHasFire = animatorHasReload = animatorHasCrouch = false;
             foreach (var parameter in animator.parameters)
             {
                 if (parameter.nameHash == MoveXId) animatorHasMove = true;
                 if (parameter.nameHash == MovingId) animatorHasMoving = true;
                 if (parameter.nameHash == FireId) animatorHasFire = true;
                 if (parameter.nameHash == ReloadId) animatorHasReload = true;
+                if (parameter.nameHash == CrouchId) animatorHasCrouch = true;
             }
             // Before the stride: binding samples Hold once, before root motion can move the player.
             armAim = ArmAim.Bind(animator);
+            actionLayer = animator.GetLayerIndex(ActionLayer);
+            actionRestWeight = actionLayer >= 0 ? animator.GetLayerWeight(actionLayer) : 0;
             reloadClipLength = 0;
             if (animator.runtimeAnimatorController != null)
                 foreach (var clip in animator.runtimeAnimatorController.animationClips)

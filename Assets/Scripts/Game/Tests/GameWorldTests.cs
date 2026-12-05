@@ -46,7 +46,7 @@ namespace PWTA.Game
                 Assert.That(world.Managers.Select(m => m.GetType()), Is.EqualTo(new[]
                 {
                     typeof(CharacterManager), typeof(ProjectileManager), typeof(MonsterManager),
-                    typeof(TurretManager), typeof(ItemManager), typeof(EffectManager),
+                    typeof(TurretManager), typeof(ItemManager), typeof(EffectManager), typeof(CoverManager),
                 }));
                 Assert.That(world.Get<MonsterManager>(), Is.SameAs(world.Monsters));
                 Assert.That(world.Get<ItemManager>(), Is.SameAs(world.Items));

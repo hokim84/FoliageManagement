@@ -71,7 +71,8 @@ namespace PWTA.Game
             team = GameEntity.TeamOf(firedBy);
             shooterPosition = firedFrom;
             view.SetPositionAndRotation(origin, Quaternion.LookRotation(velocity) * Quaternion.Euler(90, 0, 0));
-            view.localScale = new Vector3(0.09f, 0.3f, 0.09f) * projectile.Size;
+            // The capsule mesh is 1 m across and 2 m long: the body is BodyWidth across and 0.6 m long at size 1.
+            view.localScale = new Vector3(projectile.BodyWidth, 0.3f, projectile.BodyWidth) * projectile.Size;
             mesh.sharedMaterial = look.Bullet;
             mesh.enabled = true;
             view.gameObject.SetActive(true);

@@ -24,7 +24,7 @@ namespace PWTA.Game
         private ArmChain right, left;
         private ArmIkTargets targets;
         private Vector3? direction;
-        private bool reloading;
+        private bool reloading, raised;
         private float strength;
 
         internal static ArmAim Bind(Animator animator)
@@ -55,11 +55,14 @@ namespace PWTA.Game
             return aim;
         }
 
-        internal void SetAim(Vector3? shotDirection, float weight, bool isReloading)
+        /// <param name="isRaised">True while the body stands up to shoot over cover: the hands take the firing hold before the
+        /// first shot, so the rifle is already over the wall when it fires.</param>
+        internal void SetAim(Vector3? shotDirection, float weight, bool isReloading, bool isRaised = false)
         {
             direction = shotDirection;
             strength = weight;
             reloading = isReloading;
+            raised = isRaised;
         }
 
         internal void ResetAim() => direction = null;
@@ -131,8 +134,11 @@ namespace PWTA.Game
             bool inTransition = animator.IsInTransition(actionLayer);
             int next = inTransition ? animator.GetNextAnimatorStateInfo(actionLayer).shortNameHash : current;
             float transition = inTransition ? animator.GetAnimatorTransitionInfo(actionLayer).normalizedTime : 0;
-            return FiringWeight(current == Fire, next == Fire, transition, reloading || current == Reload || next == Reload);
+            bool reloadingNow = reloading || current == Reload || next == Reload;
+            return Mathf.Max(FiringWeight(current == Fire, next == Fire, transition, reloadingNow), RaisedWeight(raised, reloadingNow));
         }
+
+        internal static float RaisedWeight(bool raised, bool reloading) => raised && !reloading ? FireWeight : 0;
 
         internal static float FiringWeight(bool firing, bool nextFiring, float transition, bool reloading) =>
             reloading ? 0 : Mathf.Lerp(firing ? FireWeight : 0, nextFiring ? FireWeight : 0, transition);

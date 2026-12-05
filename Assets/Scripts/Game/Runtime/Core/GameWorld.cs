@@ -58,7 +58,7 @@ namespace PWTA.Game
     /// The game running in a scene: it owns one manager per kind of object and advances them all each frame. Managers are
     /// created, initialised and ticked in this order, and shut down in reverse:
     /// <see cref="Characters"/> → <see cref="Projectiles"/> → <see cref="Monsters"/> → <see cref="Turrets"/> →
-    /// <see cref="Items"/> → <see cref="Effects"/>. There is one world per scene and nothing static: find it with
+    /// <see cref="Items"/> → <see cref="Effects"/> → <see cref="Covers"/>. There is one world per scene and nothing static: find it with
     /// <see cref="Find"/>, reach managers through it. Tests build one with <see cref="Create"/> and call <see cref="Tick"/>.
     /// See docs/game-framework.md.
     /// </summary>
@@ -87,6 +87,8 @@ namespace PWTA.Game
         public TurretManager Turrets { get; private set; }
         public ItemManager Items { get; private set; }
         public EffectManager Effects { get; private set; }
+        /// <summary>Low walls bodies crouch behind.</summary>
+        public CoverManager Covers { get; private set; }
         public IReadOnlyList<GameManager> Managers => managers;
         /// <summary>Any target died; the transform is the shooter that killed it (null for nobody in particular).</summary>
         public event Action<ITarget, Transform> Killed;
@@ -138,6 +140,7 @@ namespace PWTA.Game
             Turrets = Add(new TurretManager());
             Items = Add(new ItemManager());
             Effects = Add(new EffectManager());
+            Covers = Add(new CoverManager());
             foreach (var manager in managers)
                 manager.Initialize();
             Monsters.Killed += OnMonsterKilled;

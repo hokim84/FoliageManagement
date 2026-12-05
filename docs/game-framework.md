@@ -11,18 +11,19 @@
 | 어셈블리 | 폴더 | 참조 | 담긴 것 |
 | --- | --- | --- | --- |
 | `PWTA.Game` | `Runtime/` | MapTool.Runtime, InputSystem, URP | 아래 전부 |
-| `PWTA.Game.Editor` | `Editor/` | Game, MapTool.Runtime | `MainCharacterSetup` |
+| `PWTA.Game.Editor` | `Editor/` | Game, MapTool.Runtime | `MainCharacterSetup`, `CoverWallSetup` |
 | `PWTA.Game.Tests` | `Tests/` | Game, Game.Editor, MapTool(+Editor, Editor.Tests) | Edit Mode 테스트 |
 
 - 의존 방향은 한쪽뿐이다: MapTool.Editor → Game → MapTool.Runtime.
 - 런타임 폴더
   - `Core/`: `GameWorld`, `GameManager`, `WorldGround`, `GroundProbe`(지점의 경사·표면·길), `GameEntity`, 팀·데미지(`Combat.cs`)
-  - `Managers/`: 관리자 6개
+  - `Managers/`: 관리자 7개
   - `Entities/`: `Monster`, `Turret`
+  - `Cover/`: `ICover`, `CoverWall`(낮은 벽), `CoverBox`·`CoverSpot`(벽 외곽과 가장 가까운 면)
   - `Projectiles/`: `Bullet`(날아가는 한 발), `ProjectileLook`(탄 에셋별 머티리얼)
   - `Items/`: `Item`(땅에 떨어진 아이템 하나)
   - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃)
-  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `StatusLine`, `PlayerBody`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `PlayerDebugTools`
+  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `PlayerDebugTools`
   - `Data/`: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`, `Gun`, `IGunHolder`
 - `Runtime/AssemblyInfo.cs`가 `PWTA.Game.Editor`와 `PWTA.Game.Tests`에 internal을 연다. 정의 에셋과 월드 설정의 `internal set`은 이 두 곳(에셋 만들기, 테스트)만 쓴다.
 - 테스트 어셈블리는 `MapTestMaps`·`TestMap`(MapTool 테스트의 internal)을 `InternalsVisibleTo`로 쓴다. 씬 준비는 `GameTestSceneSetup`이 한다(`MapTestSceneSetup`을 물려받음. SetUpFixture는 자기 어셈블리에만 걸린다).
@@ -38,6 +39,7 @@
   4. `Turrets`(`TurretManager`)
   5. `Items`(`ItemManager`)
   6. `Effects`(`EffectManager`)
+  7. `Covers`(`CoverManager`)
   - 총알이 몬스터보다 먼저 움직인다(이전 전투 오브젝트와 같은 순서). 포탑은 몬스터가 움직인 뒤 겨눈다.
 - **틱**: Play에서는 `Update`가 `Tick(min(deltaTime, 0.1))`을 부른다. `Now`는 틱의 합이다. 첫 프레임(모든 Start 뒤)에 `MonsterSettings.Count`마리를 낸다(`SpawnsMonstersOnStart`).
 - **실행 순서**: `[DefaultExecutionOrder(-100)]`이라 Awake에서 관리자를 먼저 만든다. 플레이어와 포탑은 Start에서 들어온다.
@@ -65,12 +67,13 @@
 | `MonsterManager` | 생성(`Spawn(count, kind, health)`), 몬스터 틱, 죽음과 부활, `Startle`, `Nearest`, `All`·`AliveCount`·`Kills`, `Killed` 이벤트 |
 | `TurretManager` | 씬 포탑 등록과 틱 |
 | `ItemManager` | 드롭(`DropFrom`, `Drop`), 매 틱 각 `Item`을 움직이고 획득·만료를 받아 세기와 풀, 종류별 머티리얼, `Collected`·`PickedUp`·`TotalValue`, `ItemCollected` 이벤트 |
+| `CoverManager` | 엄폐물(`ICover`) 목록. 벽이 스스로 들어오고 나간다(`CoverWall.Join`, 파괴). `TryFindNearest(발, 거리)`가 가장 가까운 벽면(`CoverSpot`)을 준다. 틱은 없다. |
 | `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves` |
 
 ## 엔티티와 팀
 
 - `GameEntity`(MonoBehaviour 기반): `World`(관리자가 넣음), `Team`, `Center`.
-  - `Player`: 팀 Player, 가운데는 발밑 0.9 m 위
+  - `Player`: 팀 Player, 가운데는 발밑 0.9 m 위(엄폐로 앉으면 0.55 m)
   - `Monster`: 팀 Monster, `ITarget`
   - `Turret`: 팀 Player(플레이어 편), `IGunHolder`, `IKillCredit`
 - `Team`: `Neutral`, `Player`, `Monster`. 총알은 자기 팀을 다치게 하지 않고 지나간다(`Teams.Hostile`). `Neutral`(주인 없는 총알 포함)은 모두와 적대한다.
@@ -95,16 +98,19 @@
 | `PlayerMovement` | 이동량을 몸에 적용한다(`IGroundTraveler.Travel`). 경로 중이면 이동량의 길이만큼 경로선을 따라가고(방향은 무시해서 계획한 경로를 벗어나지 않음), 아니면 `GridMotor.TryMove`로 그리드가 허락하는 곳만 간다. 그 뒤 땅에 세운다. 바라보는 방향(`Heading`, `Turn`), 총 반동(`Push`, `Settle`), 실제 지면 속도(`Speed`, `Measure`)도 맡는다. |
 | `ScriptedStride` | `IStride`. 의도한 속도 × dt를 바로 `Travel`로 넘긴다. 캡슐, 루트 모션이 꺼진 모델, 테스트가 쓴다. |
 | `PlayerAim` | 커서 광선이 가리키는 것: 적대 `ITarget`이면 그 가운데, 땅이면 0.5 m 위, 허공이면 광선 위 사거리 너머. `Target`, `Point`, `Yaw` |
+| `PlayerCover` | 엄폐 상태(앉음, 일어남, 없음). 매 프레임 가까운 벽, 원하는 속도, 방아쇠를 받아(`Tick`) 상태를 바꾸고, `Steer`가 엄폐 중의 이동을 벽 따라 옆걸음으로 바꾼다. 아래 [엄폐](#엄폐) 참고. |
 | `StatusLine` | 상태 메시지와 표시 시간. HUD가 보여 준다. |
 
 `Player`에는 이동 속도, 총, 자석, 걷기(카메라 기준 WASD, 커서 쪽 보기, 뒷걸음 0.75배)가 남는다. 테스트용 진입점은 `Step`, `SetDestination`, `AimAt`, `Shoot`, `ResetToSpawn`이다.
 
 - **이동 순서**(매 프레임 `Step`)
   1. `Player`가 의도한 속도(WASD 또는 경로 다음 지점 쪽, `walkSpeed`·`runSpeed` × 총 무게 × 뒷걸음)와 heading을 정한다.
+     - 엄폐(`PlayerCover`)가 그 속도를 받아 상태를 정하고, 엄폐 중이면 벽 따라 옆걸음으로 바꾼다. 사격은 이 뒤에 한다.
   2. `PlayerBody.Animate`가 그 속도를 Animator 매개변수로 넣는다.
   3. `PlayerBody.Stride.Step`이 이동량을 만든다.
   4. `PlayerMovement.Settle`이 반동을 적용하고 몸을 세운다.
 - **이동량 공급원**(`IStride`)은 `PlayerBody.Build`가 한 번 고른다. 모델 Animator의 Apply Root Motion이 켜져 있으면 `RootMotionStride`이고, 아니면 `ScriptedStride`다.
+  - 앉아 있는 동안(`PlayerBody.Crouch(true)`)은 `ScriptedStride`를 쓴다. 앉은 포즈에는 루트 모션이 없기 때문이다.
   - `RootMotionStride`는 Animator와 같은 오브젝트에 붙는다. `OnAnimatorMove`에서 `animator.deltaPosition`을 `PlayerMovement.Travel`로 넘긴다(Update 뒤, 카메라 LateUpdate 전).
   - 이 컴포넌트가 `OnAnimatorMove`를 처리하므로 Animator가 모델을 직접 옮기지 않는다. 모델은 몸체 발밑(로컬 0)에 남는다.
   - 거리는 루트 모션에서, 방향은 의도한 속도에서 가져온다(`RootMotionAim`). 서 있을 때(의도 없음)는 클립의 남은 이동을 그대로 쓴다.
@@ -148,13 +154,17 @@
 
     | 레이어 | 마스크·혼합 | 상태 | 매개변수 |
     | --- | --- | --- | --- |
-    | Locomotion(기본) | 전신 | `Idle`(기본), `Move`(2D 블렌드 트리), `Roll`, `Death` | `Moving`, `MoveX`, `MoveZ`, `MoveScale`, `Roll` 트리거, `Dead` |
-    | Actions | 상체(`MainCharacter Upper Body.mask`, Humanoid 부위: 몸통·머리·팔·손. 루트와 다리 제외), Override | `Hold`(기본), `Fire`, `Reload` | `Fire`·`Reload` 트리거, `ReloadSpeed` |
+    | Locomotion(기본) | 전신 | `Idle`(기본), `Move`(2D 블렌드 트리), `Roll`, `Death`, `Crouch` | `Moving`, `MoveX`, `MoveZ`, `MoveScale`, `Roll` 트리거, `Dead`, `Crouch` |
+    | Actions | 상체(`MainCharacter Upper Body.mask`, Humanoid 부위: 몸통·머리·팔·손. 루트와 다리 제외), Override | `Hold`(기본), `Fire`, `Reload`, `CrouchHold` | `Fire`·`Reload` 트리거, `ReloadSpeed`, `Crouch` |
 
   - Locomotion
     - `Idle`: Rifle Idle 전체(8.6초). `Moving`이 켜지면 `Move`로 0.15초에 넘어가고, 꺼지면 0.2초에 돌아온다. `PlayerBody`는 의도한 속도가 0.05 m/s를 넘으면 `Moving`을 켠다.
     - Space로 구른다. 이동 키를 누른 상태에서는 입력 방향으로, 제자리에서는 몸이 바라보는 방향으로 구른다. 그리드의 이동 판정을 적용하고 구르는 동안 사격을 잠시 멈춘다. 동작이 끝나면 `Moving`에 따라 대기 또는 이동으로 돌아간다.
     - `Dead`를 켜면 `Fall Over`를 재생하고 마지막 자세를 유지한다.
+    - `Crouch`를 켜면 `Idle`·`Move`에서 0.25초에 `Crouch`(엄폐 자세)로 간다. 끄면 `Moving`에 따라 `Idle`이나 `Move`로 0.2초에 돌아온다. `Crouch`에서도 구를 수 있다.
+      - 모션은 Freeform Directional 2D 트리 `Crouch Move`(MoveX, MoveZ)다. 가운데 `Idle Crouching`(머리 1.0 m), `Walk Crouching Right` (1.97, 0), `Walk Crouching Forward Left` (−1.39, 1.39).
+      - 좌표는 편집 모드에서 캐릭터에 클립을 재생해 잰 루트 모션 속도(m/s)다. 같은 방법으로 Walk Forward는 1.86(Play에서 1.84)이다.
+      - 웅크려 걷기는 다른 이동처럼 루트 모션으로 움직인다.
     - `Move`: Freeform Directional 2D.
       - 가운데: Rifle Idle Anchor(Rifle Idle의 처음 20프레임, 0.67초).
       - 바깥: Walk Forward (0,1.84), Rifle Run (0,4.13), Run Backward (0,−4.61), Run Left/Right (∓4.61,0).
@@ -168,18 +178,19 @@
       - 그래서 상체 전용 Steady 레이어를 Actions 아래에 두는 방식은 효과가 0이었다.
       - Idle의 고개 돌림(8.6초 중 몇 초 동안 약 40°)도 이동 중에 그대로 나온다.
     - `Fire`: 쏠 때마다 `Fire` 트리거로 Firing Rifle(0.27초)을 처음부터 재생한다. 연사 중에는 계속 다시 시작해 총을 든 자세가 유지된다. 끝나면 0.2초에 걸쳐 `Hold`로 돌아간다.
-    - `Reload`: `Reload` 트리거로 Reloading(3.3초)을 재생한다. `ReloadSpeed` = 클립 길이 ÷ 총의 `reloadSeconds`라 장전 시간에 맞춰 끝난다(Rifle 2.2초면 1.5배). 끝나면 `Hold`로 돌아간다.
+    - `Reload`: `Reload` 트리거로 Reloading(3.3초)을 재생한다. 레이어 기본 가중치가 0이므로 `PlayerBody`가 장전하는 동안 가중치를 1로 올린다(0.15초에 걸쳐). 장전이 0.15초 남으면 원래 가중치로 내린다(`PlayerBody.ActionTargetWeight`). `ReloadSpeed` = 클립 길이 ÷ 총의 `reloadSeconds`라 장전 시간에 맞춰 끝난다(Rifle 2.2초면 1.5배). 끝나면 `Hold`로 돌아간다.
     - 두 트리거가 같은 프레임에 오면 Reload가 이긴다. 장전 중에는 총이 쏘지 않으므로 Fire가 장전을 끊지 않는다.
+    - `CrouchHold`: `Crouch`가 켜지면 `Hold` 대신 엄폐 자세의 상체(`Crouch Move` 트리)를 재생한다(0.25초, 돌아올 때 0.2초). 이 상태가 없으면 `Hold`의 선 상체가 앉은 다리 위를 덮는다.
     - 모든 상태의 Write Defaults는 꺼져 있다.
   - 양팔 조준 IK(`ArmAim`)
     - `Actions` 레이어의 IK Pass가 호출하는 `OnAnimatorIK`에서 양손 목표를 전달한다. 정지·걷기·달리기 중 발사에 성공하면 `Fire` 상태와 함께 IK가 적용된다. 가슴과 척추는 애니메이션 포즈를 따른다.
     - 처음 `Hold` 자세에서 양손의 위치와 회전을 읽어 조준선 방향에 맞춰 목표를 함께 돌린다. 손 목표가 팔 길이를 벗어나면 두 손의 간격을 유지하며 몸쪽으로 당긴다. 그래도 닿기 어려우면 양쪽 보정 강도를 함께 낮춘다.
-    - `PlayerBody`의 `Arm Aim Weight`는 0~1이며 기본값은 1이다. `Fire`에서는 반동을 살리기 위해 설정값의 80%를 적용한다. `Hold`로 돌아가는 전환에서 보정이 사라지고, 장전 중이거나 조준점이 없을 때는 보정 강도가 0이다.
+    - `PlayerBody`의 `Arm Aim Weight`는 0~1이며 기본값은 1이다. `Fire`에서는 반동을 살리기 위해 설정값의 80%를 적용한다. 엄폐에서 일어서는 동안에도 같은 80%를 적용해, 첫 발 전에 총이 벽 위로 올라온다(`ArmAim.RaisedWeight`). `Hold`로 돌아가는 전환에서 보정이 사라지고, 장전 중이거나 조준점이 없을 때는 보정 강도가 0이다.
     - `Character.prefab`의 `T-Pose → Arm IK Targets`에서 오른손과 왼손 목표의 로컬 위치·회전을 편집한다. 저장한 값은 Play 모드에서도 적용된다. Scene 뷰 Gizmos에서 오른손은 주황, 왼손은 하늘색이다. Play 모드에서 `Arm Aim → Preview Pose`를 켜면 발사 없이 손 자세를 확인할 수 있다.
     - 같은 오브젝트 아래의 `Rifle Mockup`은 오른손을 따라가는 시각 모형이다. 사격 중에는 총열의 +Z가 조준 방향으로 돌아가고 양손 목표의 위치 가중치는 최대 1이 된다. 손목 회전에는 사격 클립이 일부 남는다. 모형의 `Muzzle`은 플레이어의 발사 위치다.
   - 새 동작(예: 던지기, 근접 공격)은 Actions에 상태와 트리거를 더하고, `PlayerBody`에 트리거를 거는 메서드를 둔다. 다리까지 바꿔야 하는 동작(구르기, 죽음)은 별도 레이어나 Locomotion 쪽 상태로 넣는다.
   - `MainCharacterSetup`은 컨트롤러 에셋을 지우지 않고 비운 뒤 다시 채운다. GUID가 그대로라 프리팹 연결이 유지된다.
-  - `Planting Day → Update Main Character Locomotion Clips`는 구르기·사망 클립과 관련 전환을 기존 컨트롤러에 갱신한다.
+  - `Planting Day → Update Main Character Locomotion Clips`는 구르기·사망·엄폐 클립과 관련 상태·전환을 기존 컨트롤러에 갱신한다. 레이어 가중치는 바꾸지 않는다. 이미 설정된 클립은 프레임 범위(예: 구르기 끝 프레임 55)를 유지하고, 새 클립만 전체 길이로 가져온다.
 - 총구: 모델이 있으면 몸체 위 1.4 m, 앞 0.7 m. 캡슐은 1.1 m, 0.45 m.
 
 ## 사격
@@ -204,7 +215,7 @@
        - R로 언제든 장전한다. 탄창이 가득 찼거나 이미 장전 중이면 무시한다.
        - 장전 중에는 쏘지 못한다. 끝나면 탄창이 가득 찬다.
        - `Gun.ReloadStarted(seconds)`와 `ReloadFinished` 이벤트. 플레이어는 시작 이벤트로 장전 애니메이션을 튼다.
-  - `ProjectileDefinition`(메뉴 Planting Day/Projectile): `damage`, `penetration`, `penetrationDamageKeep`, `speed`, `range`, 겉모습(`emission`, `trailColor`, `trailTime`, `trailWidth`, `size`), 착탄 충격파 `impactShock`, 근처 몬스터를 놀라게 하는 `startleRadius`.
+  - `ProjectileDefinition`(메뉴 Planting Day/Projectile): `damage`, `penetration`, `penetrationDamageKeep`, `speed`, `range`, 겉모습(`emission`, `trailColor`, `trailTime` 0.06초, `trailWidth` 0.028 m, `size`, 몸체 두께 `bodyWidth` 0.035 m. 몸체 길이는 0.6 m × `size`, 궤적 길이는 속도 × `trailTime`), 착탄 충격파 `impactShock`, 근처 몬스터를 놀라게 하는 `startleRadius`.
   - 런타임: 사수는 `IGunHolder`(`transform`, `ApplyRecoil`)를 구현하고, `Gun`을 들고 매 프레임 `Tick`, 쏠 때 `TryFire(world, muzzle, aim)`을 부른다. `Gun`이 연사 간격, 탄창과 장전, 밀림을 처리하고 `world.Projectiles.Fire`에 총알을 넘긴다. `Ammo`, `Reloading`, `ReloadProgress`로 상태를 읽는다.
   - 기본 에셋: Rifle(Rifle Bullet, 500 rpm, 충격파 5·2 m·45 m/s, 밀림 0.35 m/s, 4 kg, 탄창 30발·장전 2.2초), Turret MG(탄창 없음, Heavy Bullet: 데미지 2·관통 1·감쇠 0.6·60 m/s·80 m, 200 rpm, 밀림 0, 15 kg).
 - **비행**: 총알(`Bullet`)은 매 틱 스스로 이동 구간을 레이캐스트해 가까운 것부터 본다. 맞힘과 빗나감은 `ProjectileManager`에 알린다.
@@ -212,6 +223,40 @@
   - 다른 팀의 살아 있는 `IDamageable`은 데미지를 받는다. 관통이 남아 있으면 데미지가 줄어든 채로 지나간다.
   - 그 밖의 것(지형·건물·포탑)에서는 관통과 상관없이 멈추고, `startleRadius` 안의 몬스터를 1.5초 달아나게 하며, 작은 착탄 충격파를 낸다(0.25초에 한 번).
 - **겉모습**: 총알은 Lit 머티리얼에 HDR emission이라 블룸이 걸린다. 가산 혼합 트레일이 남고, 트레일이 다 사라진 뒤 풀로 돌아간다. 머티리얼은 탄 에셋마다 한 번 만든다. 카메라는 포스트 프로세싱을 켠다.
+
+## 엄폐
+
+낮은 벽 뒤에 자동으로 숨는다. 키는 없다.
+
+- **벽**(`CoverWall`): 박스 콜라이더가 외곽과 높이(`CoverBox`)를 정하고, 탄과 시야도 막는다. 같은 오브젝트의 `MapNavActor`(Prop, 높이 1 m)가 Play 중에 그리드 칸을 닫는다. Start에서 씬 월드의 `Covers`에 들어간다(테스트는 `Join(world)`).
+  - 프리팹: `Assets/Map Resources/Cover Wall.prefab`. 3 × 0.35 m, 땅 위 1 m(땅속 0.2 m), 회색 `Cover Wall.mat`.
+  - `Planting Day/Create Cover Wall Prefab`이 프리팹을 다시 만든다.
+  - `Planting Day/Place Cover Walls Near Player`는 플레이어 시작점 주변의 열린 땅에 4개를 놓는다. 맵 루트의 `Cover Walls` 아래에 두고, 다시 실행하면 바꾼다. 실행 후 씬을 저장한다.
+  - Hillside: 시작점 (37.3, 59.7) 주변에 4개.
+- **상태**(`PlayerCover`, 설정은 `Player`의 `Cover Settings`)
+
+  | 설정 | 기본값 | 뜻 |
+  | --- | --- | --- |
+  | `reach` | 1 m | 몸 중심에서 벽면까지 이 거리 안이면 엄폐한다. 그리드가 벽면 0.4~0.6 m 앞에서 멈추게 한다. |
+  | `leaveDot` | 0.5 | 이동 방향(단위 벡터) · 벽면 법선(벽에서 몸 쪽)이 이 값 이상이면 떠난다. 0은 벽 따라, 1은 곧장 멀어짐, 음수는 벽 쪽. 0.5는 30°다. |
+  | `shuffleSpeed` | 1.97 m/s | 엄폐 중 벽 따라 걷는 속도로 요청하는 값. 실제 걸음은 클립 루트 모션이 정한다. 클립 속도보다 작으면 웅크린 대기가 섞인다. 벽 쪽으로 미는 성분은 버린다. |
+  | `leftWalkTravel` | 45° | 왼쪽 웅크려 걷기 클립이 정면에서 왼쪽으로 기운 각도. 왼쪽으로 갈 때 몸을 이만큼 돌린다. |
+  | `raiseSeconds` | 0.2초 | 방아쇠를 당긴 뒤 첫 발까지(일어서는 시간) |
+  | `lowerDelay` | 0.6초 | 방아쇠를 놓은 뒤 다시 앉기까지 |
+  | `crouchCenterHeight` | 0.55 m | 앉았을 때 `Center` 높이(적이 겨누는 곳) |
+
+  - 가까운 벽이 있고 떠나는 방향이 아니면 엄폐한다. 서 있거나 벽 쪽으로 움직여도 엄폐한다. 떠나는 동안에는 같은 조건 때문에 다시 붙지 않는다.
+  - 구르기와 경로 이동 중에는 엄폐하지 않는다.
+  - 벽 끝을 지나면 끝면이 가장 가까운 면이 되어, 계속 가던 방향의 내적이 1이 되므로 떠난다.
+- **앉아 있을 때**
+  - 몸: `PlayerBody.Crouch(true)`가 Animator `Crouch`를 켠다. 이동은 웅크려 걷기 클립의 루트 모션이다.
+  - 방향: 커서를 따르지 않고 벽을 향한다(`PlayerCover.FacingYaw`). 오른쪽으로는 몸이 벽을 향한 채 오른쪽 클립으로 걷는다. 왼쪽 클립은 앞-왼쪽 45°로 걸으므로, 왼쪽으로 갈 때는 몸을 45° 돌려 발걸음이 벽을 따르게 한다.
+  - 판정: `Center`가 0.55 m로 낮아지고, 피격 캡슐은 높이 1.0 m·중심 0.5 m가 된다(서 있을 때 1.65 m·0.9 m). 로봇은 `Center`로 시야 레이캐스트를 하므로, 1 m 벽 뒤에서는 가려져 쏘지 않는다.
+  - 총구가 벽보다 낮으므로 쏘지 않는다(`ReadyToFire`).
+- **사격**
+  - 방아쇠를 당기면 일어서고, 그동안 양손이 사격 자세를 잡는다. 0.2초 뒤 첫 발이 나간다. Play에서 잰 총구 높이는 첫 발 1.18 m, 이어서 1.41 m다.
+  - 엄폐 중에는 반동으로 밀리지 않는다. 이전에는 2초 연사에 0.9 m 밀려 엄폐 범위를 벗어났다.
+- **HUD**: `Cover: none` / `crouched, wall 0.7 m` / `up to shoot`
 
 ## 몬스터
 
@@ -261,6 +306,7 @@
 
 - `Assets/Characters/Prefab/PlayerCharacter.prefab`에는 `Player`(총 Rifle, 총구 Transform, 자석 3.5 m), `PlayerBody`(중첩된 Character 프리팹), `GameHud`, `PlayerDebugTools`, `GunSights`가 있다. `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
 - `Assets/Map Resources/Game World.prefab`: `GameWorld`(Robot Sphere 8기, 집 배치 이름 `Foremans Cottage`).
+- `Assets/Map Resources/Cover Wall.prefab`: 엄폐 벽(`CoverWall`, 박스 콜라이더, `MapNavActor`). Hillside 맵 루트의 `Cover Walls` 아래에 4개가 있다.
 - `map_add_play_tester`(`MapPlayTestAuthoring.Place`)는 맵 아래에 플레이어가 없으면 Player 프리팹 인스턴스를 놓고, 씬에 Game World가 없으면 Game World 프리팹 인스턴스를 놓는다(`EnsureGameWorld`). 프리팹이 없으면 빈 오브젝트에 컴포넌트를 붙인다.
 - 모든 맵에 적용할 설정은 프리팹을, 한 맵만 다르게 할 설정은 인스턴스 오버라이드를 고친다.
 - Hillside: 플레이어와 Game World 모두 프리팹 인스턴스다.
@@ -282,5 +328,6 @@
 - `GroundProbeTests`: 메모리에 만든 지형에서 경사, 가장 강한 레이어와 비중, 지형 밖, 지형 없는 맵
 - `PlayerPartsTests`: 조준(적대 대상 잠금, 땅 0.5 m, 허공, 커서 없음), `CollectTargets`(살아 있고 활성인 적대 대상만), 처치 알림(`IKillCredit`), `RouteFollower`(벽 돌아가기, 막힌 칸 대체, 닿을 수 없는 곳 거절. 평지 테스트 맵)
 - `PlayerMovementTests`: `ScriptedStride`(의도한 속도 × dt, 높이 버림, 정지 시 이동 없음), `PlayerMovement`(벽 앞에서 멈춤, 경로 중에는 옆으로 가는 이동량도 경로선을 따라 도착, 반동 밀림), `RootMotionAim`(거리는 루트 모션, 방향은 의도, 서 있을 때는 클립 그대로). `RootMotionStride`는 Animator가 있어야 해서 Play 모드에서 확인한다.
+- `CoverTests`: 벽 외곽의 가장 가까운 면(회전, 모서리, 안쪽), 엄폐 들어가기·벽을 향한 방향과 왼쪽 걷기의 45° 회전·벽 따라 걷기·내적 0.42/0.57 경계·구르기와 경로에서 풀림, 장전 중 Actions 가중치, 방아쇠로 일어서기·0.2초 뒤 사격 가능·0.6초 뒤 다시 앉기, 일어서는 동안의 양손 자세 가중치, 월드의 가장 가까운 벽 찾기(중복 없음, 파괴된 벽 빠짐, 종료 시 비움)
 - `GunTests`(탄창: 빈 탄창 자동 장전·장전 중 사격 불가·수동 장전 조건·탄창 없는 총), `ItemTests`, `TurretTests`
 - `MonsterTests`: 평지 테스트 맵(`MapTestMaps.WithFlatMap`)에서 생성·배회·피격·부활. 이 맵을 만드는 테스트는 에디터 GPU 오류를 낸 적이 있어, 씬을 저장한 뒤 돌린다.

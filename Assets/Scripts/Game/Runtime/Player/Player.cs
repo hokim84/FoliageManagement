@@ -44,6 +44,8 @@ namespace PWTA.Game
         [Header("Items (monsters' drops are pulled in when close)")]
         [SerializeField, Min(0), Tooltip("Meters; items this close to the character fly to it.")]
         private float magnetRadius = 3.5f;
+        [Header("Cover (crouches behind low walls)")]
+        [SerializeField] private CoverSettings coverSettings = new CoverSettings();
 
         // Degrees per second the body turns: to the cursor, along a route, and to where it walks without a cursor.
         private const float AimTurnRate = 1440, RouteTurnRate = 720, WalkTurnRate = 720;
@@ -63,6 +65,8 @@ namespace PWTA.Game
         private RootMotionStride rootStride;
         private readonly PlayerAim aim = new PlayerAim(Team.Player);
         private readonly StatusLine status = new StatusLine();
+        private PlayerCover cover;
+        private PlayerProjectileTarget hitbox;
 
         private Vector3 spawn;
         // The world was made by this player (none in the scene), so it goes when the player does.
@@ -71,7 +75,8 @@ namespace PWTA.Game
         private Gun weapon;
 
         public override Team Team => Team.Player;
-        public override Vector3 Center => transform.position + Vector3.up * CenterHeight;
+        public override Vector3 Center =>
+            transform.position + Vector3.up * (cover != null && cover.Crouched ? cover.Settings.CrouchCenterHeight : CenterHeight);
         /// <summary>The character model's Animator, when the body is a model that has one.</summary>
         public Animator CharacterAnimator => look != null ? look.Animator : null;
         public Transform MuzzleTransform => muzzleTransform;
@@ -81,6 +86,8 @@ namespace PWTA.Game
         public RouteFollower Route => route;
         public PlayerAim Aim => aim;
         public StatusLine Status => status;
+        /// <summary>Whether the body is in cover behind a low wall, crouched or up to shoot (null before Awake).</summary>
+        public PlayerCover Cover => cover;
         /// <summary>Ground speed over the last frame (m/s).</summary>
         public float Speed => movement != null ? movement.Speed : 0;
         /// <summary>Compass yaw the body faces.</summary>
@@ -114,6 +121,7 @@ namespace PWTA.Game
             tools = Ensure<PlayerDebugTools>();
             sights = Ensure<GunSights>();
             handlers = GetComponents<IPlayerCommandHandler>();
+            cover = new PlayerCover(coverSettings);
             GridMotor.Preload(this, ProfileName);
         }
 
@@ -136,7 +144,7 @@ namespace PWTA.Game
             rootStride = look.Stride as RootMotionStride;
             look.BindMuzzleFlash(muzzleTransform);
             JoinWorld();
-            PlayerProjectileTarget.AddTo(this);
+            hitbox = PlayerProjectileTarget.AddTo(this);
             view = GameCamera.Follow(transform, Heading, World.Ground);
         }
 
@@ -177,6 +185,8 @@ namespace PWTA.Game
             route.Clear();
             movement.Teleported();
             look.Teleported();
+            cover.Leave();
+            ShowCover();
         }
 
         /// <summary>Plans a route to <paramref name="world"/> (see <see cref="RouteFollower.PlanTo"/>).</summary>
@@ -217,18 +227,24 @@ namespace PWTA.Game
                     movement.Turn(Yaw(MoveDirection(commands.move)), 180);
             }
             bool rolling = rootStride?.Rolling == true;
-            if (!rolling && commands.routeToCursor && cursorRay.HasValue)
+            bool routing = !rolling && commands.routeToCursor && cursorRay.HasValue;
+            if (routing)
                 RouteTo(cursorRay.Value);
-            else if (!rolling && commands.fire)
-                Shoot(); // the gun keeps its own rate of fire
 
-            Vector3 intended = Vector3.zero;
+            Vector3 wish = Vector3.zero;
             if (motor.HasGrid)
             {
                 if (commands.move != Vector2.zero)
                     route.Clear();
-                intended = route.Active ? FollowRoute(commands.run, dt) : Walk(commands.move, commands.run, dt, rolling);
+                wish = route.Active ? FollowRoute(commands.run, dt) : Walk(commands.move, commands.run, dt, rolling);
             }
+            // Cover decides how the body moves and whether it is up to shoot over the wall.
+            bool trigger = !rolling && !routing && commands.fire;
+            TakeCover(wish, trigger, rolling, dt);
+            Vector3 intended = cover.Steer(wish);
+            if (trigger)
+                Shoot(); // the gun keeps its own rate of fire; in cover the first shot waits until the body is up
+
             look.Animate(intended, Heading, dt);
             if (motor.HasGrid)
             {
@@ -238,7 +254,8 @@ namespace PWTA.Game
                 movement.Settle(dt);
             }
             tools.Refresh();
-            look.AimArms(!rolling && aim.HasAim && World != null ? aim.Point - Muzzle() : (Vector3?)null, Gun.Reloading);
+            look.AimArms(!rolling && aim.HasAim && World != null ? aim.Point - Muzzle() : (Vector3?)null, Gun.Reloading,
+                raised: cover.InCover && !cover.Crouched);
         }
 
         // Read the height after the rifle has followed the animated hands, keeping the guide on the player's centreline.
@@ -260,6 +277,26 @@ namespace PWTA.Game
             };
         }
 
+        // The nearest wall within reach (none while rolling or on a route) sets the cover; the body and hitbox follow it.
+        private void TakeCover(Vector3 wish, bool trigger, bool rolling, float dt)
+        {
+            bool blocked = rolling || route.Active;
+            CoverSpot? near = null;
+            if (!blocked && World != null && World.Covers != null
+                && World.Covers.TryFindNearest(transform.position, cover.Settings.Reach, out CoverSpot spot))
+                near = spot;
+            cover.Tick(near, wish, trigger, blocked, dt);
+            if (cover.Crouched)
+                movement.Turn(cover.FacingYaw, AimTurnRate * dt);
+            ShowCover();
+        }
+
+        private void ShowCover()
+        {
+            look.Crouch(cover.Crouched);
+            hitbox?.Crouch(cover.Crouched);
+        }
+
         private Camera CameraOrMain() => view != null ? view.Camera : Camera.main;
 
         private void RouteTo(Ray ray)
@@ -274,13 +311,14 @@ namespace PWTA.Game
         // Returns the velocity it wants (the stride makes the steps).
         private Vector3 Walk(Vector2 move, bool fast, float dt, bool rolling)
         {
-            if (!rolling && aim.HasAim)
+            // Crouched behind a wall the body faces the wall (see TakeCover), not the cursor.
+            if (!rolling && aim.HasAim && !cover.Crouched)
                 movement.Turn(aim.Yaw, AimTurnRate * Gun.TurnSpeedFactor * dt);
             if (move == Vector2.zero)
                 return Vector3.zero;
             Vector3 wish = MoveDirection(move);
             bool backward = aim.HasAim && Vector3.Dot(wish, Quaternion.Euler(0, aim.Yaw, 0) * Vector3.forward) < -0.3f;
-            if (!rolling && !aim.HasAim)
+            if (!rolling && !aim.HasAim && !cover.Crouched)
                 movement.Turn(Yaw(wish), WalkTurnRate * dt);
             return wish * ((fast ? runSpeed : walkSpeed) * Gun.MoveSpeedFactor * (backward ? BackpedalFactor : 1));
         }
@@ -318,11 +356,12 @@ namespace PWTA.Game
 
         /// <summary>
         /// Pulls the trigger once toward the aim point (straight ahead without one). False while the gun cools down or
-        /// reloads (an empty magazine starts the reload), or before the player has joined a world.
+        /// reloads (an empty magazine starts the reload), while the body is still standing up in cover, or before the player
+        /// has joined a world.
         /// </summary>
         public bool Shoot()
         {
-            if (World == null || rootStride?.Rolling == true)
+            if (World == null || rootStride?.Rolling == true || !cover.ReadyToFire)
                 return false;
             Vector3 muzzle = Muzzle();
             if (!Gun.TryFire(World, muzzle, aim.HasAim ? aim.Point - muzzle : Quaternion.Euler(0, Heading, 0) * Vector3.forward))
@@ -331,7 +370,11 @@ namespace PWTA.Game
             return true;
         }
 
-        /// <summary>The gun kicked: the character is pushed back.</summary>
-        public void ApplyRecoil(Vector3 push) => movement?.Push(push);
+        /// <summary>The gun kicked: the character is pushed back, unless it is braced against cover.</summary>
+        public void ApplyRecoil(Vector3 push)
+        {
+            if (cover == null || !cover.InCover)
+                movement?.Push(push);
+        }
     }
 }

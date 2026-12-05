@@ -11,16 +11,27 @@ namespace PWTA.Game
         public bool Alive => player != null && player.isActiveAndEnabled;
         public Vector3 Center => player.Center;
 
-        internal static void AddTo(Player player)
+        // Standing and crouched (behind cover) hit volumes: height and middle above the feet.
+        private const float StandingHeight = 1.65f, StandingCenter = 0.9f, CrouchedHeight = 1.0f, CrouchedCenter = 0.5f;
+        private CapsuleCollider capsule;
+
+        internal static PlayerProjectileTarget AddTo(Player player)
         {
             var target = new GameObject("Projectile Hitbox").AddComponent<PlayerProjectileTarget>();
             target.transform.SetParent(player.transform, false);
             target.player = player;
-            var collider = target.GetComponent<CapsuleCollider>();
-            collider.isTrigger = true;
-            collider.height = 1.65f;
-            collider.radius = 0.36f;
-            collider.center = Vector3.up * 0.9f;
+            target.capsule = target.GetComponent<CapsuleCollider>();
+            target.capsule.isTrigger = true;
+            target.capsule.radius = 0.36f;
+            target.Crouch(false);
+            return target;
+        }
+
+        /// <summary>Shrinks the hit volume to a crouching body (or back to a standing one).</summary>
+        internal void Crouch(bool crouched)
+        {
+            capsule.height = crouched ? CrouchedHeight : StandingHeight;
+            capsule.center = Vector3.up * (crouched ? CrouchedCenter : StandingCenter);
         }
 
         public void TakeDamage(in DamageInfo damage)

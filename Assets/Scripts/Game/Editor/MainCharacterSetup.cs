@@ -36,6 +36,13 @@ namespace PWTA.Game
         private const string Roll = RootMotionStride.RollState, Dead = "Dead";
         // Frames of the idle's start kept for the Move tree's middle (0.67 s at 30 fps, a run cycle).
         private const float IdleAnchorFrames = 20;
+        // Cover: crouched behind a wall, still or walking along it. The Crouch state plays a 2D tree on the body's intended
+        // velocity (MoveX, MoveZ); each walk sits at its root motion's ground velocity (m/s; x right, y ahead), measured by
+        // sampling the clip on the character (the same method gives Walk Forward 1.86 m/s, 1.84 in Play). The left walk
+        // goes 45° forward of straight left; the player turns the body to match (CoverSettings.LeftWalkTravel).
+        private const string CrouchIdleClip = "Idle Crouching", CrouchLeftClip = "Walk Crouching Forward Left",
+            CrouchRightClip = "Walk Crouching Right", CrouchTree = "Crouch Move";
+        private static readonly Vector2 CrouchLeftVelocity = new Vector2(-1.39f, 1.39f), CrouchRightVelocity = new Vector2(1.97f, 0);
 
         // Clip file, whether it loops, and for the clips that travel their ground velocity (m/s; x right, y ahead): their
         // travel is root motion and they sit there in the Move blend tree. The rest keep their travel in the pose.
@@ -58,6 +65,9 @@ namespace PWTA.Game
         {
             SetUpClip(RollClip, false, true, avatar);
             SetUpClip(DeathClip, false, false, avatar);
+            SetUpClip(CrouchIdleClip, true, false, avatar);
+            SetUpClip(CrouchLeftClip, true, true, avatar);
+            SetUpClip(CrouchRightClip, true, true, avatar);
         }
 
         [MenuItem("Planting Day/Set Up Main Character Animation")]
@@ -81,6 +91,7 @@ namespace PWTA.Game
             var avatar = AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Avatar>().First();
             ImportLocomotionClips(avatar);
             AddLocomotionStates(controller);
+            AddCoverStates(controller);
             AssetDatabase.SaveAssetIfDirty(controller);
         }
 
@@ -111,7 +122,10 @@ namespace PWTA.Game
             importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
             importer.sourceAvatar = avatar;
             importer.motionNodeName = "";
-            var clips = importer.defaultClipAnimations;
+            // A clip set up before keeps its frame range (a hand-trimmed roll stays trimmed); a new one takes the whole take.
+            var clips = importer.clipAnimations.Where(clip => clip.name == file).ToArray();
+            if (clips.Length == 0)
+                clips = importer.defaultClipAnimations;
             foreach (var clip in clips)
             {
                 clip.name = file;
@@ -126,31 +140,32 @@ namespace PWTA.Game
                 clip.keepOriginalPositionXZ = false;
             }
             if (file == IdleClip && clips.Length > 0)
-                clips = clips.Append(IdleAnchor(clips[0])).ToArray();
+                clips = clips.Append(HeldStart(clips[0], IdleAnchorClip, IdleAnchorFrames)).ToArray();
             importer.clipAnimations = clips;
             importer.SaveAndReimport();
         }
 
-        // The start of the idle, about as long as a run's cycle: the Move tree's still middle. The full idle (8.6 s) there
-        // would slow every clip mixed with it, since a tree keeps its clips in step.
-        private static ModelImporterClipAnimation IdleAnchor(ModelImporterClipAnimation idle)
+        // The first frames of a clip as a looping clip of their own, in place. The idle's start, about as long as a run's
+        // cycle, is the Move tree's still middle: the full idle (8.6 s) there would slow every clip mixed with it, since a
+        // tree keeps its clips in step.
+        private static ModelImporterClipAnimation HeldStart(ModelImporterClipAnimation source, string name, float frames)
         {
-            var anchor = new ModelImporterClipAnimation
+            var start = new ModelImporterClipAnimation
             {
-                name = IdleAnchorClip,
-                takeName = idle.takeName,
-                firstFrame = idle.firstFrame,
-                lastFrame = Mathf.Min(idle.lastFrame, idle.firstFrame + IdleAnchorFrames),
+                name = name,
+                takeName = source.takeName,
+                firstFrame = source.firstFrame,
+                lastFrame = Mathf.Min(source.lastFrame, source.firstFrame + frames),
                 loopTime = true,
-                lockRootRotation = idle.lockRootRotation,
-                keepOriginalOrientation = idle.keepOriginalOrientation,
-                lockRootHeightY = idle.lockRootHeightY,
-                keepOriginalPositionY = idle.keepOriginalPositionY,
-                heightFromFeet = idle.heightFromFeet,
+                lockRootRotation = source.lockRootRotation,
+                keepOriginalOrientation = source.keepOriginalOrientation,
+                lockRootHeightY = source.lockRootHeightY,
+                keepOriginalPositionY = source.keepOriginalPositionY,
+                heightFromFeet = source.heightFromFeet,
                 lockRootPositionXZ = true,
-                keepOriginalPositionXZ = idle.keepOriginalPositionXZ,
+                keepOriginalPositionXZ = source.keepOriginalPositionXZ,
             };
-            return anchor;
+            return start;
         }
 
         private static AnimationClip Clip(string file) => Clip(file, file);
@@ -251,7 +266,9 @@ namespace PWTA.Game
             // Actions: the upper body's own state machine, always at full weight. Hold, between actions, is the idle's
             // rifle-ready upper body over the walk's or run's (an empty state did the same on this humanoid: it showed no
             // more of the arms' swing than the idle does). Hold also supplies the reference pose for arm IK.
-            int actionLayer = AddUpperBodyLayer(controller, PlayerBody.ActionLayer, mask, 1);
+            // At rest the layer weighs nothing: the locomotion's own upper body shows (walks, crouches) and arm IK aims the
+            // rifle. PlayerBody raises it while a reload plays.
+            int actionLayer = AddUpperBodyLayer(controller, PlayerBody.ActionLayer, mask, 0);
             AnimatorStateMachine actions = controller.layers[actionLayer].stateMachine;
             AnimatorState hold = actions.AddState(PlayerBody.HoldState);
             hold.motion = Clip(IdleClip);
@@ -285,6 +302,7 @@ namespace PWTA.Game
                 back.exitTime = 1;
                 back.duration = fade;
             }
+            AddCoverStates(controller);
             EditorUtility.SetDirty(controller);
             return controller;
         }
@@ -320,13 +338,76 @@ namespace PWTA.Game
             EditorUtility.SetDirty(controller);
         }
 
+        // Cover: the Crouch bool crouches the whole body. Locomotion plays the crouch tree (still, or walking along the
+        // wall) from Idle or Move and stands back into whichever Moving asks for (or rolls out of it); Actions
+        // holds the same tree's upper body in place of Hold, so a reload that raises the layer ends in a crouch, not the
+        // idle's upright chest. The player only fires once it has stood up.
+        private static void AddCoverStates(AnimatorController controller)
+        {
+            AddParameterIfMissing(controller, PlayerBody.CrouchParameter, AnimatorControllerParameterType.Bool);
+            BlendTree hold = CrouchMoveTree(controller);
+
+            var locomotion = controller.layers.First(layer => layer.name == PlayerBody.LocomotionLayer).stateMachine;
+            var idle = locomotion.states.First(child => child.state.name == PlayerBody.IdleState).state;
+            var move = locomotion.states.First(child => child.state.name == PlayerBody.MoveState).state;
+            var roll = locomotion.states.First(child => child.state.name == Roll).state;
+            var crouch = SetMotion(locomotion, PlayerBody.CrouchState, hold, new Vector3(580, 0));
+            foreach (var standing in new[] { idle, move })
+                AddTransition(standing, crouch, PlayerBody.CrouchParameter, AnimatorConditionMode.If).duration = 0.25f;
+            var toIdle = AddTransition(crouch, idle, PlayerBody.CrouchParameter, AnimatorConditionMode.IfNot);
+            AddConditionIfMissing(toIdle, PlayerBody.MovingParameter, AnimatorConditionMode.IfNot);
+            toIdle.duration = 0.2f;
+            var toMove = AddTransition(crouch, move, PlayerBody.CrouchParameter, AnimatorConditionMode.IfNot);
+            AddConditionIfMissing(toMove, PlayerBody.MovingParameter, AnimatorConditionMode.If);
+            toMove.duration = 0.2f;
+            AddTransition(crouch, roll, Roll, AnimatorConditionMode.If);
+            crouch.transitions = crouch.transitions.OrderByDescending(transition => transition.destinationState == roll).ToArray();
+
+            var actions = controller.layers.First(layer => layer.name == PlayerBody.ActionLayer).stateMachine;
+            var standingHold = actions.states.First(child => child.state.name == PlayerBody.HoldState).state;
+            var crouchHold = SetMotion(actions, PlayerBody.CrouchHoldState, hold, new Vector3(300, 240));
+            AddTransition(standingHold, crouchHold, PlayerBody.CrouchParameter, AnimatorConditionMode.If).duration = 0.25f;
+            AddTransition(crouchHold, standingHold, PlayerBody.CrouchParameter, AnimatorConditionMode.IfNot).duration = 0.2f;
+            EditorUtility.SetDirty(controller);
+        }
+
+        // Idle Crouching in the middle, the crouch walks at their ground velocities. Kept in the controller asset and emptied,
+        // not replaced, when the setup runs again.
+        private static BlendTree CrouchMoveTree(AnimatorController controller)
+        {
+            var tree = AssetDatabase.LoadAllAssetsAtPath(ControllerPath).OfType<BlendTree>().FirstOrDefault(t => t.name == CrouchTree);
+            if (tree == null)
+            {
+                tree = new BlendTree { name = CrouchTree, hideFlags = HideFlags.HideInHierarchy };
+                AssetDatabase.AddObjectToAsset(tree, controller);
+            }
+            tree.children = new ChildMotion[0];
+            tree.blendType = BlendTreeType.FreeformDirectional2D;
+            tree.blendParameter = PlayerBody.MoveXParameter;
+            tree.blendParameterY = PlayerBody.MoveZParameter;
+            tree.AddChild(Clip(CrouchIdleClip), Vector2.zero);
+            tree.AddChild(Clip(CrouchLeftClip), CrouchLeftVelocity);
+            tree.AddChild(Clip(CrouchRightClip), CrouchRightVelocity);
+            EditorUtility.SetDirty(tree);
+            return tree;
+        }
+
+        private static void AddConditionIfMissing(AnimatorStateTransition transition, string parameter, AnimatorConditionMode mode)
+        {
+            if (!transition.conditions.Any(condition => condition.parameter == parameter))
+                transition.AddCondition(mode, 0, parameter);
+        }
+
         private static void AddParameterIfMissing(AnimatorController controller, string name, AnimatorControllerParameterType type)
         {
             if (!controller.parameters.Any(parameter => parameter.name == name))
                 controller.AddParameter(name, type);
         }
 
-        private static AnimatorState SetMotion(AnimatorStateMachine machine, string name, string file, Vector3 position)
+        private static AnimatorState SetMotion(AnimatorStateMachine machine, string name, string file, Vector3 position) =>
+            SetMotion(machine, name, Clip(file), position);
+
+        private static AnimatorState SetMotion(AnimatorStateMachine machine, string name, Motion motion, Vector3 position)
         {
             var state = machine.states.FirstOrDefault(child => child.state.name == name).state;
             if (state == null)
@@ -334,7 +415,7 @@ namespace PWTA.Game
                 state = machine.AddState(name, position);
                 state.writeDefaultValues = false;
             }
-            state.motion = Clip(file);
+            state.motion = motion;
             return state;
         }
 

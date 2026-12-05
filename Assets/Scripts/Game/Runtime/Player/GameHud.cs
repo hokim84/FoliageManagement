@@ -51,9 +51,11 @@ namespace PWTA.Game
             text.AppendLine("Left click (hold): shoot at the cursor · Ctrl+left click: grid A* route · Right drag: orbit · Wheel: zoom");
             string mode = tools != null ? tools.GridMode.ToString() : "-";
             text.AppendLine($"Space roll · R reload · Backspace reset · G grid overlay ({mode}, Shift+G next) · Esc cancel route · H hide");
-            text.AppendLine("Middle click / F: shock wave on foliage");
+            text.AppendLine("Middle click / F: shock wave on foliage · walk up to a low wall to take cover");
             Vector3 p = player.transform.position;
             text.AppendLine($"Position {p.x:0.0}, {p.y:0.00}, {p.z:0.0}   Speed {Mathf.Abs(player.Speed):0.0} m/s");
+            if (player.Cover != null)
+                text.AppendLine(CoverLine(player.Cover));
             GameWorld world = player.World;
             if (world != null)
             {
@@ -116,6 +118,13 @@ namespace PWTA.Game
                 ground = GroundProbe.ForMap(map);
             }
             return ground;
+        }
+
+        private static string CoverLine(PlayerCover cover)
+        {
+            if (!cover.InCover)
+                return "Cover: none";
+            return cover.Crouched ? $"Cover: crouched, wall {cover.Spot.Distance:0.0} m" : "Cover: up to shoot";
         }
 
         private static string ItemSummary(ItemManager items, ItemCollector collector)

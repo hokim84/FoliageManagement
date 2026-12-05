@@ -28,6 +28,9 @@ namespace PWTA.MapTool
         private Vector3 lastPosition;
         private float lastYaw;
         private bool onGrid;
+        // The index this actor is on. When it drops its runtime state (a map's object root enables after this actor did, or
+        // the areas are rebaked) the actor goes back on at the next LateUpdate.
+        private MapObjectIndex index;
 
         public MapNavKind NavKind => kind;
         public MapNavShape NavShape => shape;
@@ -63,6 +66,7 @@ namespace PWTA.MapTool
             if (onGrid && navigation != null)
                 navigation.RemoveActor(this);
             onGrid = false;
+            Watch(null);
         }
 
         private void LateUpdate()
@@ -87,10 +91,24 @@ namespace PWTA.MapTool
             if (navigation == null || navigation.Objects == null)
                 return;
             navigation.UpdatePosition(this);
+            Watch(navigation.Objects);
             lastPosition = NavPosition;
             lastYaw = NavYaw;
             onGrid = true;
         }
+
+        private void Watch(MapObjectIndex objects)
+        {
+            if (index == objects)
+                return;
+            if (index != null)
+                index.RuntimeReset -= OnRuntimeReset;
+            index = objects;
+            if (index != null)
+                index.RuntimeReset += OnRuntimeReset;
+        }
+
+        private void OnRuntimeReset() => onGrid = false;
 
         private void OnValidate()
         {
