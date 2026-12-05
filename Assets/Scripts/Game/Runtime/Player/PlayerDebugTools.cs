@@ -8,7 +8,7 @@ namespace PWTA.Game
     /// <summary>
     /// Map-testing aids around the <see cref="Player"/>: the planned route and its destination ring (red where a click was
     /// refused), the navigation grid overlay around the body (G; Shift+G changes what it colours), and a
-    /// foliage shock wave at the cursor (middle click or F). It handles those keys itself (<see cref="IPlayerCommandHandler"/>);
+    /// foliage shock wave at the cursor (middle click or F; through the procedural grass too, with the world's kill wave). It handles those keys itself (<see cref="IPlayerCommandHandler"/>);
     /// the player calls <see cref="Refresh"/> after it moves.
     /// </summary>
     [DisallowMultipleComponent]
@@ -76,6 +76,7 @@ namespace PWTA.Game
             if (foliage == null)
                 foliage = FoliageEffects.For(this); // the scene's effects, found on the first wave
             foliage?.Shockwaves.Trigger(hit.point + Vector3.up * 0.5f, shockStrength, shockRadius, shockSpeed);
+            Owner.World?.Effects.GrassShock(hit.point);
             return true;
         }
 

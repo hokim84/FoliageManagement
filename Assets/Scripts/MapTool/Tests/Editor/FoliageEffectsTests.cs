@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -110,6 +111,26 @@ namespace PWTA.MapTool
             a.Collect();
             Assert.That(a.TrailCount, Is.Zero, "recovered trail is dropped");
             Assert.That(a.ActiveCount, Is.Zero);
+        }
+
+        [Test]
+        public void WhenSlotsRunShortTheSegmentsNearestTheCameraAreDrawn()
+        {
+            float now = 0;
+            var field = new FoliageInteraction(() => now);
+            // The character by the camera, then a crowd far away that alone would fill every slot.
+            field.AddTrailSegment(new Vector3(0, 0, 0), new Vector3(0.3f, 0, 0), 0.5f, 1, 1.5f, recovery: 5);
+            for (int i = 0; i < FoliageInteraction.MaxSlots + 4; i++)
+                field.AddTrailSegment(new Vector3(100 + i, 0, 0), new Vector3(100.3f + i, 0, 0), 0.7f, 1, 1.5f, recovery: 5);
+
+            field.Collect();
+            Assert.That(field.ActiveCount, Is.EqualTo(FoliageInteraction.MaxSlots));
+            Assert.That(field.SegmentEnds.Any(e => e.x < 1), Is.False, "without a viewer: the newest win, the character is left out");
+
+            field.Collect(viewer: new Vector3(0, 20, -10));
+            Assert.That(field.ActiveCount, Is.EqualTo(FoliageInteraction.MaxSlots));
+            Assert.That(field.SegmentEnds[0].x, Is.EqualTo(0.3f).Within(1e-5f), "nearest the camera first");
+            Assert.That(field.SegmentEnds.Max(e => e.x), Is.LessThan(100.3f + FoliageInteraction.MaxSlots), "the farthest are the ones left out");
         }
 
         [Test]

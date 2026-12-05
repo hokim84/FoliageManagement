@@ -1,6 +1,6 @@
 # 게임 프레임워크
 
-플레이 기능(플레이어, 몬스터, 총알, 포탑, 아이템, 효과)은 `PWTA.Game` 어셈블리에 있다. Map Tool(`PWTA.MapTool.Runtime`)은 그 아래의 저작 라이브러리다. 게임은 맵의 지형, 네비게이션 그리드, 식생 충격파를 쓰지만 Map Tool은 게임을 모른다. 예외는 에디터의 `map_add_play_tester`로, 플레이어와 Game World를 씬에 놓는다.
+플레이 기능(플레이어, 몬스터, 총알, 포탑, 아이템, 효과)은 `PWTA.Game` 어셈블리에 있다. Map Tool(`PWTA.MapTool.Runtime`)은 그 아래의 저작 라이브러리다. 게임은 맵의 지형, 네비게이션 그리드, 식생 충격파를 쓰지만 Map Tool은 게임을 모른다. 예외는 에디터의 `map_add_play_tester`로, 플레이어 스폰 포인트와 Game World를 씬에 놓는다.
 
 변경 이력은 [changelog.md](changelog.md), 맵 쪽 동작(그리드, 플레이 테스터 이동과 키)은 [map-tool-spec.md](map-tool-spec.md)에 있다.
 
@@ -17,14 +17,14 @@
 - 의존 방향은 한쪽뿐이다: MapTool.Editor → Game → MapTool.Runtime.
 - 런타임 폴더
   - `Core/`: `GameWorld`, `GameManager`, `WorldGround`, `GroundProbe`(지점의 경사·표면·길), `GameEntity`, 팀·데미지(`Combat.cs`)
-  - `Managers/`: 관리자 8개
+  - `Managers/`: 관리자 9개
   - `Entities/`: `Monster`, `Turret`
   - `Cover/`: `ICover`, `CoverWall`(낮은 벽), `CoverBox`·`CoverSpot`(벽 외곽과 가장 가까운 면)
   - `Projectiles/`: `Bullet`(날아가는 한 발), `BulletModel`(총알 프리팹의 루트: 탄 스펙 참조, 몸체, 트레일, 불꽃 색)
   - `Items/`: `Item`(땅에 떨어진 아이템 하나)
   - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃)
   - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `PlayerWeapon`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `AimSway`·`AimSwaySettings`, `Crosshair`, `PlayerDebugTools`
-  - `Spawning/`: `MonsterSpawnPoint`(맵에 놓는 스폰 포인트), `IMonsterSpawner`, `SpawnSchedule`(빈도 규칙), `SpawnArea`(회전된 사각 영역), `SpawnKind`(종류와 가중치)
+  - `Spawning/`: `PlayerSpawnPoint`(Play 시작 때 플레이어가 들어오는 곳), `MonsterSpawnPoint`(맵에 놓는 스폰 포인트), `IMonsterSpawner`, `SpawnSchedule`(빈도 규칙), `SpawnArea`(회전된 사각 영역), `SpawnKind`(종류와 가중치)
   - `Weapons/`: `HeldGun`(무기 프리팹의 루트: 총 스펙·총알 프리팹 참조, 총구·섬광, 왼손 그립)
   - `Data/`: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`, `Gun`, `IGunHolder`
 - `Runtime/AssemblyInfo.cs`가 `PWTA.Game.Editor`와 `PWTA.Game.Tests`에 internal을 연다. 정의 에셋과 월드 설정의 `internal set`은 이 두 곳(에셋 만들기, 테스트)만 쓴다.
@@ -43,16 +43,18 @@
   6. `Effects`(`EffectManager`)
   7. `Covers`(`CoverManager`)
   8. `Spawns`(`SpawnManager`)
+  9. `Graphics`(`GraphicsOptionsManager`)
   - 총알이 몬스터보다 먼저 움직인다(이전 전투 오브젝트와 같은 순서). 포탑은 몬스터가 움직인 뒤 겨눈다. 스폰 포인트는 맨 끝에서 플레이어 위치가 갱신된 뒤 돈다.
 - **틱**: Play에서는 `Update`가 `Tick(min(deltaTime, 0.1))`을 부른다. `Now`는 틱의 합이다. 월드는 몬스터를 스스로 내지 않는다. 몬스터는 스폰 포인트(`MonsterSpawnPoint`)에서만 나온다.
-- **실행 순서**: `[DefaultExecutionOrder(-100)]`이라 Awake에서 관리자를 먼저 만든다. 플레이어와 포탑은 Start에서 들어온다.
+- **실행 순서**: `[DefaultExecutionOrder(-100)]`이라 Awake에서 관리자를 먼저 만든다. 플레이어는 이때 `CharacterManager`가 스폰 포인트에서 만들어 넣는다. 포탑은 Start에서 들어온다.
 - **땅**(`Ground`, `WorldGround`): 맵의 그리드(Character 프로필)에서 높이와 이동 가능 여부를 얻는다. 그리드가 없으면 지형, 둘 다 없으면 평평한 땅이다. 처음 쓸 때 씬에서 찾는다.
-- **이벤트 연결**: 몬스터가 죽으면(`Monsters.Killed`) 월드가 `Effects.Burst`(조각과 불꽃)와 `Items.DropFrom`(그 몬스터 종류의 드롭)을 부른다. `MonsterManager.Died`는 `GameWorld.ReportKill`도 부른다. 이것이 월드의 `Killed`(모든 대상) 이벤트를 내고, 쏜 쪽이 `IKillCredit`이면 처치를 알린다(포탑의 처치 수).
+- **이벤트 연결**: 몬스터가 죽으면(`Monsters.Killed`) 월드가 `Effects.Burst`(조각과 불꽃), `Effects.GrassShock`(그 자리에서 잔디 충격파)과 `Items.DropFrom`(그 몬스터 종류의 드롭)을 부른다. `MonsterManager.Died`는 `GameWorld.ReportKill`도 부른다. 이것이 월드의 `Killed`(모든 대상) 이벤트를 내고, 쏜 쪽이 `IKillCredit`이면 처치를 알린다(포탑의 처치 수).
 - **종료**: `Shutdown()`(파괴될 때도 불림)이 관리자를 거꾸로 닫는다. 각 관리자는 만든 오브젝트 루트와 머티리얼을 지운다. 닫힌 월드는 틱하지 않고, 총도 쏘지 않는다.
 - **설정**(인스펙터, `Assets/Map Resources/Game World.prefab`). 직렬화 필드는 `private`이고, 코드는 읽기 프로퍼티(`world.MonsterSettings.Kinds` 등)로 읽는다.
   - `monsterSettings`: `kinds`(종류를 정하지 않은 스폰 포인트가 고르는 MonsterDefinition 목록, 비면 기본 Test Shape), `homePlacement`(로봇이 향하는 집 배치 이름)
   - `itemSettings`: `pickupDelay` 0.5초, `magnetAcceleration` 30, `magnetMaxSpeed` 18
-  - `effectSettings`: `minWaveInterval` 0.25초
+  - `effectSettings`: `minWaveInterval` 0.25초, `grassShock`(처치와 디버그 F 키가 보내는 절차적 잔디 충격파: 세기 1, 8 m/s, 폭 1.5 m, 반경 12 m), `impactGrassShock`(총알이 떨어진 곳의 작은 잔디 충격파: 세기 0.5, 10 m/s, 폭 0.8 m, 반경 4 m. 세기 0이면 끔)
+  - `graphicsOptions`: `grass`(시작 잔디 품질 `GrassQuality`. 밀도 비율, 거리, 잔디 그림자. 기본 High = 1, 80 m, 그림자 켬)
 - **테스트용**: `GameWorld.Create(ground, name)`는 초기화된 월드를 바로 만든다(땅을 안 주면 평지). 테스트는 `world.Tick(dt)`을 직접 부르고, 몬스터는 `Monsters.SpawnAt`(테스트 도우미 `TestMonsters.Spawn`)으로 만든다.
 - **월드가 없는 씬**: 플레이어가 경고를 남기고 기본 월드를 만든다. 몬스터 종류와 드롭은 기본값이다.
 
@@ -64,14 +66,15 @@
 
 | 관리자 | 맡는 것 |
 | --- | --- |
-| `CharacterManager` | 플레이어 목록, `LocalPlayer`(처음 들어온 플레이어), `Anchor`(몬스터가 둘러싸고 나는 곳. 테스트는 아무 transform이나 줄 수 있음), 아이템 수집기(`ItemCollector`) |
+| `CharacterManager` | Play 시작 때 씬의 `PlayerSpawnPoint`에서 로컬 플레이어를 만든다(`SpawnLocalPlayer`. 씬에 이미 놓인 플레이어가 있으면 만들지 않음). 플레이어 목록, `LocalPlayer`(처음 들어온 플레이어), `Anchor`(몬스터가 둘러싸고 나는 곳. 테스트는 아무 transform이나 줄 수 있음), 아이템 수집기(`ItemCollector`) |
 | `ProjectileManager` | `Fire`(총알 프리팹의 복사본을 풀에서 꺼내 발사, 프리팹이 없으면 `DefaultBullet`, 총구 충격파), 매 틱 각 `Bullet`을 날리고 멈춘 것은 트레일이 사라질 때까지 두었다 프리팹별 풀로, 맞힘(`Damaged`: 불꽃·데미지·`Hit` 이벤트)과 빗나감(`Missed`: 불꽃·몬스터 놀람·착탄 충격파) 처리, `Shots`·`Hits`·`BulletCopies`·`LastFireWaveOrigin` |
 | `MonsterManager` | 생성(`SpawnAt(kind, 위치, spawner, health)`), 몬스터 틱, 죽음(스스로 되살리지 않음. 스폰 포인트가 `Respawn`으로 되살림), `Startle`, `Nearest`, `All`·`AliveCount`·`Kills`, `Killed` 이벤트 |
 | `TurretManager` | 씬 포탑 등록과 틱 |
 | `ItemManager` | 드롭(`DropFrom`, `Drop`), 매 틱 각 `Item`을 움직이고 획득·만료를 받아 세기와 풀, 종류별 머티리얼, `Collected`·`PickedUp`·`TotalValue`, `ItemCollected` 이벤트 |
 | `SpawnManager` | 씬의 `MonsterSpawnPoint` 목록. Play에서 시작할 때 씬의 포인트를 넣고, 뒤에 시작한 포인트는 스스로 들어온다(`Join`). 매 틱 각 포인트의 `Tick`을 부른다. 몬스터를 내는 유일한 곳이다. |
+| `GraphicsOptionsManager` | 실행 중에 바꾸는 그래픽 옵션(옵션 메뉴가 부를 곳). 지금은 지형 잔디: `SetGrass(GrassQuality)`가 월드 씬의 지형에 바로 적용한다(`GrassQualityControl`). Play에서는 `graphicsOptions.grass`로 시작한다. 씬이 아직 로드 중이면(월드 Awake 시점) 기다렸다가 첫 틱에 적용한다. 종료할 때 지형과 공유 잔디 머티리얼을 원래 값으로 되돌린다. 에디터 모드 월드는 지형을 건드리지 않는다. `Grass`, `GrassPending`, `GrassTerrains` |
 | `CoverManager` | 엄폐물(`ICover`) 목록. 벽이 스스로 들어오고 나간다(`CoverWall.Join`, 파괴). `TryFindNearest(발, 거리)`가 가장 가까운 벽면(`CoverSpot`)을 준다. 틱은 없다. |
-| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves` |
+| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves`, 절차적 잔디 충격파 `GrassShock(위치, 설정?, 출처?)`(설정 생략 시 `EffectSettings.GrassShock`. `FoliageEffects.GrassWaves`로 보낸다, Play에서만. 동시에 8개가 함께 퍼진다): 처치, `ImpactWave`(함께 `impactGrassShock`), 총 발사(`ProjectileManager.Fire`가 총의 `fireGrassShock`을 쏜 쪽을 출처로 보낸다. 유지 시간 안의 다음 발사는 같은 파동을 이어 간다), `GrassShocks` |
 
 ## 엔티티와 팀
 
@@ -130,13 +133,18 @@
 | `GameHud` | 화면 왼쪽 위 패널(H). 패널 위 클릭은 월드로 가지 않는다(`Covers`). | `showHud` |
 | `Crosshair` | 커서 대신 그리는 조준 표시(화면 공간, `OnGUI`). 커서 자리에 가운데 점과 네 갈래 틱, 틱 간격 = 최소 5 px + 지금의 흔들림 폭. 흔들리지 않는다(흔들림은 조준선이 보여 준다). 총이 대상을 겨누면 빨강, 장전 중이면 흐림. 커서가 게임 위에 있으면 시스템 커서를 숨기고, HUD 위에서는 다시 보인다. | 틱 길이·두께·최소 간격·색 |
 | `GunSights` | 총 상태 표시: 캐릭터 중심에서 커서 쪽 조준선(대상 위면 끝이 빨강, 25 m), 장전 중에는 조준선을 감추고 발밑에 원형 쿨타이머(반경 0.85 m, 흐린 바탕 고리 위로 노란 호가 화면 위쪽에서 시계 방향으로 참). 선은 플레이어의 자식이라 함께 지워진다. `Refresh(GunSightState)`로 플레이어 없이 테스트한다. | 조준선 길이·폭·색, 링 반경·폭·색 |
-| `PlayerDebugTools` | 경로선과 목적지 고리, G 격자 오버레이, 커서 위치 충격파 | `showGrid`, 반경, 모드, 충격파 세기·반경·속도 |
+| `PlayerDebugTools` | 경로선과 목적지 고리, G 격자 오버레이, 커서 위치 충격파(식생, 그리고 월드가 있으면 절차적 잔디 `GrassShock`) | `showGrid`, 반경, 모드, 충격파 세기·반경·속도 |
 | `GameCamera` | 3인칭 궤도 카메라(오른쪽 드래그, 휠). `GameCamera.Follow`가 메인 카메라에 붙이고, 월드 지형(`WorldGround`) 위 0.6 m 아래로는 내려가지 않는다. 테스트는 `Attach`와 `Step(CameraControls, dt)`로 움직인다. | `framing`, `groundClearance` |
 | `CameraFraming` | 화면 구도 계산(상태 없음). ① 커서 쪽으로 시점 밀기: 화면 중심 15% 안은 그대로. 커서가 가장자리까지의 70%(`limitPull`)에 오면 캐릭터가 화면 가장자리에서 1/3 안쪽 경계(가운데 1/3)에 닿는다. 어느 방향이든 같고, 미는 거리는 카메라 거리의 60%(`maxSlide`)까지라 경계가 더 먼 경우(낮은 각도에서 아래쪽 커서)에는 캐릭터가 안쪽에 머문다. 캐릭터는 이 경계를 넘지 않는다. ② 커서가 그보다 더 나가면 나간 만큼 궤도 각도에서 10°로 서서히(초당 1.5) 낮춰 앞을 본다. 방향과 상관없다. 좌우로는 돌지 않는다(조준이 커서 화면 위치로 정해져, 돌면 조준이 따라 밀리기 때문). 낮추는 정도는 커서 위치로만 정해져 되먹임이 없다. ③ 줌인(10 m보다 가까움): 최대 14° 낮추되 6° 아래로는 안 내리고, 한계 안에서 앞을 본다. 오른쪽 드래그 중에는 밀린 시점을 유지한다. | 위 값 모두(`screenMargin`, `limitPull`, `maxSlide`, `forwardPitch`, `forwardSharpness` 포함) |
 
 - **입력**: `PlayerInput.Read()`가 키보드·마우스를 `PlayerCommands`에 담는다. `Player.Step(commands, dt)`가 그것대로 한 프레임 움직인다. 테스트나 AI는 장치 없이 명령을 직접 넣는다.
 - **명령 처리**: `Step`은 매 프레임 명령과 커서 광선을 같은 오브젝트의 모든 `IPlayerCommandHandler`에 넘긴다. HUD는 H, `PlayerBody`는 L, `PlayerDebugTools`는 G·Shift+G·F/가운데 클릭을 스스로 처리한다. 새 도구는 이 인터페이스를 구현한 컴포넌트를 붙이면 되고, `Player`는 고치지 않는다.
-- **월드 참가**: Start에서 씬의 월드에 들어가고(`Characters.Add`), 자석(`ItemCollector`)을 받는다. 반경은 `magnetRadius`(3.5 m).
+- **동적 로딩**: 플레이어는 씬에 놓지 않는다. 맵의 `PlayerSpawnPoint`(인스펙터 `player`: 플레이어 프리팹)가 위치와 방향을 정한다.
+  - Play가 시작되면 Game World가 Awake에서 프리팹 복사본을 포인트 위치에 만든다. 방향은 포인트의 yaw만 따른다. 복사본은 포인트의 부모(맵 루트) 아래에 두고 `Characters.Add`로 넣는다.
+  - 포인트가 여럿이면 첫 포인트를 쓰고 경고한다. 프리팹이 비면 경고하고 아무도 들어오지 않는다.
+  - 씬에 이미 놓인 플레이어가 있으면(예전 맵) 포인트에서 만들지 않고 그 플레이어를 쓴다.
+  - 플레이어의 시작 위치(Backspace 리셋)는 들어온 자리, 곧 스폰 포인트다.
+- **월드 참가**: 자기를 만든 월드에 이미 들어 있다. 씬에 놓인 플레이어는 Start에서 씬의 월드에 들어간다(`Characters.Add`). 어느 쪽이든 Start에서 자석(`ItemCollector`)을 받는다. 반경은 `magnetRadius`(3.5 m).
 - **조작**(이동·경로·키)은 [map-tool-spec.md의 플레이 테스터](map-tool-spec.md#플레이-테스터)에 있다.
 
 ### 캐릭터 모델과 애니메이션
@@ -229,7 +237,7 @@
   - `FoliageShock`은 값이다. 바꾸려면 새로 만든다(`shock.WithOffset(offset)`).
   - `GunDefinition`(메뉴 Planting Day/Gun)
     1. 연사: `roundsPerMinute`.
-    2. 충격파: `fireShock`(세기·반경·속도·감쇠·오프셋·유지). 한 발마다 총구 끝에서 시작한다. `offset`은 사격 방향 기준(x 오른쪽, y 위, z 총열 앞쪽) 미터로 시작점을 옮긴다. 동시에 4개까지이고, 자리가 차면 가장 먼저 끝날 충격파를 밀어낸다.
+    2. 충격파: `fireShock`(세기·반경·속도·감쇠·오프셋·유지). 한 발마다 총구 끝에서 시작한다. `offset`은 사격 방향 기준(x 오른쪽, y 위, z 총열 앞쪽) 미터로 시작점을 옮긴다. 동시에 4개까지이고, 자리가 차면 가장 먼저 끝날 충격파를 밀어낸다. `fireGrassShock`(절차적 잔디, 기본 세기 0.7, 12 m/s, 폭 0.8 m, 반경 3 m, 유지 0.25초)은 같은 지점에서 시작한다. 유지를 발사 간격보다 길게 두면 연사 동안 잔디가 눌린 채로 있다. 세기 0이면 끈다.
        - `hold`(초, 기본 0): 쏜 뒤 풀이 처음 눕는 자세에서 머무는 시간. 연사 간격보다 길게 두면, 연사하는 동안 새 충격파를 만들지 않고 하나를 이어 가며(시작점은 가장 최근 발로 옮김) 풀이 누운 채로 있다. 사격이 멈추면 한 번 되튀며 일어난다. 눌린 동안에는 잎 떨림이 커지지 않고 오히려 줄어든다. 0이면 발마다 따로 흔들린다.
     3. 반동과 퍼짐: 사수를 밀지 않는다. 플레이어의 조준은 `aimKick`(화면 높이 비율, 0.015 ≈ 16 px)만큼 사격선 좌우로 튄다(조준 흔들림 참고). 포탑과 로봇은 `aimKick`을 쓰지 않는다. `spread`(도, 0~30)는 탄 퍼짐이다. 탄마다 조준에서 최대 그 각도까지, 원뿔 단면 위 고른 분포로 무작위로 벗어난다(`Gun.Scatter`). 0이면 조준 그대로 날아간다. 모든 사수에 같이 적용된다.
     4. 무게: `weight` kg. 이동 속도 × `1 − 0.04·kg`(최소 0.4), 회전 속도 × `1 / (1 + 0.05·kg)`.
@@ -353,12 +361,12 @@
 
 ## 프리팹과 씬
 
-- `Assets/Characters/Prefab/PlayerCharacter.prefab`에는 `Player`(무기 `Assets/Weapons/Prefabs/K17.prefab`, 자석 3.5 m), `PlayerBody`(중첩된 Character 프리팹), `GameHud`, `PlayerDebugTools`, `GunSights`가 있다. `map_add_play_tester`는 이 프리팹과 Game World 프리팹을 GUID로 찾는다.
+- `Assets/Characters/Prefab/PlayerCharacter.prefab`에는 `Player`(무기 `Assets/Weapons/Prefabs/K17.prefab`, 자석 3.5 m), `PlayerBody`(중첩된 Character 프리팹), `GameHud`, `PlayerDebugTools`, `GunSights`가 있다. `map_add_play_tester`는 이 프리팹(스폰 포인트가 들일 플레이어)과 Game World 프리팹을 GUID로 찾는다.
 - `Assets/Map Resources/Game World.prefab`: `GameWorld`(몬스터 종류 Robot Sphere, 집 배치 이름 `Foremans Cottage`).
 - `Assets/Map Resources/Cover Wall.prefab`: 엄폐 벽(`CoverWall`, 박스 콜라이더, `MapNavActor`). Hillside 맵 루트의 `Cover Walls` 아래에 4개가 있다.
-- `map_add_play_tester`(`MapPlayTestAuthoring.Place`)는 맵 아래에 플레이어가 없으면 Player 프리팹 인스턴스를 놓고, 씬에 Game World가 없으면 Game World 프리팹 인스턴스를 놓는다(`EnsureGameWorld`). 프리팹이 없으면 빈 오브젝트에 컴포넌트를 붙인다.
+- `map_add_play_tester`(`MapPlayTestAuthoring.Place`)는 맵 아래에 `Player Spawn Point`를 놓거나 옮긴다. 프리팹이 비어 있으면 PlayerCharacter 프리팹을 넣는다. 씬에 놓인 플레이어는 지운다(되돌리기 가능). 씬에 Game World가 없으면 Game World 프리팹 인스턴스를 놓는다(`EnsureGameWorld`).
 - 모든 맵에 적용할 설정은 프리팹을, 한 맵만 다르게 할 설정은 인스턴스 오버라이드를 고친다.
-- Hillside: 플레이어와 Game World 모두 프리팹 인스턴스다.
+- Hillside: Game World는 프리팹 인스턴스다. 플레이어는 맵 루트 아래 `Player Spawn Point`(64, 8.85, 107)에서 들어온다. Foremans Cottage 앞마당(집 중심에서 남쪽 6 m)이고, 집 길 쪽(남쪽, yaw 180)을 본다.
 
 ## 늘리기
 

@@ -2,6 +2,99 @@
 
 새 항목이 위에 옵니다. 현재 동작은 [map-tool-spec.md](map-tool-spec.md)에 정리되어 있고, 이 문서는 바뀐 내용과 당시의 측정·검증 기록을 남깁니다.
 
+## 2026-12-06 절차적 3D 잔디(Terrain 디테일 메시)와 잔디 충격파
+
+- 잔디 충격파 여러 개, 총구 충격파, 캐릭터 밀기
+  - 잔디 충격파를 한 번에 하나에서 8개(`GrassShockwaves`, 이전 `GrassShockwave`)로 늘렸다. 앞 파동이 퍼지는 동안 다음 파동이 와도 끊기지 않고, 겹치는 곳의 미는 힘은 더해진다(Max Bend로 제한). 자리가 차면 가장 먼저 끝날 파동이 자리를 내준다. 바로 앞에 넣은 "더 센 파동이 움직이면 약한 착탄은 건너뜀" 규칙과 `GrassWaveMoving`은 필요 없어져 지웠다.
+  - 유지(`GrassShockSettings.hold`): 같은 출처의 같은 파동이 유지 시간 안에 다시 오면 그 파동을 새 위치로 옮기고 유지를 늘린다. 기존 식생 충격파의 hold와 같은 방식이다.
+  - 총 발사: `GunDefinition.fireGrassShock`(기본 0.7, 12 m/s, 0.8 m, 3 m, 유지 0.25초)을 `fireShock`과 같은 지점에서 보낸다. 출처는 쏜 쪽이다. 소총(0.12초 간격)과 포탑(0.06초)은 연사 동안 하나의 파동을 이어 가고, Robot Blaster(1.1초)는 발마다 새 파동이다. 기존 총 에셋 3개는 코드 기본값을 쓴다.
+  - 캐릭터: 잔디 셰이더가 BotD 식생과 같은 `FoliageInteraction` 구간 전역값을 읽어 경로에서 밀리고 자국이 회복된다(새 머티리얼 값 `_PushBend` 0.9 rad). 새 매 프레임 코드는 없다. Robot Sphere Enemy 프리팹에 `FoliageInteractor`를 붙였다.
+  - 밀기 슬롯 우선순위: 로봇에 interactor를 붙이자 로봇이 16마리까지 늘 때 슬롯 16개가 로봇으로 차서 플레이어 밀기가 빠졌다(먼저 등록된 interactor가 뒤로 밀리는 순서였다). `FoliageInteraction.Collect/Upload`가 렌더링할 카메라 위치를 받아 가까운 선분부터 슬롯을 주도록 고쳤다. BotD 식생에도 같이 적용된다.
+  - 확인
+    - 테스트: `ProceduralGrassTests` 다중 파동·유지·자리 양보 테스트로 고침, `FoliageEffectsTests.WhenSlotsRunShortTheSegmentsNearestTheCameraAreDrawn` 추가, `KillsImpactsAndShotsSendGrassWaves`(이전 처치/착탄 테스트 대체). MapTool 77개(캡처 제외), `PWTA.Game.Tests` 101개 통과.
+    - GPU(위에서 본 잔디 포기의 무게중심 이동): 파동 하나는 바깥으로, 두 번째 파동이 오면 첫 파동의 +x 이동이 이어진 채 두 번째 중심의 반대쪽(−z)이 더해졌다. 유지 없는 파동은 0.9초에 이미 되돌아가고, 유지 1초 파동은 0.9초에도 눌려 있었다. 가라앉은 뒤 0. 0.3 m 옆에 선 interactor는 반대쪽으로 밀었다.
+    - Hillside Play: 소총 발사마다 잔디 파동이 쌓여 3개까지 함께 있었고, 가라앉은 뒤 0이 됐다. CLI 호출 간격(0.85초)이 유지 0.25초보다 길어 연사 이어 가기는 Play에서 확인하지 못했다(단위 테스트로 확인). 로봇 16마리에서도 업로드된 밀기 구간 중 플레이어 위치에 있는 것이 계속 있었다. Play를 끝내니 파동 전역값이 0, 씬 변경 없음.
+  - API 이름: `FoliageEffects.GrassShock` → `GrassWaves`, `GrassShockwave.Response` → `GrassShockwaves.Lean`, `Push/ArrivalTime`은 파동 번호를 받는다. `EffectManager.GrassShock`은 출처 인자를 받는다. 셰이더 전역값은 배열(`_GrassWaveCenters/Params/Holds`, `_GrassWaveCount`)이 됐다.
+
+- 잔디 충격파를 게임에 연결
+  - 몬스터 처치: 몬스터 중심에서 `effectSettings.grassShock`(세기 1, 8 m/s, 폭 1.5 m, 반경 12 m)을 보낸다. 언제나 이전 파동을 교체한다.
+  - 총알 착탄(`ImpactWave`, 0.25초 간격 제한 그대로): 새 설정 `impactGrassShock`(세기 0.5, 10 m/s, 폭 0.8 m, 반경 4 m)을 함께 보낸다. 셰이더는 파동 하나만 가지므로, 더 센 파동이 아직 움직이면 보내지 않는다. 같은 세기 이상이면 새 것이 교체한다.
+  - 디버그 F 키/가운데 클릭(`PlayerDebugTools`): 기존 식생 충격파와 함께 월드의 `GrassShock`을 커서 위치에 보낸다. 입력 설정은 바꾸지 않았다.
+  - 총 발사(`FireWave`)는 연결하지 않았다. 연사마다 파동이 바뀌어 잔디가 계속 눌린 채 끊겨 보이기 때문이다(기존 식생 충격파의 hold 같은 기능이 잔디 쪽에는 없다).
+  - `EffectManager.GrassShock`은 이제 bool을 돌려주고, 다른 자동 효과처럼 Play에서만 셰이더 전역값을 올린다(에디터 모드 월드가 씬에 Foliage Effects를 만들지 않게).
+  - 확인: 테스트 `AKillSendsAGrassWaveThatImpactsDoNotCutOff` 추가, `PWTA.Game.Tests` 101개 통과. Hillside Play에서 로봇을 처치하니 전역값이 그 위치·시각·(1, 8, 1.5, 12)로 바뀌었다. 0.85초 뒤 착탄은 식생 파동만 냈고, 처치 파동이 끝난 뒤의 착탄은 (0.5, 10, 0.8, 4) 파동을 냈다. Play를 끝내니 전역값이 0으로 돌아왔다.
+
+- 실행 중 잔디 품질 조절(옵션 메뉴용 API, UI는 없음)
+  - `GrassQuality`(밀도 비율·거리·잔디 그림자, 프리셋 Low/Medium/High), `GrassQualityControl`(지형과 잔디 머티리얼에 적용·복원), 게임 관리자 `GraphicsOptionsManager`(`World.Graphics.SetGrass`), Game World 설정 `graphicsOptions.grass`(기본 High)를 추가했다.
+  - 그림자는 머티리얼의 ShadowCaster 패스를 끄는 방식이다. 측정해 보니 프리팹 그림자를 끈 것과 비용이 같았다(밀도 1에서 1.95 ms 대 1.86 ms). 지형 데이터나 프리팹은 바꾸지 않는다.
+  - 고친 점: 월드는 씬이 로드되는 중(Awake)에 시작하고, 그때는 씬 오브젝트를 찾을 수 없다. 처음 버전은 지형을 0개 찾았다. 이제 씬 로드가 끝난 첫 틱에 적용한다.
+  - 확인: 테스트 4개 추가(`GrassQualityTests` 3, `GraphicsOptionsTests` 1). `PWTA.Game.Tests` 100개, MapTool 74개 통과(캡처 테스트 제외). Hillside Play에서 Low/Medium/High를 바꾸는 즉시 지형 밀도·거리·그림자 패스가 바뀌었고, Play를 끝내자 저작값(1, 80 m, 그림자 켬)으로 돌아왔다. 씬과 머티리얼에 남은 변경은 없었다.
+
+- 남은 항목 확인(시험 씬)
+  - 화면 가장자리: Terrain이 디테일 패치를 컬링할 때 쓰는 bounds는 인스턴스 변환 × 저장된 메시 bounds의 합집합과 5 mm 안에서 같았다(넓히지 않은 메시라면 16.202 m, 실제 16.583 m). 그래서 휜 잎을 위해 넓힌 bounds가 그대로 쓰인다.
+    - 같은 시점을 전체 화면과 패치 경계에서 자른 화면으로 그려 비교했다. 평상시 0 px, 충격 중 1~42 px(약 9,000 px 중) 차이였다. 차이는 두 렌더 사이에 파동이 움직인 탓이고, 잘린 쪽이 오히려 잎이 많았다. 일찍 사라지는 잎은 없었다.
+  - 그림자: 흰 바닥 위 포기 5개를 위에서 그렸다. 충격 때 잎이 +z로 휘면 그림자 끝도 +z로 휘었다. 파면이 아직 닿지 않은 포기는 그림자도 그대로였다. ShadowCaster가 같은 변형을 쓴다.
+  - TAA: 게임에서 쓰지 않는다(카메라 AA 없음, MSAA 1, 렌더 스케일 1). 잔디에 모션 벡터 패스가 없어도 번지지 않는다.
+  - 성능(RTX 5070 Ti, D3D12, 에디터, 1920×1080 쿼터뷰, SSAO·그림자 켬, GPU 완료까지 대기, 3회 중앙값)
+    - 시험 지형 48×48 m 전체: 포기 60,206개(약 26개/m²), 77삼각형씩 약 4.6M 삼각형.
+    - 잔디 비용은 약 4.1 ms다. 밀도 0.5이면 약 1.0 ms, 잔디 그림자를 끄면 약 1.9 ms다(밀도 0.5에서 0.75 ms).
+- 포기 모양 수정: 풀잎을 12개에서 7개로 줄이고, 뿌리 폭을 2.2~3.2 cm에서 5~7.2 cm로 넓혔다. 포기 반경은 9 cm에서 11 cm로 늘렸다. 정점은 156개에서 91개로, 삼각형은 132개에서 77개로 줄었다. 메시 에셋은 다시 만들었고 GUID는 그대로다. `ProceduralGrassTests` 8개가 통과했다.
+
+- Unity 6000.6.9f1, URP 17.6.0(Forward+, SSAO, 안개 ExponentialSquared)에 맞췄다.
+- 재사용한 것
+  - 시계: `FoliageClock`(Play `Time.time`, 에디터 실제 시간). URP가 `_Time`에 쓰는 값과 같다.
+  - 소유자: 씬별 `FoliageEffects`(`GrassShock` 추가).
+  - 호출부: 게임의 `EffectManager`(`GrassShock` 추가).
+- 새로 만든 것: 셰이더 `Planting Day/Procedural Grass`, 공유 메시·머티리얼·디테일 프리팹, `GrassShockwave`(한 번에 하나), `GrassShockTester`, 메뉴 `Map Tool/Procedural Grass/*`, 시험 씬. 자세한 내용은 [map-tool-spec.md](map-tool-spec.md) "식생 → 절차적 잔디"에 있다.
+- 쓰지 않은 것
+  - BotD 바람(`BotD_Wind_ShaderGraph.cginc`): 피벗을 버텍스 컬러에 굽는 나무·풀 카드용이다. 바람 상태를 정적 싱글턴 `WindControl`이 올리는데, 이 씬들에는 그 오브젝트가 없다.
+  - `SealM2_Grass`: 알파 카드 잔디이고 맵 레이어 렌더러 전용이다.
+  - 그래서 바람은 잔디 머티리얼 값으로 따로 둔다. 기존 4개짜리 충격파(`FoliageShockwaves`)와 전역 이름이 겹치지 않는다.
+- Hillside House Mudflat 지형(`Terrain.asset`)에 잔디를 디테일 0번으로 등록만 했다. 칠하지 않았다(칠한 칸 0). 디테일 해상도가 0이라 512(32칸 패치)로 빈 맵을 만들었다.
+- 확인(Unity에서)
+  - Edit Mode 테스트 `ProceduralGrassTests` 8개 통과. 전체 결과: `PWTA.Game.Tests` 99개, MapTool 71개 통과. MapTool은 GPU를 멈추는 `MapCaptureTests`를 제외했다.
+  - GPU 측정: 실제 셰이더로 그린 위에서 본 화면에서 잎 무게중심 이동을 쟀다. 8 m/s, 폭 1.5 m, 반경 12 m.
+    - 0.45초: 4 m 잎 0. 0.58초: 4 m 잎이 바깥으로 +0.078 m.
+    - 0.95초: 8 m 잎 0. 1.08초: 8 m 잎 +0.077 m.
+    - 이때 4 m 잎은 −0.029 m로, 약한 반동이다.
+    - 90° 돌리고 1.4배 키운 인스턴스, 200° 돌리고 0.8배 줄인 인스턴스도 중심 바깥으로 휘었다.
+    - 중심의 포기는 NaN이 없었고 거의 움직이지 않았다(±0.002 m). 13 m 포기는 0이었다. 4초 뒤에는 모두 처음 자세였다.
+    - 연속 두 번 호출: 두 번째 중심에서 바깥으로만 휘었고, 첫 충격은 남지 않았다.
+  - Play: 일부러 남겨 둔 이전 충격 전역값이 Play 첫 프레임(t=0.02)에 0이었다. 테스터 충격은 t=3.00, 6.00에 올라갔다. Play를 끝내자 0으로 돌아왔다.
+  - 시험 씬에서 Terrain이 GPU 인스턴싱으로 잔디를 그리는 것과 링 모양 파면을 캡처로 확인했다. 그림자·DepthNormals 패스 컴파일 오류는 없었다.
+
+## 2026-12-06 플레이어 동적 로딩(Player Spawn Point)
+
+- 플레이어를 씬에 놓지 않는다. `PlayerSpawnPoint`(`Spawning/`)를 새로 만들었다. Play가 시작되면 Game World의 `CharacterManager`가 Awake에서 포인트 위치에 플레이어 프리팹 복사본을 만든다. 방향은 포인트의 yaw를 따르고, 복사본은 포인트의 부모(맵 루트) 아래에 둔다. 로컬 플레이어로 넣는다(`SpawnLocalPlayer`).
+  - 씬에 이미 놓인 플레이어가 있으면 만들지 않는다. Pine Forest Test는 아직 놓인 플레이어를 그대로 쓴다.
+  - `Player.JoinWorld`는 자기를 만든 월드가 있으면 그 월드를 쓴다.
+- `map_add_play_tester`와 Workspace의 "Add play tester" 버튼은 이제 플레이어 대신 `Player Spawn Point`를 놓거나 옮긴다. 씬에 놓인 플레이어는 되돌릴 수 있게 지운다. 결과에 `playerPrefab`, `removedPlacedPlayers`가 붙는다. Play 전 그리드 굽기는 스폰 포인트가 있는 맵도 대상이다. `Place Cover Walls Near Player`는 스폰 포인트 둘레에 벽을 놓는다.
+- Hillside House Mudflat
+  - (37, 60)에 놓여 있던 플레이어("Monster Spawn Point"라는 이름의 PlayerCharacter 인스턴스)를 지웠다.
+  - Foremans Cottage 앞마당 (64, 8.85, 107)에 `Player Spawn Point`를 놓았다. 집 길 쪽(yaw 180)을 본다. 네비게이션 plaza (64, 106) 바로 옆이고 그리드에서 걸을 수 있는 칸이다.
+  - 되돌린 식생 복원 때 남은 빈 `FoliageManager` 오브젝트(스크립트 없음)도 지웠다.
+- 확인
+  - 테스트: `PWTA.Game.Tests` 99개 통과(`PlayerSpawnPointTests` 2개 추가). `MapPlayTesterTests` 2개 통과(스폰 포인트 기준으로 고침).
+  - Hillside Play: 플레이어 1명이 (64, 8.91, 107)에 맵 루트 아래로 들어왔다. 콘솔 오류는 없었다. "오디오 리스너 2개" 로그는 씬의 태그 없는 `Camera`와 Game Camera 때문이다. 이번 변경 전부터 있던 상태다.
+
+## 2026-12-06 지형 텍스처 stylized realism 보정(`Assets/Maps/Surfaces`)
+
+- BaseColor 15장, Normal 5장을 덮어썼다. 파일 이름, 경로, 해상도(2048), 8비트 RGB, JPEG 양자화 테이블과 서브샘플링, `.meta`와 GUID는 그대로다. 재질, 셰이더, 임포트 설정, TerrainLayer는 바꾸지 않았다.
+- 방법(타일 텍스처라 반대쪽 가장자리를 이어 붙여 필터링)
+  - BaseColor: 휘도를 기준(guide)으로 한 guided filter를 2 px과 6 px 반경에 적용했다. 국소 대비가 재질 자체 분포의 상위 20~30%를 넘는 곳(자갈 윤곽, 균열, 잎 가장자리)은 그대로 둔다. 그보다 약한 사진 특유의 미세 명암만 40~58%(2 px), 75~88%(6 px)로 줄였다. 색차 미세 변화는 휘도보다 15% 더 줄였다. 국소 평균은 유지되므로 색조, 팔레트, 큰 패턴은 바뀌지 않는다. 강도는 재질 종류(암반, 자갈, 강바닥, 타일, 이끼, 낙엽, 지의류, 풀, 미장벽)별로 다르다.
+  - Normal: 벡터로 디코딩해 기울기(x/z, y/z)에서 같은 방식으로 줄이고, 다시 정규화한 뒤 원래 축 규약으로 인코딩했다. 2 px 이하 미세 요철이 기울기 에너지의 62%를 넘는 세트에만 적용했다(Forest Floor, Bamboo Mixed Mossy, Mossy Forest Floor, Mossy Riverbed, Road pbjh70). Roughcast Wall의 오돌토돌한 요철은 그 재질의 특징이라 남겼다.
+  - 검사를 통과하지 못하면 한 단계 약하게 다시 했다(최대 두 번). Floor Tiles BaseColor와 Gravel Fine 05 BaseColor는 한 단계 약하게 반영했다. Floor Tiles Normal은 가장 약한 설정에서도 요철이 27% 줄어 반영하지 않았다.
+- 바꾸지 않은 것
+  - AO, Bump, Cavity, Displacement, Gloss, Roughness, Specular, Transmission: 어떤 재질이나 TerrainLayer도 참조하지 않는다. 지형 마스크는 `Map Resources/Ground/<레이어>/<레이어> Mask.png`에 이미 구워져 있다(범위 밖).
+  - `uncut_grass_ngspm0_2k`: 사용자가 작업 중인 변경이 있어 건드리지 않았다.
+  - `concrete_tedldazc`, `concrete_tedldijc`의 MR 맵: 3D 에셋용 표면 결함(imperfection) 데이터 맵이다. 색상 텍스처가 없고 참조도 없다. Road pbjh70의 ORM도 데이터 맵이라 두었다.
+- Road pbjh70 TerrainLayer는 `Map Resources/Ground/Road pbjh70/`의 복사본(Diffuse/Normal png)을 쓴다. 그래서 Surfaces의 `T_pbjh70_2K_B/N.png` 보정은 그 레이어에 반영되지 않는다.
+- 확인
+  - 15개 BaseColor: 256 px 축소본 상관 0.996 이상, 대비 0.92 이상 유지. 강한 경계의 기울기 81~91% 유지. 미세 대비는 64~82%로 줄었다. 평균색 ΔE는 0.4 이하, 평균 채도(Lab C*)는 0.94~1.01배다.
+  - 2×2 반복의 경계 단차는 원본 대비 +5% 이내였다. 위상상관으로 잰 특징 위치 이동은 0.01 px 이하다.
+  - Normal: 벡터 길이 오차 0.01 이하, 원본과 X/Y 상관 0.97 이상, 평균 방향 변화 0.003 이하.
+  - Unity: 다시 임포트한 뒤 텍스처 141개 2048×2048 로드, 콘솔 오류 0. GPU 리드백이 새 파일과 일치함을 확인했다(평균 차 1.4~2.1, 옛 파일과는 2.2~4.6).
+
 ## 2026-12-05 연사 중 풀이 누운 채로 있게(충격파 유지)
 
 - 문제: 포탑(Turret MG, 1000 rpm)이 쏘면 한 발마다 따로 감쇠 진동하는 충격파가 생겼다. 서로 다른 위상의 파동 4개가 겹쳐 풀이 떨렸고, 사격이 멈추면 0.2초 만에 일어섰다. 착탄 충격파가 4칸을 채우면서 가장 오래된 발사 충격파를 밀어내기도 했다.

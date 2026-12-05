@@ -38,7 +38,16 @@ namespace PWTA.MapTool
         private readonly Vector4[] segmentStart = new Vector4[MaxSlots];
         private readonly Vector4[] segmentEnd = new Vector4[MaxSlots];
         private readonly Vector4[] parameters = new Vector4[MaxSlots];
+        // Segments that could be drawn, ranked by distance to the viewer when there is one.
+        private readonly List<Candidate> candidates = new List<Candidate>();
+        private static readonly Comparison<Candidate> NearestFirst = (a, b) => a.distanceSq.CompareTo(b.distanceSq);
         private int count;
+
+        private struct Candidate
+        {
+            public Vector3 start, end;
+            public float radius, strength, reach, distanceSq;
+        }
 
         /// <summary>Trail timed by <paramref name="now"/> (seconds; default <see cref="FoliageClock.Now"/>).</summary>
         public FoliageInteraction(Func<float> now = null) => clock = now ?? FoliageClock.Now;
@@ -105,13 +114,17 @@ namespace PWTA.MapTool
             return 1f - t * t * (3f - 2f * t);
         }
 
-        /// <summary>Fills the upload arrays: live segments first, then the newest trail segments.</summary>
-        public void Collect()
+        /// <summary>
+        /// Fills the upload arrays. Without a <paramref name="viewer"/>: live segments first, then the newest trail segments.
+        /// With one (the camera about to render): the segments nearest it first, live or trail, so a crowd far away cannot
+        /// take every slot from the character in view.
+        /// </summary>
+        public void Collect(Vector3? viewer = null)
         {
             float now = clock();
             trail.RemoveAll(p => now - p.time >= p.recovery);
 
-            count = 0;
+            candidates.Clear();
             for (int i = interactors.Count - 1; i >= 0; i--)
             {
                 FoliageInteractor it = interactors[i];
@@ -120,15 +133,21 @@ namespace PWTA.MapTool
                     interactors.RemoveAt(i);
                     continue;
                 }
-                if (count < MaxSlots && it.isActiveAndEnabled && it.Strength > 0f)
-                    Write(it.SegmentStart, it.PushPosition, it.Radius, it.Strength, it.VerticalReach);
+                if (it.isActiveAndEnabled && it.Strength > 0f)
+                    Add(it.SegmentStart, it.PushPosition, it.Radius, it.Strength, it.VerticalReach, viewer);
             }
             // Newest first, so the ones left out when slots run short are the most faded.
-            for (int i = trail.Count - 1; i >= 0 && count < MaxSlots; i--)
+            for (int i = trail.Count - 1; i >= 0; i--)
             {
                 TrailSegment p = trail[i];
-                Write(p.start, p.end, p.radius, p.strength * Fade(now - p.time, p.recovery), p.reach);
+                Add(p.start, p.end, p.radius, p.strength * Fade(now - p.time, p.recovery), p.reach, viewer);
             }
+            if (viewer.HasValue)
+                candidates.Sort(NearestFirst);
+
+            count = 0;
+            for (int i = 0; i < candidates.Count && count < MaxSlots; i++)
+                Write(candidates[i].start, candidates[i].end, candidates[i].radius, candidates[i].strength, candidates[i].reach);
             for (int i = count; i < MaxSlots; i++)
             {
                 segmentStart[i] = Vector4.zero;
@@ -137,10 +156,10 @@ namespace PWTA.MapTool
             }
         }
 
-        /// <summary>Collects and sets the shader globals.</summary>
-        public void Upload()
+        /// <summary>Collects (nearest <paramref name="viewer"/> first, when given) and sets the shader globals.</summary>
+        public void Upload(Vector3? viewer = null)
         {
-            Collect();
+            Collect(viewer);
             Shader.SetGlobalVectorArray(StartId, segmentStart);
             Shader.SetGlobalVectorArray(EndId, segmentEnd);
             Shader.SetGlobalVectorArray(ParamsId, parameters);
@@ -149,6 +168,13 @@ namespace PWTA.MapTool
 
         /// <summary>Tells the shaders nothing pushes (a scene's effects went away).</summary>
         public static void UploadNone() => Shader.SetGlobalFloat(CountId, 0);
+
+        private void Add(Vector3 start, Vector3 end, float radius, float strength, float reach, Vector3? viewer)
+        {
+            // Distance to the segment's end on the ground plane (sorting is stable enough for a ranking).
+            float d = viewer.HasValue ? new Vector2(end.x - viewer.Value.x, end.z - viewer.Value.z).sqrMagnitude : 0;
+            candidates.Add(new Candidate { start = start, end = end, radius = radius, strength = strength, reach = reach, distanceSq = d });
+        }
 
         private void Write(Vector3 start, Vector3 end, float radius, float strength, float reach)
         {

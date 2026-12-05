@@ -20,8 +20,9 @@ namespace PWTA.Game
     /// <see cref="GunSights"/> (aim guide, reload ring), <see cref="Crosshair"/> (the shaking aim mark, <see cref="AimSway"/>)
     /// and <see cref="PlayerDebugTools"/> (route and grid overlays, shock waves). Those components handle their own
     /// commands (<see cref="IPlayerCommandHandler"/>). Each frame <see cref="PlayerInput"/> reads the devices and
-    /// <see cref="Step"/> acts on the commands. It joins the scene's <see cref="GameWorld"/> on Start (and makes a default
-    /// one, with a warning, if the scene has none).
+    /// <see cref="Step"/> acts on the commands. A <see cref="PlayerSpawnPoint"/> brings it into its world when Play starts;
+    /// a player placed in the scene joins the scene's <see cref="GameWorld"/> on Start (and makes a default one, with a
+    /// warning, if the scene has none).
     /// </para>
     /// <para>
     /// Moving: the player works out the velocity it wants (WASD, or along the route) and the heading. The body's Animator
@@ -171,10 +172,10 @@ namespace PWTA.Game
             view = GameCamera.Follow(transform, Heading, World.Ground);
         }
 
-        // The scene's world, or a default one (no monster kinds or drops set) when the scene has none.
+        // The world that brought it in, else the scene's world, else a default one (no monster kinds or drops set).
         private void JoinWorld()
         {
-            var world = GameWorld.Find();
+            var world = World != null ? World : GameWorld.Find();
             if (world == null)
             {
                 Debug.LogWarning("No Game World in the scene: using a default one. Add Assets/Map Resources/Game World.prefab "

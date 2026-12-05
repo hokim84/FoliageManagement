@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PWTA.MapTool;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -48,15 +49,17 @@ namespace PWTA.Game
 
         /// <summary>Fires one round of <paramref name="gun"/> (its bullet prefab and per-shot foliage wave) for its holder.</summary>
         public void Fire(Gun gun, Vector3 origin, Vector3 direction) =>
-            Fire(gun.Bullet, origin, direction, gun.Holder, gun.Definition.FireShock);
+            Fire(gun.Bullet, origin, direction, gun.Holder, gun.Definition.FireShock, gun.Definition.FireGrassShock);
 
         /// <summary>
         /// Fires one round of the <paramref name="bullet"/> prefab (null: <see cref="DefaultBullet"/>) from
         /// <paramref name="origin"/> along <paramref name="direction"/>. <paramref name="holder"/> is who fires: its colliders are skipped, its team is spared, kills are
         /// credited to it and monsters run from where it stands (null: nobody; monsters run from the local player).
-        /// <paramref name="shock"/> is the foliage wave started at the muzzle tip, moved by its offset along the shot.
+        /// <paramref name="shock"/> is the foliage wave started at the muzzle tip, moved by its offset along the shot;
+        /// <paramref name="grassShock"/> the procedural grass wave started at the same spot (default: none).
         /// </summary>
-        public void Fire(BulletModel bullet, Vector3 origin, Vector3 direction, IGunHolder holder, FoliageShock shock)
+        public void Fire(BulletModel bullet, Vector3 origin, Vector3 direction, IGunHolder holder, FoliageShock shock,
+            GrassShockSettings grassShock = default)
         {
             if (direction.sqrMagnitude < 1e-8f)
                 return;
@@ -70,6 +73,8 @@ namespace PWTA.Game
             Vector3 waveAt = shock.Origin(origin, direction);
             if (World.Effects.FireWave(waveAt, shock))
                 LastFireWaveOrigin = waveAt;
+            // The shooter is the wave's source: its shots carry one held wave on, another gun's start their own.
+            World.Effects.GrassShock(waveAt, grassShock, (object)holder ?? template);
         }
 
         // A holder that is still there (a destroyed component compares equal to null only through UnityEngine.Object).

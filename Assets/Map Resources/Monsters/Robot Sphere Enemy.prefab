@@ -79,6 +79,7 @@ GameObject:
   - component: {fileID: 4621329116273692295}
   - component: {fileID: 8715026915508210548}
   - component: {fileID: 6933150837359855747}
+  - component: {fileID: 647295349395706029}
   m_Layer: 0
   m_Name: Robot Sphere Enemy
   m_TagString: Untagged
@@ -147,6 +148,23 @@ MonoBehaviour:
   bullet: {fileID: 7034240443326583364, guid: 9571deaefecaab44a821367decad0842, type: 3}
   attackRange: 28
   rollSpeed: 4.5
+--- !u!114 &647295349395706029
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3300866208836474096}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0b9212bc70171a74b887321a55fa6266, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.FoliageInteractor
+  radius: 0.7
+  strength: 1
+  recovery: 0.8
+  verticalReach: 1.5
+  offset: {x: 0, y: 0, z: 0}
 --- !u!1 &4995509330804808914
 GameObject:
   m_ObjectHideFlags: 0

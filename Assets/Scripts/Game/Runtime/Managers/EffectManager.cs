@@ -8,8 +8,9 @@ namespace PWTA.Game
     /// <summary>
     /// Short-lived visuals and the materials every manager shares: impact sparks (<see cref="Flash"/>), the
     /// <see cref="Debris"/> a killed monster bursts into, and foliage shock waves (one per shot; impact waves throttled by
-    /// <see cref="EffectSettings.MinWaveInterval"/>). Each effect runs itself (<see cref="IEffect"/>); the manager makes,
-    /// ticks and removes them. Materials made through <see cref="Keep"/> are destroyed when the world shuts down.
+    /// <see cref="EffectSettings.MinWaveInterval"/>), and the procedural grass's waves (<see cref="GrassShock"/>: kills,
+    /// impacts and shots; several travel at once, and a gun firing without stopping holds its wave on).
+    /// Each effect runs itself (<see cref="IEffect"/>); the manager makes, ticks and removes them. Materials made through <see cref="Keep"/> are destroyed when the world shuts down.
     /// </summary>
     public sealed class EffectManager : GameManager
     {
@@ -40,6 +41,8 @@ namespace PWTA.Game
         public Transform Root => root != null ? root : root = World.CreateRoot("Effects");
         /// <summary>Foliage shock waves started by shots and impacts.</summary>
         public int FoliageWaves { get; private set; }
+        /// <summary>Procedural grass shock waves sent (<see cref="GrassShock"/>; a held wave carried on counts again).</summary>
+        public int GrassShocks { get; private set; }
 
         private FoliageEffects Foliage => foliage != null ? foliage : foliage = FoliageEffects.For(World.gameObject.scene);
         public int SparkCount => sparks.Count;
@@ -137,7 +140,10 @@ namespace PWTA.Game
             return true;
         }
 
-        /// <summary>A round's impact wave, at most one per <see cref="EffectSettings.MinWaveInterval"/>.</summary>
+        /// <summary>
+        /// A round's impact wave, at most one per <see cref="EffectSettings.MinWaveInterval"/>; with it, the small grass wave
+        /// (<see cref="EffectSettings.ImpactGrassShock"/>) unless a stronger grass wave is still moving.
+        /// </summary>
         public bool ImpactWave(Vector3 at, float strength)
         {
             if (strength <= 0 || World.Now - lastImpactWave < World.EffectSettings.MinWaveInterval)
@@ -146,6 +152,25 @@ namespace PWTA.Game
             if (Application.isPlaying)
                 Foliage?.Shockwaves.Trigger(at, strength, 4, 18, 4);
             FoliageWaves++;
+            GrassShock(at, World.EffectSettings.ImpactGrassShock);
+            return true;
+        }
+
+        /// <summary>
+        /// A shock wave through the procedural grass from <paramref name="at"/> (world; only XZ matters), with
+        /// <paramref name="shock"/> or the world's <see cref="EffectSettings.GrassShock"/>. It travels alongside the waves
+        /// already moving (see <see cref="GrassShockwaves"/>). With a hold, another wave from the same
+        /// <paramref name="source"/> within the hold carries this one on instead of starting anew. False when the shock has
+        /// no strength.
+        /// </summary>
+        public bool GrassShock(Vector3 at, GrassShockSettings? shock = null, object source = null)
+        {
+            GrassShockSettings settings = shock ?? World.EffectSettings.GrassShock;
+            if (settings.Strength <= 0)
+                return false;
+            if (Application.isPlaying)
+                Foliage?.GrassWaves.Trigger(at, settings, source);
+            GrassShocks++;
             return true;
         }
 

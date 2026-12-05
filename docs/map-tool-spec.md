@@ -167,11 +167,54 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
     - `hold`(초): 식물을 첫 기울기(진동의 1/4 주기)에서 그만큼 붙잡는다. 같은 설정의 충격파가 유지 시간 안에 다시 오면 새로 만들지 않고 기존 것의 시작점을 옮기고 유지를 늘린다(연사). 유지가 끝나면 그 자리에서 이어 감쇠 진동한다. 셰이더(`GetShockwave`)와 C#(`FoliageShockwaves.PlantTime`)이 같은 식을 쓴다.
     - 붙잡힌 부분은 잎 떨림 증폭(`ShockwaveFlutterBoost`)에서 빼고, 눌린 만큼 떨림을 줄인다.
   - 밀어내기 `FoliageInteractor` 컴포넌트: 오브젝트와 지나온 경로 주변의 식생이 거리에 따라 점점 기울고, 지나간 자리는 `recovery`초에 걸쳐 선다.
-    - 경로는 선분으로 보낸다(`FoliageEffects.Interaction`, 셰이더 슬롯 16개). 인터랙터는 켜질 때 자기 씬의 효과에 등록한다.
+    - 경로는 선분으로 보낸다(`FoliageEffects.Interaction`, 셰이더 슬롯 16개). 인터랙터는 켜질 때 자기 씬의 효과에 등록한다. 카메라마다 올릴 때 그 카메라에 가까운 선분(지금 구간이든 자국이든)부터 슬롯을 준다. 멀리 있는 무리가 화면 안 캐릭터의 슬롯을 빼앗지 않는다. 카메라 없이 `Collect()`하면 지금 구간, 그다음 최신 자국 순이다.
     - 바깥쪽 기울기는 중심선 0 → 반경 40%에서 최대 → 반경 끝 0이다. 중심선 근처는 진행 방향으로 눕는다.
     - 기울기는 세기 × Character Push에 비례하고 1에서 최대다. 충격파와 따로 계산하며 잎 떨림을 키우지 않는다.
     - 반응 크기는 머티리얼의 Character Push(`_InteractionResponse`)로 정한다. 0이면 반응하지 않는다(나무).
     - 단일 피벗(`_ANIM_SINGLE_PIVOT_COLOR`, 풀·고사리)과 절차적 가지(`_ANIM_PROCEDURAL_BRANCH`, 일부 관목) 모드만 반응한다. 계층 피벗 나무는 반응하지 않는다.
+- **절차적 잔디(Terrain 디테일 메시)**: Terrain의 Paint Details 브러시로 칠하는 3D 잔디다. 배치와 그리기는 Terrain이 한다(GPU 인스턴싱). 위의 지역 규칙·BotD 바람과는 따로 동작한다.
+  - 에셋(`Assets/Map Resources/Grass/Procedural Grass/`)
+    - `Procedural Grass Clump.asset`: 공유 메시. 풀잎 7개(뿌리 폭 5~7.2 cm, 포기 반경 11 cm), 잎마다 6구간 곡선 리본이 끝으로 갈수록 좁아져 한 점으로 끝난다. 정점 91개, 삼각형 77개다. 알파 클립 없이 실제 지오메트리로 외곽선을 만든다.
+    - `Procedural Grass.mat`: 셰이더 `Planting Day/Procedural Grass`. GPU 인스턴싱이 켜져 있다.
+    - `Procedural Grass.prefab`: MeshFilter와 MeshRenderer뿐이다. 그림자를 드리우고 받는다.
+    - 메뉴 **Map Tool/Procedural Grass/Build Assets**가 위 셋을 만든다. 다시 실행하면 같은 에셋을 덮어써 GUID가 유지되고, 머티리얼 값도 남는다. 메시는 `GrassClumpShape`(에디터)가 시드로 한 번 만든다. 실행 중에 메시를 만들지 않는다.
+  - 메시 데이터
+    - UV2 = 잎 뿌리(오브젝트 공간 xyz)와 높이(뿌리 0 → 끝 1). UV3 = 잎 길이, 난수, 강성. UV0 = 폭 방향 0~1과 높이.
+    - 한 잎의 좌우 정점은 같은 뿌리와 높이를 가진다. 그래서 같은 시점·방향으로 움직인다.
+    - bounds는 셰이더가 휠 수 있는 최대치(끝 각도 1.5 rad)만큼 수평으로 넓혀 두었다.
+  - 등록: **Map Tool/Procedural Grass/Add To Selected Terrain**. 선택한 Terrain의 디테일 목록에 GPU 인스턴싱 디테일 메시로 넣는다. 아무것도 칠하지 않는다.
+    - 디테일 해상도가 0이면 1 m에 4칸(32칸 단위)으로 빈 디테일 맵을 만든다.
+    - 기본값: 폭 0.85~1.2, 높이 0.8~1.25, 밀도 6, Align To Ground 0.2. 되돌리기가 된다.
+  - 변형: 모든 패스(UniversalForwardOnly, ShadowCaster, DepthOnly, DepthNormals)가 `ProceduralGrassDeform.hlsl`의 `GrassDeform` 하나를 쓴다. 색·그림자·깊이에서 잎 위치가 같다.
+    - 잎은 뿌리를 축으로 곡률이 일정한 호처럼 휜다. 끝으로 갈수록 많이 휘고, 뿌리는 움직이지 않는다.
+    - 시점과 방향은 뿌리의 월드 XZ로 정한다. 인스턴스의 회전·스케일은 행렬로 반영한다. 잎 길이는 인스턴스의 위쪽 축 스케일을 따른다.
+  - 바람(머티리얼 값): 바람 방향(월드 XZ), 기울기, 돌풍 크기·이동 속도, 흔들림 세기·주기. 돌풍은 월드 좌표의 노이즈가 바람 방향으로 흘러가는 것이다. 그래서 여러 포기를 차례로 지나간다. 충격파에 눌린 만큼 바람은 약해진다.
+  - 충격파: `FoliageEffects.For(scene).GrassWaves.Trigger(위치, GrassShockSettings, 출처?)`. 게임에서는 `World.Effects.GrassShock(위치, 설정?, 출처?)`로 부른다. 몬스터 처치, 총알 착탄, 총 발사(총구), 디버그 F 키/가운데 클릭이 자동으로 부른다(`docs/game-framework.md`의 `EffectManager`).
+    - 설정 `GrassShockSettings(세기, 속도 m/s, 폭 m, 최대 반경 m, 유지 초)`. 기본 1, 8, 1.5, 12, 0이다.
+    - 동시에 8개(`GrassShockwaves.MaxWaves`)까지 함께 퍼진다. 새 파동이 와도 앞 파동은 그대로 이어진다. 겹치는 곳에서는 각 파동이 자기 중심에서 바깥쪽으로 미는 힘을 더하고, 머티리얼의 Max Bend로 제한한다. 자리가 차면 가장 먼저 끝날(거의 가라앉은) 파동이 자리를 내준다.
+    - 유지(`hold`): 파면이 지나간 뒤 그만큼 더 눌러 둔다. 같은 출처(참조 비교)가 같은 설정으로 유지 시간 안에 다시 부르면 새 파동을 만들지 않고, 기존 파동의 중심을 새 위치로 옮기고 유지를 늘린다. 연사하는 동안 총구 앞 잔디가 눌린 채로 있다가 멈추면 일어선다. 출처가 없으면 언제나 새 파동이다.
+    - 호출할 때만 셰이더 전역값을 올린다(매 프레임 올리지 않는다): `_GrassWaveCount`, `_GrassWaveCenters[8]` = 중심 xyz, 시작 시간, `_GrassWaveParams[8]` = 세기, 속도, 폭, 반경, `_GrassWaveHolds[8]`.x = 유지 초. 가라앉은 파동은 셰이더에서도 0이므로 다음 호출 때 정리한다.
+    - 셰이더 비용: 각 정점이 사용 중인 파동 수만큼 반복한다. 반경 밖이거나 이미 가라앉은 파동은 거리 비교만 하고 건너뛴다.
+    - 셰이더는 `_Time.y`로 경과 시간을 계산한다. 시작 시간도 같은 시계(`FoliageClock`: Play에서는 `Time.time`, 에디터에서는 실제 시간)로 잰다. 둘 다 URP가 `_Time`에 쓰는 값과 같다.
+    - 각 잎은 거리/속도 초 뒤에 반응을 시작한다. 그 전에는 바람만 받는다.
+    - 도착하면 0.03~0.12초 만에 눕는다. 파면이 지나가는 동안(폭/속도 초) 누운 채로 있다. 그 뒤 감쇠 스프링으로 돌아오며 첫 반동이 `_ShockRebound`(기본 기울기의 20%)까지 간다.
+    - 최대 반경의 `_ShockFadeStart`(기본 60%)부터 반경까지 부드럽게 0이 된다. 중심 0.35 m 안은 방향이 없으므로 기울기를 0으로 줄인다(NaN 없음).
+    - Play가 시작될 때(`RuntimeInitializeOnLoadMethod`)와 에디터로 돌아올 때 전역값을 0으로 지운다. 이전 실행의 충격이 다시 터지지 않는다.
+    - C# `GrassShockwaves.Push/Bend/Lean`이 셰이더와 같은 식으로 결과를 예측한다(테스트용).
+  - 캐릭터 밀기: 셰이더가 `FoliageInteraction`이 카메라마다 올리는 구간 전역값(`_FoliagePushA/B/Params/Count`, `FoliageInteractor`마다 지금 구간 하나와 사라져 가는 자국)을 BotD 식생과 똑같이 읽는다. 경로에서 바깥으로 눕고, 경로 한가운데는 걸어간 방향으로 눕는다(`GetFoliagePush`와 같은 식). 자국의 회복은 interactor의 Recovery 값을 따른다. 기울기는 머티리얼 `_PushBend`(Character Push Lean, 기본 0.9 rad)다. 밀리는 동안 바람은 약해진다.
+    - 플레이어는 `PlayerBody`가 붙이는 interactor로, Robot Sphere Enemy는 프리팹에 붙인 interactor로 민다. 잔디를 밀게 할 오브젝트에는 `FoliageInteractor`를 붙인다.
+  - 테스트 수단
+    - `GrassShockTester` 컴포넌트: 인스펙터의 Trigger 버튼(에디터·Play 모두), Play 시작 시, 또는 몇 초마다 자기 위치에서 충격파를 낸다. 입력 설정은 필요 없다. 반복 간격보다 유지 시간을 길게 하면 연사처럼 파동이 이어진다.
+    - 메뉴 **Map Tool/Procedural Grass/Shock Wave At Scene View Center**.
+    - 시험 씬 `Test/Procedural Grass Test.unity`: 자체 TerrainData에 잔디가 칠해져 있다. 테스터가 3초마다 충격을 내고, 4 m·8 m 거리 표시 기둥이 있다.
+  - 비용: 포기 하나가 77삼각형이고, 그림자 맵과 DepthNormals에서 한 번씩 더 그린다. 넓게 칠할 때는 디테일 밀도, Terrain의 Detail Density·Detail Distance, 프리팹의 그림자 드리우기가 주 조절점이다. 측정값은 changelog에 있다.
+  - 실행 중 품질 조절: `GrassQuality(밀도 비율, 거리 m, 그림자)`를 `GrassQualityControl`이 지형에 적용한다. 게임에서는 `World.Graphics.SetGrass(GrassQuality.Low)`로 부른다. 옵션 메뉴 UI는 아직 없다.
+    - 밀도: 지형의 Detail Density = 저작값 × 비율. 그 지형의 모든 디테일 레이어에 적용된다.
+    - 거리: Detail Distance = min(저작값, 옵션 거리). 맵에서 정한 거리보다 멀어지지 않는다.
+    - 그림자: 지형 디테일 레이어가 쓰는 절차적 잔디 머티리얼의 `ShadowCaster` 패스를 끄고 켠다(`SetShaderPassEnabled`). 저작 때 꺼져 있던 머티리얼은 계속 꺼져 있다.
+    - 항상 처음 기록한 저작값에서 계산하므로 여러 번 적용해도 누적되지 않는다. `Restore`가 모두 되돌린다. 머티리얼은 공유 에셋이라 에디터에서는 꼭 되돌려야 한다(게임 월드가 종료 때 한다).
+    - 프리셋과 비용(1080p 쿼터뷰, 시험 지형 전체, RTX 5070 Ti): Low 0.5·50 m·그림자 끔 약 0.65 ms, Medium 0.75·65 m·그림자 끔 약 1.1 ms, High 1·80 m·그림자 켬 약 4.0 ms. 참고로 밀도 0.5에 그림자를 켜면 약 1.0 ms, 0.75에 켜면 약 2.4 ms다.
+  - Hillside House Mudflat 지형에는 디테일 0번으로 등록만 되어 있고 칠해져 있지 않다.
 - **Workspace Foliage 패널**: 지역 선택, Output, 후보 수, 생성, 시점 중심에 심기·제외, 터레인 굽기·해제, 트리 루트 선택.
 - **명령**: `map_add_foliage_region`(`output`, `object_clearance`, `scale_min/max` 등), `map_bake_foliage`, `map_plant_foliage`, `map_exclude_foliage`, `map_bake_terrain_trees`, `map_unbake_terrain_trees`, `map_import_terrain_trees`.
 
@@ -368,6 +411,7 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
 ### 플레이 테스터
 
 - **구성**: 플레이어(`PWTA.Game.Player`, `Assets/Characters/Prefab/PlayerCharacter.prefab`)가 Play 모드에서 캐릭터로 맵을 돌아다닌다. 네비게이션 프로필은 Character(없으면 첫 프로필)다.
+  - 플레이어는 씬에 놓지 않는다. Play가 시작되면 맵의 `Player Spawn Point`(`PWTA.Game.PlayerSpawnPoint`)에 들어온다.
   - 사격, 몬스터, 포탑, 아이템, 캐릭터 모델과 애니메이션, HUD는 게임 프레임워크의 일이다. [game-framework.md](game-framework.md)를 본다.
   - 이 절은 맵과 닿는 부분(그리드 이동, 경로, 키, 표시, 넣는 법)만 다룬다.
 - **이동**
@@ -384,8 +428,11 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
   - 경로선과 목적지 고리(거절된 곳은 빨강), G 오버레이(몸체 주변 반경 10 m, `MapNavDebug` 색)
   - HUD의 칸 설명과 가장 가까운 점유자
 - **추가**: `map_add_play_tester` 또는 Workspace에서 넣는다.
-  - 맵 아래에 플레이어가 없으면 Player 프리팹 인스턴스를 놓는다. 씬에 Game World가 없으면 Game World 프리팹 인스턴스도 놓는다.
-  - Play를 누를 때 그리드가 없거나 오래됐으면 먼저 굽는다.
+  - 맵 아래에 `Player Spawn Point`를 놓는다. 이미 있으면 옮긴다. 데려올 프리팹은 PlayerCharacter다.
+  - 씬에 놓인 플레이어(예전 방식)는 지운다. 남아 있으면 스폰 포인트가 플레이어를 만들지 않기 때문이다. 명령 결과의 `removedPlacedPlayers`가 지운 수다.
+  - 씬에 Game World가 없으면 Game World 프리팹 인스턴스도 놓는다.
+  - 다른 위치로 옮기려면 `map_add_play_tester x=… z=…`를 쓰거나 Scene 뷰에서 포인트를 움직인다. 파란 기즈모가 몸 크기와 바라볼 방향을 보여 준다.
+  - Play를 누를 때 그리드가 없거나 오래됐으면 먼저 굽는다. 스폰 포인트나 놓인 플레이어가 있는 맵이 대상이다.
 
 ## AI와 MCP 명령
 

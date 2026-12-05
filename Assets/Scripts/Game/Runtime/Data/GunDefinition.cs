@@ -80,6 +80,9 @@ namespace PWTA.Game
         [Header("2. Foliage shock wave per shot")]
         [SerializeField, Tooltip("Started at the muzzle tip (moved by its offset) on every shot.")]
         private FoliageShock fireShock = FoliageShock.Default;
+        [SerializeField, Tooltip("The procedural grass wave each shot starts at the same spot. Its hold keeps the grass down while the "
+            + "gun keeps firing (set it longer than the time between shots); strength 0 turns it off.")]
+        private GrassShockSettings fireGrassShock = new GrassShockSettings(0.7f, 12, 0.8f, 3, 0.25f);
 
         [Header("3. Recoil and spread")]
         [SerializeField, Min(0), Tooltip("Screen heights each shot kicks the player's aim sideways across the line of fire (0.015 "
@@ -102,6 +105,8 @@ namespace PWTA.Game
         public float RoundsPerMinute { get => roundsPerMinute; internal set => roundsPerMinute = value; }
         /// <summary>The foliage wave each shot starts at the muzzle tip.</summary>
         public FoliageShock FireShock { get => fireShock; internal set => fireShock = value; }
+        /// <summary>The procedural grass wave each shot starts where <see cref="FireShock"/> starts.</summary>
+        public GrassShockSettings FireGrassShock { get => fireGrassShock; internal set => fireGrassShock = value; }
         /// <summary>Screen heights each shot kicks the player's aim across the line of fire (see <see cref="AimSway.Kick"/>).</summary>
         public float AimKick { get => aimKick; internal set => aimKick = value; }
         /// <summary>Degrees each round may leave off the aim (the cone's half angle; 0: straight).</summary>

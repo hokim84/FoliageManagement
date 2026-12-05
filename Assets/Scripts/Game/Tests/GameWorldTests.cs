@@ -47,6 +47,7 @@ namespace PWTA.Game
                 {
                     typeof(CharacterManager), typeof(ProjectileManager), typeof(MonsterManager),
                     typeof(TurretManager), typeof(ItemManager), typeof(EffectManager), typeof(CoverManager), typeof(SpawnManager),
+                    typeof(GraphicsOptionsManager),
                 }));
                 Assert.That(world.Get<MonsterManager>(), Is.SameAs(world.Monsters));
                 Assert.That(world.Get<SpawnManager>(), Is.SameAs(world.Spawns));
@@ -122,6 +123,37 @@ namespace PWTA.Game
                 Assert.That(friend.Health, Is.EqualTo(3));
                 Assert.That(world.Projectiles.Hits, Is.EqualTo(1));
                 Object.DestroyImmediate(round);
+            });
+        }
+
+        [Test]
+        public void KillsImpactsAndShotsSendGrassWaves()
+        {
+            WithWorld(world =>
+            {
+                var gem = ItemTests.Kind("Gem", 5, 1);
+                ItemTests.KillOne(world, ItemTests.Monster(Vector2Int.zero, gem));
+                Assert.That(world.Effects.GrassShocks, Is.EqualTo(1), "the kill's wave");
+
+                // A round lands while the kill's wave still moves: it sends its own wave alongside.
+                world.Tick(0.5f);
+                Assert.That(world.Effects.ImpactWave(new Vector3(3, 0, 0), 0.45f), Is.True);
+                Assert.That(world.Effects.GrassShocks, Is.EqualTo(2));
+
+                // A shot sends its gun's grass wave; a gun without one sends nothing.
+                var round = TestBullets.Of(FastRound());
+                world.Projectiles.Fire(round, Vector3.up, Vector3.forward, null, default, new PWTA.MapTool.GrassShockSettings(0.7f, 12, 0.8f, 3, 0.25f));
+                Assert.That(world.Effects.GrassShocks, Is.EqualTo(3));
+                world.Projectiles.Fire(round, Vector3.up, Vector3.forward, null, default);
+                Assert.That(world.Effects.GrassShocks, Is.EqualTo(3));
+                Assert.That(world.Effects.GrassShock(Vector3.zero, world.EffectSettings.GrassShock.WithStrength(0)), Is.False);
+
+                // Every gun's default holds its grass wave longer than the time between its shots, so sustained fire keeps the grass down.
+                var gun = ScriptableObject.CreateInstance<GunDefinition>();
+                Assert.That(gun.FireGrassShock.Strength, Is.GreaterThan(0));
+                Assert.That(gun.FireGrassShock.Hold, Is.GreaterThan(60 / gun.RoundsPerMinute));
+                Object.DestroyImmediate(gun);
+                Object.DestroyImmediate(round.gameObject);
             });
         }
 

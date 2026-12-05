@@ -60,26 +60,33 @@ namespace PWTA.MapTool
         }
 
         [Test]
-        public void AddPlayTesterStartsAtTheEntranceAndUpdatesInPlace()
+        public void AddPlayTesterPlacesAPlayerSpawnPointAtTheEntranceAndMovesItInPlace()
         {
             MapTestMaps.WithFlatMap("PlayTesterTest", f =>
             {
                 var map = f.Map;
+                // A player placed in the scene (older maps) would keep the point from bringing one: it goes.
+                var placed = new GameObject("Placed Player").AddComponent<Player>();
+                placed.transform.SetParent(map.transform, false);
+
                 MapPipelineCommands.SetRouteLandmarks(40, 6, 40, 60);
                 MapPipelineCommands.AddPlayTester();
-                var tester = map.GetComponentInChildren<Player>();
-                Assert.That(tester, Is.Not.Null);
-                Assert.That(tester.transform.position.x, Is.EqualTo(40).Within(1e-4f));
-                Assert.That(tester.transform.position.z, Is.EqualTo(6).Within(1e-4f));
-                Assert.That(Mathf.DeltaAngle(tester.transform.eulerAngles.y, 0), Is.EqualTo(0).Within(0.01f), "faces the plaza");
-                Assert.That(tester.GetComponent<PlayerBody>(), Is.Not.Null, "with its body, HUD and debug tools");
-                Assert.That(tester.GetComponent<GameHud>(), Is.Not.Null);
+                var point = map.GetComponentInChildren<PlayerSpawnPoint>();
+                Assert.That(point, Is.Not.Null);
+                Assert.That(point.name, Is.EqualTo(MapPlayTestAuthoring.SpawnPointName));
+                Assert.That(point.transform.position.x, Is.EqualTo(40).Within(1e-4f));
+                Assert.That(point.transform.position.z, Is.EqualTo(6).Within(1e-4f));
+                Assert.That(Mathf.DeltaAngle(point.transform.eulerAngles.y, 0), Is.EqualTo(0).Within(0.01f), "faces the plaza");
+                Assert.That(point.Prefab, Is.Not.Null, "brings the project's player prefab");
+                Assert.That(point.Prefab, Is.SameAs(UnityEditor.AssetDatabase.LoadAssetAtPath<Player>(MapPlayTestAuthoring.PlayerPrefabPath)));
+                Assert.That(placed == null, Is.True, "the placed player was removed");
+                Assert.That(map.GetComponentsInChildren<Player>(true), Is.Empty, "the player only comes in when Play starts");
                 Assert.That(WorldsIn(map), Is.EqualTo(1), "the scene gets a Game World");
 
                 MapPipelineCommands.AddPlayTester(50, 20);
-                Assert.That(map.GetComponentsInChildren<Player>().Length, Is.EqualTo(1));
+                Assert.That(map.GetComponentsInChildren<PlayerSpawnPoint>().Length, Is.EqualTo(1));
                 Assert.That(WorldsIn(map), Is.EqualTo(1), "still one world");
-                Assert.That(tester.transform.position.x, Is.EqualTo(50).Within(1e-4f));
+                Assert.That(point.transform.position.x, Is.EqualTo(50).Within(1e-4f));
                 Assert.Throws<ArgumentException>(() => MapPipelineCommands.AddPlayTester(500, 20));
             });
         }

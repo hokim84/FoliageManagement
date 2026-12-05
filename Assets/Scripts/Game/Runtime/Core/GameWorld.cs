@@ -46,15 +46,35 @@ namespace PWTA.Game
     {
         [SerializeField, Min(0), Tooltip("Fewest seconds between impact waves on foliage (every shot still starts its own).")]
         private float minWaveInterval = 0.25f;
+        [SerializeField, Tooltip("The procedural grass shock wave a kill (and the debug key F) sends: EffectManager.GrassShock's default.")]
+        private PWTA.MapTool.GrassShockSettings grassShock = PWTA.MapTool.GrassShockSettings.Default;
+        [SerializeField, Tooltip("The small grass wave where a round lands (with the impact wave, so at most one per Min Wave Interval). "
+            + "Strength 0 turns it off.")]
+        private PWTA.MapTool.GrassShockSettings impactGrassShock = new PWTA.MapTool.GrassShockSettings(0.5f, 10, 0.8f, 4);
 
         public float MinWaveInterval { get => minWaveInterval; internal set => minWaveInterval = value; }
+        public PWTA.MapTool.GrassShockSettings GrassShock => grassShock;
+        public PWTA.MapTool.GrassShockSettings ImpactGrassShock => impactGrassShock;
+    }
+
+    /// <summary>
+    /// The graphics options the world starts with. Set in the Game World prefab; change them while playing through
+    /// <see cref="GraphicsOptionsManager"/> (an options menu would).
+    /// </summary>
+    [Serializable]
+    public sealed class GraphicsOptions
+    {
+        [SerializeField, Tooltip("Terrain grass density, draw distance and grass shadows. Presets: Low, Medium, High.")]
+        private PWTA.MapTool.GrassQuality grass = PWTA.MapTool.GrassQuality.High;
+
+        public PWTA.MapTool.GrassQuality Grass => grass;
     }
 
     /// <summary>
     /// The game running in a scene: it owns one manager per kind of object and advances them all each frame. Managers are
     /// created, initialised and ticked in this order, and shut down in reverse:
     /// <see cref="Characters"/> → <see cref="Projectiles"/> → <see cref="Monsters"/> → <see cref="Turrets"/> →
-    /// <see cref="Items"/> → <see cref="Effects"/> → <see cref="Covers"/> → <see cref="Spawns"/>. There is one world per scene and
+    /// <see cref="Items"/> → <see cref="Effects"/> → <see cref="Covers"/> → <see cref="Spawns"/> → <see cref="Graphics"/>. There is one world per scene and
     /// nothing static: find it with
     /// <see cref="Find"/>, reach managers through it. Tests build one with <see cref="Create"/> and call <see cref="Tick"/>.
     /// See docs/game-framework.md.
@@ -66,6 +86,7 @@ namespace PWTA.Game
         [SerializeField] private MonsterSettings monsterSettings = new MonsterSettings();
         [SerializeField] private ItemSettings itemSettings = new ItemSettings();
         [SerializeField] private EffectSettings effectSettings = new EffectSettings();
+        [SerializeField] private GraphicsOptions graphicsOptions = new GraphicsOptions();
 
         private readonly List<GameManager> managers = new List<GameManager>();
         private WorldGround ground;
@@ -74,6 +95,7 @@ namespace PWTA.Game
         public MonsterSettings MonsterSettings => monsterSettings;
         public ItemSettings ItemSettings => itemSettings;
         public EffectSettings EffectSettings => effectSettings;
+        public GraphicsOptions GraphicsOptions => graphicsOptions;
 
         public CharacterManager Characters { get; private set; }
         public ProjectileManager Projectiles { get; private set; }
@@ -85,6 +107,8 @@ namespace PWTA.Game
         public CoverManager Covers { get; private set; }
         /// <summary>The scene's monster spawn points.</summary>
         public SpawnManager Spawns { get; private set; }
+        /// <summary>Graphics options that change while playing (terrain grass quality).</summary>
+        public GraphicsOptionsManager Graphics { get; private set; }
         public IReadOnlyList<GameManager> Managers => managers;
         /// <summary>Any target died; the transform is the shooter that killed it (null for nobody in particular).</summary>
         public event Action<ITarget, Transform> Killed;
@@ -137,6 +161,7 @@ namespace PWTA.Game
             Effects = Add(new EffectManager());
             Covers = Add(new CoverManager());
             Spawns = Add(new SpawnManager());
+            Graphics = Add(new GraphicsOptionsManager());
             foreach (var manager in managers)
                 manager.Initialize();
             Monsters.Killed += OnMonsterKilled;
@@ -174,6 +199,7 @@ namespace PWTA.Game
         private void OnMonsterKilled(Monster monster, Transform killer)
         {
             Effects.Burst(monster);
+            Effects.GrassShock(monster.Center);
             Items.DropFrom(monster);
         }
 

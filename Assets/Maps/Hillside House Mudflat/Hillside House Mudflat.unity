@@ -4423,6 +4423,51 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 716093641218578865, guid: 69794dfa80498c4488ec334697091b42, type: 3}
   m_PrefabInstance: {fileID: 173108916}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &175414968
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 175414969}
+  - component: {fileID: 175414970}
+  m_Layer: 0
+  m_Name: Player Spawn Point
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &175414969
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 175414968}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: 1, z: -0, w: -0.00000004371139}
+  m_LocalPosition: {x: 64, y: 8.845266, z: 107}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2105174025}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &175414970
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 175414968}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37b1bef02e4a2f44589ea49944aabedc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.PlayerSpawnPoint
+  player: {fileID: 5539249464362361207, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
 --- !u!1001 &178447978
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -13020,29 +13065,29 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.MapGroundSurface
   mudLayer: {fileID: 8574412962073106934, guid: 617aad6c6665e6b4281ff7931b0f8177, type: 2}
-  resolution: 1024
+  resolution: 128
   wetness: 1
   rutDepth: 0.025
   hasGround: 1
   ground:
-    wetness: 0.005
-    otherWetness: 0
-    puddleLevel: 0.18
-    puddleSoftness: 0.251
-    darkening: 0.412
-    specularBoost: 1.6
-    parallaxDepth: 0.09
-    parallaxDistance: 18
-    cavity: 0.6
-    ripple: 0
-    mudTint: {r: 0.38, g: 0.33, b: 0.3, a: 1}
-    wetFilm: 0.85
-    antiTiling: 1
-    tilingContrast: 0.5
-    tilingCells: 0.7
-    macroVariation: 0.5
-    macroScale: 28
-    boundaryBreakup: 0.6
+    wetness: 0.137
+    otherWetness: 0.016
+    puddleLevel: 0.096
+    puddleSoftness: 0.199
+    darkening: 0.9
+    specularBoost: 1.419
+    parallaxDepth: 0.1856
+    parallaxDistance: 26
+    cavity: 0.877
+    ripple: 0.515
+    mudTint: {r: 0.20754719, g: 0.12209482, b: 0.06950873, a: 1}
+    wetFilm: 0.148
+    antiTiling: 0.049
+    tilingContrast: 0.362
+    tilingCells: 0.25
+    macroVariation: 0.493
+    macroScale: 101.5
+    boundaryBreakup: 0.603
   directionalLayers: []
 --- !u!154 &604794217
 TerrainCollider:
@@ -13360,7 +13405,7 @@ Light:
   serializedVersion: 13
   m_Type: 1
   m_Color: {r: 0.86, g: 0.88, b: 0.9, a: 1}
-  m_Intensity: 0.65
+  m_Intensity: 1
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -32776,6 +32821,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4162740473497635195, guid: 0ad607fdbf74df540a76cf32ca891475, type: 3}
+      propertyPath: graphicsOptions.grass.density
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 4311062192924939705, guid: 0ad607fdbf74df540a76cf32ca891475, type: 3}
       propertyPath: m_Name
       value: Game World
@@ -42453,6 +42502,7 @@ Transform:
   - {fileID: 1826570054}
   - {fileID: 1187410551}
   - {fileID: 53920763}
+  - {fileID: 175414969}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2105174026
@@ -59643,73 +59693,11 @@ MonoBehaviour:
   generatedScale: {x: 0.8915899, y: 0.8915899, z: 0.8915899}
   clearance: 0.8
   pinned: 0
---- !u!1001 &5317296595741665522
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 703634863824736097, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_Name
-      value: Monster Spawn Point
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 37.32551
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 3.96617
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 59.74929
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2461111350572263413, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 5539249464362361207, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
-      propertyPath: weapon
-      value: 
-      objectReference: {fileID: 6901390376399477922, guid: 117130de8ab05ed4b9984a604f51c77d, type: 3}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: c613d19543f3d974e9fbec17d48ccf8f, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 2105174025}
-  - {fileID: 5317296595741665522}
   - {fileID: 929423056}
   - {fileID: 1657553004}
   - {fileID: 1405186686}

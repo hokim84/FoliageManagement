@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Procedural Grass
+  m_Shader: {fileID: 4800000, guid: b39f93e177fdc0d429d43b25e2744649, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BladeValueJitter: 0.1178
+    - _GradientPower: 1.777
+    - _MaxBend: 1.3
+    - _NormalUpBlend: 0.55
+    - _PatchScale: 7
+    - _PatchTint: 0.353
+    - _RootDarkening: 0.386
+    - _ShockBend: 1.1
+    - _ShockFadeStart: 0.6
+    - _ShockRebound: 0.2
+    - _ShockRecoveryHz: 1.4
+    - _Smoothness: 0.28
+    - _Translucency: 0.45
+    - _WindGustScale: 6
+    - _WindGustSpeed: 2.5
+    - _WindStrength: 0.18
+    - _WindSway: 0.07
+    - _WindSwayFrequency: 0.9
+    m_Colors:
+    - _DryTipColor: {r: 0.54999995, g: 0.53, b: 0.27999997, a: 1}
+    - _RootColor: {r: 0.15999997, g: 0.20999995, b: 0.089999996, a: 1}
+    - _TipColor: {r: 0.41999996, g: 0.5, b: 0.21999997, a: 1}
+    - _WindDirection: {r: 0.8, g: 0.6, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

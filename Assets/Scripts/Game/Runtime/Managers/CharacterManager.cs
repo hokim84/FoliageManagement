@@ -39,6 +39,8 @@ namespace PWTA.Game
     /// <summary>
     /// The players and what they collect with. The first player to join is the <see cref="LocalPlayer"/>, and its
     /// transform the <see cref="Anchor"/> monsters spawn around (tests may set the anchor to any transform).
+    /// When Play starts the scene's <see cref="PlayerSpawnPoint"/> brings the local player (<see cref="SpawnLocalPlayer"/>),
+    /// unless the scene already has a player placed in it.
     /// </summary>
     public sealed class CharacterManager : GameManager
     {
@@ -55,6 +57,26 @@ namespace PWTA.Game
         {
             get => anchor != null ? anchor : LocalPlayer != null ? LocalPlayer.transform : null;
             set => anchor = value;
+        }
+
+        protected internal override void Initialize()
+        {
+            // The world starting in Play is the scene's entry point: the one place that looks the spawn points up.
+            if (Application.isPlaying && Object.FindAnyObjectByType<Player>() == null)
+                SpawnLocalPlayer(Object.FindObjectsByType<PlayerSpawnPoint>(FindObjectsInactive.Exclude));
+        }
+
+        /// <summary>
+        /// The local player, brought in at the first of <paramref name="points"/> (a warning when there are several, none
+        /// when there are none). Null when no player came in.
+        /// </summary>
+        public Player SpawnLocalPlayer(IReadOnlyList<PlayerSpawnPoint> points)
+        {
+            if (points == null || points.Count == 0)
+                return null;
+            if (points.Count > 1)
+                Debug.LogWarning($"{points.Count} Player Spawn Points in the scene: the player comes in at '{points[0].name}'.", points[0]);
+            return points[0].Spawn(World);
         }
 
         /// <summary>Adds <paramref name="player"/> to this world.</summary>

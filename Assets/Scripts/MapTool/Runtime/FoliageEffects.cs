@@ -5,8 +5,9 @@ using UnityEngine.SceneManagement;
 namespace PWTA.MapTool
 {
     /// <summary>
-    /// The foliage effects of one scene: its shock waves (<see cref="Shockwaves"/>) and the pushes of its
-    /// <see cref="FoliageInteractor"/>s (<see cref="Interaction"/>). Before each camera renders, the effects of the active
+    /// The foliage effects of one scene: its shock waves (<see cref="Shockwaves"/>, and the procedural grass's
+    /// <see cref="GrassWaves"/>) and the pushes of its <see cref="FoliageInteractor"/>s (<see cref="Interaction"/>, which
+    /// the procedural grass follows too). Before each camera renders, the effects of the active
     /// scene set the shader globals the BotD wind code reads; effects of other loaded scenes wait.
     /// <para>
     /// Find a scene's effects with <see cref="For(Scene)"/>, once, where an object joins its scene (an interactor's
@@ -22,9 +23,15 @@ namespace PWTA.MapTool
 
         private FoliageShockwaves shockwaves;
         private FoliageInteraction interaction;
+        private GrassShockwaves grassWaves;
 
         public FoliageShockwaves Shockwaves => shockwaves ??= new FoliageShockwaves { Frequency = shockFrequency };
         public FoliageInteraction Interaction => interaction ??= new FoliageInteraction();
+        /// <summary>
+        /// The procedural grass's shock waves (up to <see cref="GrassShockwaves.MaxWaves"/> at once). Unlike
+        /// <see cref="Shockwaves"/> they set their shader globals when triggered, not before each camera.
+        /// </summary>
+        public GrassShockwaves GrassWaves => grassWaves ??= new GrassShockwaves();
 
         /// <summary>
         /// The effects of <paramref name="scene"/>: the first <see cref="FoliageEffects"/> in it, or a new hidden one that
@@ -62,6 +69,7 @@ namespace PWTA.MapTool
             {
                 FoliageShockwaves.UploadNone();
                 FoliageInteraction.UploadNone();
+                GrassShockwaves.UploadNone();
             }
         }
 
@@ -76,7 +84,7 @@ namespace PWTA.MapTool
             if (gameObject.scene != SceneManager.GetActiveScene())
                 return;
             Shockwaves.Upload();
-            Interaction.Upload();
+            Interaction.Upload(camera.transform.position);
         }
     }
 }

@@ -55,9 +55,9 @@ namespace PWTA.MapTool
             });
             panel.Q<Button>("addPlayTester").clicked += () => run(() =>
             {
-                var tester = MapPlayTestAuthoring.Place(map);
-                Selection.activeGameObject = tester.gameObject;
-                Show("Added the play tester at the entrance. Press Play; a missing grid is baked first.");
+                var point = MapPlayTestAuthoring.Place(map);
+                Selection.activeGameObject = point.gameObject;
+                Show("Added the player spawn point at the entrance. Press Play: the player comes in there (a missing grid is baked first).");
             });
             SceneView.duringSceneGui += Draw;
         }

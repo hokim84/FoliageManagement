@@ -68,13 +68,18 @@ namespace PWTA.Game
             }
         }
 
-        /// <summary>Puts <see cref="WallCount"/> walls around the scene's play tester (replacing earlier ones) and saves the scene.</summary>
+        /// <summary>
+        /// Puts <see cref="WallCount"/> walls around where the player starts (the scene's player spawn point, or a player placed
+        /// in the scene), replacing earlier ones, and saves the scene.
+        /// </summary>
         [MenuItem("Planting Day/Place Cover Walls Near Player")]
         public static string PlaceNearPlayer()
         {
-            var player = Object.FindAnyObjectByType<Player>();
+            Component player = Object.FindAnyObjectByType<PlayerSpawnPoint>();
             if (player == null)
-                throw new System.InvalidOperationException("No Player in the scene (map_add_play_tester places one).");
+                player = Object.FindAnyObjectByType<Player>();
+            if (player == null)
+                throw new System.InvalidOperationException("No Player Spawn Point in the scene (map_add_play_tester places one).");
             var map = player.GetComponentInParent<MapTerrainRoot>() ?? Object.FindAnyObjectByType<MapTerrainRoot>();
             var navigation = map != null ? map.GetComponent<MapNavigation>() : null;
             MapNavigationGrid grid = navigation != null && navigation.Grid != null && !navigation.Grid.NeedsRebake ? navigation.Grid : null;
