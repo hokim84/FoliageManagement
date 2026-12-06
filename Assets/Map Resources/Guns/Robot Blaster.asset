@@ -19,6 +19,14 @@ MonoBehaviour:
     speed: 45
     decay: 1.4
     offset: {x: 0, y: 0, z: 0}
+    hold: 0
+  fireGrassShock:
+    strength: 0.7
+    speed: 24
+    width: 0.8
+    maxRadius: 3
+    hold: 0
+    angle: 0
   aimKick: 0.015
   spread: 0
   weight: 4

@@ -30,15 +30,26 @@ namespace PWTA.MapTool
         /// <summary>Blades this close to a center fade that wave's push out (they have no outward direction). Same as the shader.</summary>
         public const float CenterFade = 0.35f;
 
+        /// <summary>Duration (seconds) of the transient over-bend pulse on each carried-on sustained shot.</summary>
+        public const float PulseDuration = 0.14f;
+        /// <summary>Peak additional lean ratio added by a sustained-fire pulse.</summary>
+        public const float PulseStrength = 0.28f;
+
         public static readonly int CountId = Shader.PropertyToID("_GrassWaveCount");
         public static readonly int CentersId = Shader.PropertyToID("_GrassWaveCenters");
         public static readonly int ParamsId = Shader.PropertyToID("_GrassWaveParams");
         public static readonly int HoldsId = Shader.PropertyToID("_GrassWaveHolds");
+        public static readonly int PulsesId = Shader.PropertyToID("_GrassWavePulses");
+
+        /// <summary>Sentinel cos(halfAngle) uploaded when a wave is a full 360° circle.</summary>
+        public const float FullCircleCos = -2f;
 
         private struct Wave
         {
             public Vector3 center;
-            public float startTime, holdUntil;
+            public float startTime, holdUntil, lastPulseTime;
+            public Vector2 direction;
+            public float cosHalfAngle;
             public GrassShockSettings settings;
             public object source;
 
@@ -54,6 +65,7 @@ namespace PWTA.MapTool
         private readonly Vector4[] centers = new Vector4[MaxWaves];
         private readonly Vector4[] parameters = new Vector4[MaxWaves];
         private readonly Vector4[] holds = new Vector4[MaxWaves];
+        private readonly Vector4[] pulses = new Vector4[MaxWaves];
         private int count;
 
         /// <summary>Waves timed by <paramref name="now"/> (seconds; default: the shaders' clock, <see cref="FoliageClock"/>).</summary>
@@ -80,14 +92,17 @@ namespace PWTA.MapTool
 
         /// <summary>
         /// Starts a wave at <paramref name="position"/> (world) with <paramref name="shock"/> (the defaults when omitted) and
-        /// sets the shader globals. With a hold, a trigger from the same <paramref name="source"/> (compared by reference;
-        /// null never matches) with the same settings within the hold carries that wave on instead (see the class notes).
+        /// sets the shader globals. When <see cref="GrassShockSettings.IsSector"/> is true and <paramref name="direction"/> has
+        /// a non-zero XZ component, the wave pushes only blades inside that forward fan/sector. With a hold, a trigger from the
+        /// same <paramref name="source"/> (compared by reference; null never matches) with the same settings within the hold
+        /// carries that wave on instead (updating center, direction, and hold).
         /// </summary>
-        public void Trigger(Vector3 position, GrassShockSettings? shock = null, object source = null)
+        public void Trigger(Vector3 position, GrassShockSettings? shock = null, object source = null, Vector3? direction = null)
         {
             GrassShockSettings settings = shock ?? GrassShockSettings.Default;
             if (settings.Strength <= 0)
                 return;
+            ResolveSector(settings, direction, out Vector2 dirXZ, out float cosHalf);
             float now = clock();
             RemoveSettled(now);
             if (settings.Hold > 0 && source != null)
@@ -97,7 +112,10 @@ namespace PWTA.MapTool
                     if (!ReferenceEquals(waves[i].source, source) || !waves[i].settings.SameAs(settings) || now > waves[i].holdUntil)
                         continue;
                     waves[i].center = position;
+                    waves[i].direction = dirXZ;
+                    waves[i].cosHalfAngle = cosHalf;
                     waves[i].holdUntil = now + settings.Hold;
+                    waves[i].lastPulseTime = now;
                     Upload();
                     return;
                 }
@@ -111,9 +129,27 @@ namespace PWTA.MapTool
             }
             waves[count++] = new Wave
             {
-                center = position, startTime = now, holdUntil = now + settings.Hold, settings = settings, source = source,
+                center = position, startTime = now, holdUntil = now + settings.Hold, lastPulseTime = -1f,
+                direction = dirXZ, cosHalfAngle = cosHalf, settings = settings, source = source,
             };
             Upload();
+        }
+
+        private static void ResolveSector(GrassShockSettings settings, Vector3? direction, out Vector2 dirXZ, out float cosHalf)
+        {
+            if (settings.IsSector && direction.HasValue)
+            {
+                var flat = new Vector2(direction.Value.x, direction.Value.z);
+                float len = flat.magnitude;
+                if (len > 1e-5f)
+                {
+                    dirXZ = flat / len;
+                    cosHalf = Mathf.Cos(settings.Angle * 0.5f * Mathf.Deg2Rad);
+                    return;
+                }
+            }
+            dirXZ = Vector2.zero;
+            cosHalf = FullCircleCos;
         }
 
         /// <summary>Stops every wave at once.</summary>
@@ -129,6 +165,8 @@ namespace PWTA.MapTool
         public GrassShockSettings Settings(int index) => waves[index].settings;
         /// <summary>Seconds wave <paramref name="index"/> holds blades down after its front (0: no hold).</summary>
         public float Held(int index) => waves[index].Held;
+        /// <summary>Unit XZ forward direction of sector wave <paramref name="index"/> (zero for circular waves).</summary>
+        public Vector2 Direction(int index) => waves[index].direction;
 
         /// <summary>Seconds from the impact until the farthest blade has settled, for a wave without a carried-on hold.</summary>
         public static float Duration(GrassShockSettings shock, GrassShockResponse response) =>
@@ -147,13 +185,40 @@ namespace PWTA.MapTool
         {
             Wave w = waves[index];
             GrassShockResponse r = response ?? Response;
-            float dist = DistanceXZ(w.center, root);
+            var offset = new Vector2(root.x - w.center.x, root.z - w.center.z);
+            float dist = offset.magnitude;
             if (w.settings.Strength <= 0 || dist >= w.settings.MaxRadius)
                 return 0;
+            float sectorFade = 1f;
+            if (w.cosHalfAngle > -1f)
+            {
+                if (dist <= 1e-5f)
+                    return 0;
+                float alignment = Vector2.Dot(offset / dist, w.direction);
+                if (alignment <= w.cosHalfAngle)
+                    return 0;
+                float edgeSoft = Mathf.Max(0.08f, (1f - w.cosHalfAngle) * 0.25f);
+                sectorFade = Smoothstep(w.cosHalfAngle, Mathf.Min(1f, w.cosHalfAngle + edgeSoft), alignment);
+            }
             float tau = time - w.startTime - dist / w.settings.Speed;
             float lean = Lean(tau, w.settings.PassTime, r.Rebound, r.RecoveryHz, w.Held);
+            if (w.Held > 0f && w.lastPulseTime >= 0f && tau > 0f && tau < w.settings.PassTime + w.Held)
+                lean = ApplySustainedRipple(lean, tau, time - w.lastPulseTime);
             float falloff = 1 - Smoothstep(w.settings.MaxRadius * Mathf.Min(r.FadeStart, 0.99f), w.settings.MaxRadius, dist);
-            return w.settings.Strength * lean * falloff * Smoothstep(0, CenterFade, dist);
+            return w.settings.Strength * lean * falloff * Smoothstep(0, CenterFade, dist) * sectorFade;
+        }
+
+        /// <summary>
+        /// Traveling ripple train applied while a sustained-fire wave is actively receiving shots:
+        /// pumps between 0.78 and 1.26 along <paramref name="tau"/> across the full radius, fading out once firing stops.
+        /// Mirrored by GrassShockBend in ProceduralGrassDeform.hlsl.
+        /// </summary>
+        public static float ApplySustainedRipple(float baseLean, float tau, float timeSinceLastPulse)
+        {
+            float active = 1f - Smoothstep(0.06f, 0.15f, timeSinceLastPulse);
+            float wave = 0.5f + 0.5f * Mathf.Sin(tau * 34f);
+            float ripple = wave * wave;
+            return Mathf.Lerp(baseLean, 0.78f + ripple * 0.48f, active);
         }
 
         /// <summary>
@@ -214,17 +279,19 @@ namespace PWTA.MapTool
             {
                 if (i >= count)
                 {
-                    centers[i] = parameters[i] = holds[i] = Vector4.zero;
+                    centers[i] = parameters[i] = holds[i] = pulses[i] = Vector4.zero;
                     continue;
                 }
                 Wave w = waves[i];
                 centers[i] = new Vector4(w.center.x, w.center.y, w.center.z, w.startTime);
                 parameters[i] = new Vector4(w.settings.Strength, w.settings.Speed, w.settings.Width, w.settings.MaxRadius);
-                holds[i] = new Vector4(w.Held, 0, 0, 0);
+                holds[i] = new Vector4(w.Held, w.direction.x, w.direction.y, w.cosHalfAngle);
+                pulses[i] = new Vector4(w.lastPulseTime, 0, 0, 0);
             }
             Shader.SetGlobalVectorArray(CentersId, centers);
             Shader.SetGlobalVectorArray(ParamsId, parameters);
             Shader.SetGlobalVectorArray(HoldsId, holds);
+            Shader.SetGlobalVectorArray(PulsesId, pulses);
             Shader.SetGlobalFloat(CountId, count);
         }
 

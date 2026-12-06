@@ -17,7 +17,7 @@ namespace PWTA.Game
         private readonly List<Debris> debris = new List<Debris>();
         private readonly List<Flash> sparks = new List<Flash>();
         private readonly List<Material> materials = new List<Material>();
-        private Material litTemplate, deathSpark;
+        private Material litTemplate, deathSpark, kickSpark;
         private Transform root;
         private float lastImpactWave = float.NegativeInfinity;
         // The world's scene's foliage effects, found on the first wave in Play.
@@ -109,6 +109,14 @@ namespace PWTA.Game
             sparks.Add(new Flash(view, size));
         }
 
+        /// <summary>A bright impact flash (melee kick / heavy knockback) at <paramref name="point"/>.</summary>
+        public void ImpactSpark(Vector3 point, float size = 0.6f)
+        {
+            if (kickSpark == null)
+                kickSpark = Keep(Additive(new Color(1f, 0.85f, 0.45f) * 4f));
+            Spark(point, size, kickSpark);
+        }
+
         /// <summary>A killed monster bursts: ten cubes of its material fly out and bounce, and a hot flash.</summary>
         public void Burst(Monster monster)
         {
@@ -163,13 +171,13 @@ namespace PWTA.Game
         /// <paramref name="source"/> within the hold carries this one on instead of starting anew. False when the shock has
         /// no strength.
         /// </summary>
-        public bool GrassShock(Vector3 at, GrassShockSettings? shock = null, object source = null)
+        public bool GrassShock(Vector3 at, GrassShockSettings? shock = null, object source = null, Vector3? direction = null)
         {
             GrassShockSettings settings = shock ?? World.EffectSettings.GrassShock;
             if (settings.Strength <= 0)
                 return false;
             if (Application.isPlaying)
-                Foliage?.GrassWaves.Trigger(at, settings, source);
+                Foliage?.GrassWaves.Trigger(at, settings, source, direction);
             GrassShocks++;
             return true;
         }

@@ -54,3 +54,29 @@ MonoBehaviour:
     magnetMaxSpeed: 18
   effectSettings:
     minWaveInterval: 0.25
+    grassShock:
+      strength: 1
+      speed: 16
+      width: 1.5
+      maxRadius: 12
+      hold: 0
+      angle: 0
+    impactGrassShock:
+      strength: 0.5
+      speed: 10
+      width: 0.8
+      maxRadius: 4
+      hold: 0
+      angle: 0
+  graphicsOptions:
+    grass:
+      density: 1
+      distance: 80
+      shadows: 1
+  farmSettings:
+    tileSize: 1.5
+    maxSlope: 20
+    overlayRadius: 9
+    interactReach: 2.2
+    crops: []
+    persistState: 1

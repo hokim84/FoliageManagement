@@ -33,6 +33,8 @@ namespace PWTA.Game
         public int Shots { get; private set; }
         /// <summary>Rounds that damaged something.</summary>
         public int Hits { get; private set; }
+        /// <summary>Ricochet bounces across all rounds.</summary>
+        public int Ricochets { get; private set; }
         public int BulletsInFlight => bullets.Count;
         /// <summary>Spent bullets whose trails have not faded yet.</summary>
         public int FadingTrails => fading.Count;
@@ -74,7 +76,7 @@ namespace PWTA.Game
             if (World.Effects.FireWave(waveAt, shock))
                 LastFireWaveOrigin = waveAt;
             // The shooter is the wave's source: its shots carry one held wave on, another gun's start their own.
-            World.Effects.GrassShock(waveAt, grassShock, (object)holder ?? template);
+            World.Effects.GrassShock(waveAt, grassShock, (object)holder ?? template, direction);
         }
 
         // A holder that is still there (a destroyed component compares equal to null only through UnityEngine.Object).
@@ -126,6 +128,13 @@ namespace PWTA.Game
             World.Effects.Spark(point, 0.4f, bullet.Spark);
             World.Monsters.Startle(point, bullet.Projectile.StartleRadius, shooterPosition);
             World.Effects.ImpactWave(point + Vector3.up * 0.3f, bullet.Projectile.ImpactShock);
+        }
+
+        /// <summary>A bullet bounced off ground or an enemy at an acute angle.</summary>
+        internal void Ricocheted(Bullet bullet, Vector3 point, Vector3 reflectedDirection)
+        {
+            Ricochets++;
+            World.Effects.Spark(point, 0.55f, bullet.Spark);
         }
 
         private Stack<Bullet> PoolOf(BulletModel template)

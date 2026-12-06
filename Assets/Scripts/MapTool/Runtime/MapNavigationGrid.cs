@@ -59,6 +59,9 @@ namespace PWTA.MapTool
         [NonSerialized] private MapNavViewBuilder builder;
         [NonSerialized] private MapNavAreaLabeler labeler;
         [NonSerialized] private MapNavRouter router;
+        // Runtime surface overrides (0 = use baked surfaces[i], n > 0 = (MapNavSurface)(n - 1)). Never serialized.
+        [NonSerialized] private byte[] surfaceOverrides;
+        [NonSerialized] private int surfaceVersion;
 
         public int Width => width;
         public int Depth => depth;
@@ -69,13 +72,26 @@ namespace PWTA.MapTool
         public bool NeedsRebake => version < CurrentVersion;
         /// <summary>The map's objects (outlines, state, moving actors). Null on grids baked without one.</summary>
         public MapObjectIndex Objects => objects;
-        /// <summary>The objects' <see cref="MapObjectIndex.Version"/>: goes up whenever an object change can move a path.</summary>
-        public int ObjectsVersion => objects != null ? objects.Version : 0;
+        /// <summary>Goes up whenever an object change or runtime surface override can affect paths or overlays.</summary>
+        public int ObjectsVersion => (objects != null ? objects.Version : 0) + surfaceVersion;
+        /// <summary>Goes up on every runtime surface override change.</summary>
+        public int SurfaceVersion => surfaceVersion;
         /// <summary>The first profile when the grid was baked; used when a query passes no profile.</summary>
         public MapNavProfile DefaultProfile => profiles != null && profiles.Count > 0 ? profiles[0] : MapNavProfile.Character();
 
-        private MapNavTerrain Terrain => terrain ??= new MapNavTerrain(origin, cellSize, width, depth, terrainSize, heights,
-            edgeSlopeEast, edgeSlopeNorth, surfaces, cover, holes);
+        private MapNavTerrain Terrain
+        {
+            get
+            {
+                if (terrain == null)
+                {
+                    terrain = new MapNavTerrain(origin, cellSize, width, depth, terrainSize, heights,
+                        edgeSlopeEast, edgeSlopeNorth, surfaces, cover, holes);
+                    terrain.SetSurfaceOverrides(surfaceOverrides);
+                }
+                return terrain;
+            }
+        }
         private MapNavViewBuilder Builder => builder ??= new MapNavViewBuilder(Terrain, objects);
         private MapNavAreaLabeler Labeler => labeler ??= new MapNavAreaLabeler(Terrain);
         private MapNavRouter Router => router ??= new MapNavRouter(this, Terrain);
@@ -88,6 +104,7 @@ namespace PWTA.MapTool
             labeler = null;
             router = null;
             views = null;
+            surfaceOverrides = null;
         }
 
         // ------------------------------------------------------------------------------------------ data
@@ -246,7 +263,121 @@ namespace PWTA.MapTool
         // --------------------------------------------------------------------------------- terrain layer
 
         public MapNavSurface SurfaceAt(Vector3 world) =>
-            !NeedsRebake && TryCell(world, out int x, out int z) ? (MapNavSurface)surfaces[z * width + x] : MapNavSurface.Ground;
+            !NeedsRebake && TryCell(world, out int x, out int z) ? SurfaceAtCell(x, z) : MapNavSurface.Ground;
+
+        /// <summary>Surface type at grid cell (<paramref name="x"/>, <paramref name="z"/>), applying any runtime override.</summary>
+        public MapNavSurface SurfaceAtCell(int x, int z)
+        {
+            if (NeedsRebake || !Inside(x, z))
+                return MapNavSurface.Ground;
+            int index = z * width + x;
+            if (surfaceOverrides != null && index < surfaceOverrides.Length && surfaceOverrides[index] > 0)
+                return (MapNavSurface)(surfaceOverrides[index] - 1);
+            return (MapNavSurface)surfaces[index];
+        }
+
+        /// <summary>
+        /// Sets a non-serialized runtime surface override on cell (<paramref name="x"/>, <paramref name="z"/>).
+        /// Pass null to revert the cell back to its baked surface.
+        /// </summary>
+        public void SetSurfaceOverride(int x, int z, MapNavSurface? surface)
+        {
+            if (NeedsRebake || !Inside(x, z))
+                return;
+            int index = z * width + x;
+            byte encoded = surface.HasValue ? (byte)((int)surface.Value + 1) : (byte)0;
+            if (encoded == 0 && surfaceOverrides == null)
+                return;
+            if (surfaceOverrides == null)
+            {
+                surfaceOverrides = new byte[width * depth];
+                terrain?.SetSurfaceOverrides(surfaceOverrides);
+            }
+            if (surfaceOverrides[index] == encoded)
+                return;
+            surfaceOverrides[index] = encoded;
+            surfaceVersion++;
+            UpdateViewsForSurfaceCell(index);
+        }
+
+        /// <summary>Sets a runtime surface override on every cell whose center lies inside <paramref name="worldBoundsXZ"/>.</summary>
+        public void SetSurfaceOverrideRect(Rect worldBoundsXZ, MapNavSurface? surface)
+        {
+            if (NeedsRebake || cellSize <= 0 || width <= 0 || depth <= 0)
+                return;
+            int minX = Mathf.Clamp(Mathf.FloorToInt((worldBoundsXZ.xMin - origin.x) / cellSize), 0, width - 1);
+            int maxX = Mathf.Clamp(Mathf.FloorToInt((worldBoundsXZ.xMax - origin.x) / cellSize), 0, width - 1);
+            int minZ = Mathf.Clamp(Mathf.FloorToInt((worldBoundsXZ.yMin - origin.z) / cellSize), 0, depth - 1);
+            int maxZ = Mathf.Clamp(Mathf.FloorToInt((worldBoundsXZ.yMax - origin.z) / cellSize), 0, depth - 1);
+            byte encoded = surface.HasValue ? (byte)((int)surface.Value + 1) : (byte)0;
+            if (encoded == 0 && surfaceOverrides == null)
+                return;
+
+            bool changed = false;
+            bool rebuildViews = false;
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                float cz = origin.z + (z + 0.5f) * cellSize;
+                if (cz < worldBoundsXZ.yMin || cz > worldBoundsXZ.yMax)
+                    continue;
+                for (int x = minX; x <= maxX; x++)
+                {
+                    float cx = origin.x + (x + 0.5f) * cellSize;
+                    if (cx < worldBoundsXZ.xMin || cx > worldBoundsXZ.xMax)
+                        continue;
+                    int index = z * width + x;
+                    if (surfaceOverrides == null)
+                    {
+                        surfaceOverrides = new byte[width * depth];
+                        terrain?.SetSurfaceOverrides(surfaceOverrides);
+                    }
+                    if (surfaceOverrides[index] == encoded)
+                        continue;
+                    surfaceOverrides[index] = encoded;
+                    changed = true;
+                    if (UpdateViewsForSurfaceCell(index))
+                        rebuildViews = true;
+                }
+            }
+            if (changed)
+            {
+                surfaceVersion++;
+                if (rebuildViews)
+                    views = null;
+            }
+        }
+
+        /// <summary>Clears every runtime surface override, reverting all cells to their baked surfaces.</summary>
+        public void ClearSurfaceOverrides()
+        {
+            if (surfaceOverrides == null)
+                return;
+            surfaceOverrides = null;
+            terrain?.SetSurfaceOverrides(null);
+            views = null;
+            surfaceVersion++;
+        }
+
+        // Updates cached view costs for one cell. Returns true if a view's walkability changed (requires full rebuild).
+        private bool UpdateViewsForSurfaceCell(int index)
+        {
+            if (views == null)
+                return false;
+            MapNavSurface surface = Terrain.Surface(index);
+            float coverTerm = Mathf.Clamp01(Terrain.CoverDensity(index) / 4f);
+            foreach (MapNavView view in views.Values)
+            {
+                if (view.profile == null)
+                    continue;
+                float newCost = view.profile.SurfaceCost(surface);
+                bool wasBlocked = (view.terrainReasons[index] & (byte)NavigationBlock.Surface) != 0;
+                bool nowBlocked = newCost <= 0f;
+                if (wasBlocked != nowBlocked)
+                    return true;
+                view.costs[index] = (newCost > 0f ? newCost : 1f) + view.profile.coverCost * coverTerm;
+            }
+            return false;
+        }
 
         /// <summary>Terrain slope in degrees at the cell containing the point.</summary>
         public float SlopeAt(Vector3 world) =>

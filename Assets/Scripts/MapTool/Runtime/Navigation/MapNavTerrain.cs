@@ -14,6 +14,7 @@ namespace PWTA.MapTool
 
         private readonly float[] heights;
         private readonly byte[] edgeSlopeEast, edgeSlopeNorth, surfaces, cover, holes;
+        private byte[] surfaceOverrides;
 
         public MapNavTerrain(Vector3 origin, float cellSize, int width, int depth, Vector2 size, float[] heights,
             byte[] edgeSlopeEast, byte[] edgeSlopeNorth, byte[] surfaces, byte[] cover, byte[] holes)
@@ -59,7 +60,14 @@ namespace PWTA.MapTool
             Rect.MinMaxRect(Origin.x + cells.xMin * CellSize, Origin.z + cells.yMin * CellSize,
                 Origin.x + cells.xMax * CellSize, Origin.z + cells.yMax * CellSize);
 
-        public MapNavSurface Surface(int index) => (MapNavSurface)surfaces[index];
+        public MapNavSurface Surface(int index)
+        {
+            if (surfaceOverrides != null && index >= 0 && index < surfaceOverrides.Length && surfaceOverrides[index] > 0)
+                return (MapNavSurface)(surfaceOverrides[index] - 1);
+            return (MapNavSurface)surfaces[index];
+        }
+
+        internal void SetSurfaceOverrides(byte[] overrides) => surfaceOverrides = overrides;
         public bool IsHole(int index) => holes[index] != 0;
         /// <summary>Ground cover per square meter.</summary>
         public float CoverDensity(int index) => cover[index] / (CellSize * CellSize);

@@ -31,7 +31,7 @@ namespace PWTA.MapTool
         {
             switch (mode)
             {
-                case MapNavDebugMode.Surface: return "Tan road · brown mud · grey rock · yellow sand · cyan shallow · navy deep water (dark = closed)";
+                case MapNavDebugMode.Surface: return "Tan road · brown mud · ochre farmland · grey rock · yellow sand · cyan shallow · navy deep water (dark = closed)";
                 case MapNavDebugMode.Cost: return "Green cheap → yellow 1× → red 3×+ · dark grey closed";
                 case MapNavDebugMode.Cover: return "Green intensity = plants per m² (full at 4)";
                 case MapNavDebugMode.Slope: return "Green ≤ half the profile's max slope · yellow at the limit · red above";
@@ -79,6 +79,7 @@ namespace PWTA.MapTool
                 case MapNavSurface.Sand: return new Color(0.95f, 0.88f, 0.45f, 0.45f);
                 case MapNavSurface.ShallowWater: return new Color(0.1f, 0.85f, 0.95f, 0.5f);
                 case MapNavSurface.DeepWater: return new Color(0.1f, 0.25f, 0.75f, 0.6f);
+                case MapNavSurface.Farmland: return new Color(0.68f, 0.46f, 0.18f, 0.58f);
                 default: return new Color(0.35f, 0.75f, 0.35f, 0.18f);
             }
         }

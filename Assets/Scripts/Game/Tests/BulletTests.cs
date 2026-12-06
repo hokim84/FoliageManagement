@@ -125,5 +125,56 @@ namespace PWTA.Game
             var robot = AssetDatabase.LoadAssetAtPath<RobotSphereEnemy>("Assets/Map Resources/Monsters/Robot Sphere Enemy.prefab");
             Assert.That(new SerializedObject(robot).FindProperty("bullet").objectReferenceValue, Is.SameAs(rifleBullet));
         }
+
+        [Test]
+        public void RicochetProbabilityIncreasesAtMoreAcuteGrazingAngles()
+        {
+            Vector3 normal = Vector3.up;
+            Vector3 acute5 = new Vector3(Mathf.Cos(5f * Mathf.Deg2Rad), -Mathf.Sin(5f * Mathf.Deg2Rad), 0f);
+            Vector3 mid25 = new Vector3(Mathf.Cos(25f * Mathf.Deg2Rad), -Mathf.Sin(25f * Mathf.Deg2Rad), 0f);
+            Vector3 steep60 = new Vector3(Mathf.Cos(60f * Mathf.Deg2Rad), -Mathf.Sin(60f * Mathf.Deg2Rad), 0f);
+
+            float p5 = Bullet.RicochetProbability(acute5, normal, 50f, 0.85f);
+            float p25 = Bullet.RicochetProbability(mid25, normal, 50f, 0.85f);
+            float p60 = Bullet.RicochetProbability(steep60, normal, 50f, 0.85f);
+            float p90 = Bullet.RicochetProbability(Vector3.down, normal, 50f, 0.85f);
+
+            Assert.That(p5, Is.GreaterThan(p25), "more acute angle has higher ricochet chance");
+            Assert.That(p25, Is.GreaterThan(0.1f));
+            Assert.That(p60, Is.Zero, "angles beyond maxAngle do not ricochet");
+            Assert.That(p90, Is.Zero, "perpendicular hit never ricochets");
+        }
+
+        [Test]
+        public void GrazingRoundRicochetsOffGroundAndKeepsFlying()
+        {
+            WithWorld(world =>
+            {
+                var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                floor.transform.position = new Vector3(5f, 499.5f, 0f);
+                floor.transform.localScale = new Vector3(20f, 1f, 10f);
+                try
+                {
+                    BulletModel model = Prefab("RicochetFloor", speed: 40f);
+                    model.Definition.MaxRicochets = 1;
+                    model.Definition.RicochetMaxAngle = 89f;
+                    model.Definition.RicochetMaxChance = 1f;
+                    model.Definition.RicochetSpread = 0f;
+
+                    // Shallow 5-degree downward shot hits the floor around x=2.3 and bounces upward
+                    UnityEngine.Random.InitState(42);
+                    Vector3 dir = new Vector3(Mathf.Cos(5f * Mathf.Deg2Rad), -Mathf.Sin(5f * Mathf.Deg2Rad), 0f);
+                    world.Projectiles.Fire(model, new Vector3(0f, 500.2f, 0f), dir, null, default);
+
+                    world.Tick(0.15f);
+                    Assert.That(world.Projectiles.Ricochets, Is.EqualTo(1), "bullet ricocheted off the floor");
+                    Assert.That(world.Projectiles.BulletsInFlight, Is.EqualTo(1), "ricocheted bullet stays in flight");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(floor);
+                }
+            });
+        }
     }
 }

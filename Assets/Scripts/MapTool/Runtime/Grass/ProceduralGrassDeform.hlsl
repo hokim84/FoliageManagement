@@ -19,12 +19,16 @@
 //   _GrassWaveCount      = waves in use
 //   _GrassWaveCenters[i] = center (world xyz), start time (same clock as _Time.y: Time.time in Play, realtime in the editor)
 //   _GrassWaveParams[i]  = strength, speed (m/s), wave width (m), max radius (m). Strength 0: no wave.
-//   _GrassWaveHolds[i]   = seconds blades stay down after the front (sustained fire), unused, unused, unused
+//   _GrassWaveHolds[i]   = seconds blades stay down after the front (sustained fire), dirX, dirZ, cos(halfAngle) (<= -1: full circle)
+//   _GrassWavePulses[i]  = last sustained-fire pulse time (< 0: none), unused, unused, unused
 #define GRASS_MAX_SHOCKS 8
+#define GRASS_PULSE_DURATION 0.14
+#define GRASS_PULSE_STRENGTH 0.28
 float  _GrassWaveCount;
 float4 _GrassWaveCenters[GRASS_MAX_SHOCKS];
 float4 _GrassWaveParams[GRASS_MAX_SHOCKS];
 float4 _GrassWaveHolds[GRASS_MAX_SHOCKS];
+float4 _GrassWavePulses[GRASS_MAX_SHOCKS];
 
 // Blades within this distance of a center fade that wave's push out: they have no outward direction to lean in.
 #define GRASS_SHOCK_CENTER_FADE 0.35
@@ -130,11 +134,23 @@ float GrassShockResponse(float tau, float passTime, float held, GrassSpring s)
     return pressed * spring * (1.0 - smoothstep(s.settle * 0.6, s.settle, y));
 }
 
+// Transient over-bend pulse on each carried-on sustained shot: pushes slightly further down, rebounds a little, and settles.
+// Mirrored by GrassShockwaves.OverbendPulse in C#.
+float GrassShockPulse(float pulseTau)
+{
+    if (pulseTau <= 0.0 || pulseTau >= GRASS_PULSE_DURATION)
+        return 0.0;
+    float u = pulseTau / GRASS_PULSE_DURATION;
+    return smoothstep(0.0, 0.18, u) * exp(-4.5 * u) * cos(u * 4.712389);
+}
+
 // The shock waves' bend vector for a blade rooted at rootWS (ground plane, radians at the tip): each wave pushes away
-// from its own center and the pushes add up. `amount` is the largest |lean| of any wave.
-float2 GrassShockBend(float3 rootWS, float time, GrassSpring s, out float amount)
+// from its own center and the pushes add up. `amount` is the largest |lean| of any wave; `pulseAmount` is the transient
+// over-bend pulse so blades already at _MaxBend can dip slightly further and spring back.
+float2 GrassShockBend(float3 rootWS, float time, float random01, GrassSpring s, out float amount, out float pulseAmount)
 {
     amount = 0.0;
+    pulseAmount = 0.0;
     float2 bend = float2(0, 0);
     float fadeStart = min(_ShockFadeStart, 0.99);
     int count = (int)min(_GrassWaveCount, GRASS_MAX_SHOCKS);
@@ -149,20 +165,49 @@ float2 GrassShockBend(float3 rootWS, float time, GrassSpring s, out float amount
         if (strength <= 0.0 || distSq >= radius * radius)
             continue;
         float dist = sqrt(distSq);
+        float4 h = _GrassWaveHolds[i];
+        float sectorFade = 1.0;
+        if (h.w > -1.0)
+        {
+            float2 radial = offset / max(dist, 1e-5);
+            float alignment = dot(radial, h.yz);
+            if (alignment <= h.w)
+                continue;
+            float edgeSoft = max(0.08, (1.0 - h.w) * 0.25);
+            sectorFade = smoothstep(h.w, min(1.0, h.w + edgeSoft), alignment);
+        }
         float speed = max(p.y, 0.01);
         float passTime = max(p.z, 0.01) / speed;
-        float held = _GrassWaveHolds[i].x;
+        float held = h.x;
         float tau = (time - _GrassWaveCenters[i].w) - dist / speed;
         if (tau <= 0.0 || tau >= passTime + held + s.settle)
             continue;
 
         float lean = GrassShockResponse(tau, passTime, held, s);
-        // Fades out smoothly towards the max radius, and near the center where there is no outward direction.
+        float pulse = 0.0;
+        float sideWhip = 0.0;
+        float lastPulse = _GrassWavePulses[i].x;
+        if (held > 0.0 && lastPulse >= 0.0 && tau > 0.0 && tau < passTime + held)
+        {
+            // Active while shots keep arriving; fades out quickly once sustained fire stops.
+            float active = 1.0 - smoothstep(0.06, 0.15, time - lastPulse);
+            // Traveling ripple train driven by tau so pulses propagate across the full radius even at 1000+ RPM.
+            float wave = 0.5 + 0.5 * sin(tau * 34.0 + random01 * 1.2);
+            float ripple = wave * wave; // sharp push-down peak, bouncy return
+            lean = lerp(lean, 0.78 + ripple * 0.48, active);
+            pulse = ripple * active;
+            sideWhip = sin(tau * 26.0 + random01 * 6.2831853) * 0.16 * active;
+        }
+        // Fades out smoothly towards the max radius, near the center, and at the sector edges.
         float falloff = 1.0 - smoothstep(radius * fadeStart, radius, dist);
         float centerFade = smoothstep(0.0, GRASS_SHOCK_CENTER_FADE, dist);
-        float push = strength * lean * falloff * centerFade;
+        float env = strength * falloff * centerFade * sectorFade;
+        float push = lean * env;
         amount = max(amount, abs(push));
-        bend += offset * (push / max(dist, 1e-5));
+        pulseAmount = max(pulseAmount, pulse * env);
+        float2 radialDir = offset / max(dist, 1e-5);
+        float2 sideDir = float2(-radialDir.y, radialDir.x);
+        bend += radialDir * push + sideDir * (sideWhip * env);
     }
     return bend * _ShockBend;
 }
@@ -230,8 +275,8 @@ GrassBlade GrassDeform(float3 positionOS, float3 normalOS, float4 rootAndHeight,
     float lengthWS = length(TransformObjectToWorldDir(float3(0, bladeData.x, 0), false));
     float time = _Time.y;
 
-    float shockAmount, pushAmount;
-    float2 shock = GrassShockBend(rootWS, time, GrassMaterialSpring(), shockAmount);
+    float shockAmount, shockPulse, pushAmount;
+    float2 shock = GrassShockBend(rootWS, time, bladeData.y, GrassMaterialSpring(), shockAmount, shockPulse);
     float2 push = GrassCharacterBend(rootWS, pushAmount);
     // A pushed blade cannot also sway: the shock or the character takes over while it lasts.
     float held = saturate(max(shockAmount, pushAmount));
@@ -240,7 +285,8 @@ GrassBlade GrassDeform(float3 positionOS, float3 normalOS, float4 rootAndHeight,
 
     float angle = length(bend);
     float2 dir = angle > 1e-5 ? bend / angle : float2(1, 0);
-    angle = min(angle, _MaxBend);
+    // Allow a small transient over-bend above _MaxBend during sustained-fire pulses so blades dip slightly further and spring back.
+    angle = min(angle, min(_MaxBend + saturate(shockPulse) * 0.22, 1.50));
 
     // A constant-curvature arc of the blade's length, bent `angle` at the tip: the point at height t moves out by
     // L(1 − cos(angle·t))/angle and down to L·sin(angle·t)/angle. Both edges of the blade get the same offset.

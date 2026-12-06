@@ -19,7 +19,7 @@ namespace PWTA.MapTool
     }
 
     /// <summary>Ground type of a cell. Each profile gives every surface a cost (0 = cannot enter).</summary>
-    public enum MapNavSurface : byte { Ground, Road, Mud, Rock, Sand, ShallowWater, DeepWater }
+    public enum MapNavSurface : byte { Ground, Road, Mud, Rock, Sand, ShallowWater, DeepWater, Farmland }
 
     public enum MapNavShape : byte { Circle, Box }
 

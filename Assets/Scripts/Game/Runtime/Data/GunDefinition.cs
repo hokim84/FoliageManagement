@@ -82,7 +82,7 @@ namespace PWTA.Game
         private FoliageShock fireShock = FoliageShock.Default;
         [SerializeField, Tooltip("The procedural grass wave each shot starts at the same spot. Its hold keeps the grass down while the "
             + "gun keeps firing (set it longer than the time between shots); strength 0 turns it off.")]
-        private GrassShockSettings fireGrassShock = new GrassShockSettings(0.7f, 12, 0.8f, 3, 0.25f);
+        private GrassShockSettings fireGrassShock = new GrassShockSettings(0.7f, 24, 0.8f, 3, 0.15f);
 
         [Header("3. Recoil and spread")]
         [SerializeField, Min(0), Tooltip("Screen heights each shot kicks the player's aim sideways across the line of fire (0.015 "

@@ -21,7 +21,7 @@ namespace PWTA.Game
         private readonly List<IDamageable> struck = new List<IDamageable>();
         private Vector3 position, velocity;
         private float travelled, fadeUntil, damage;
-        private int pierceLeft;
+        private int pierceLeft, ricochetsLeft;
         // Who fired (null: nobody in particular), its team, and where it stood, which monsters run from.
         private Transform shooter;
         private Team team;
@@ -59,6 +59,7 @@ namespace PWTA.Game
             travelled = 0;
             damage = Projectile.Damage;
             pierceLeft = Projectile.Penetration;
+            ricochetsLeft = Projectile.MaxRicochets;
             struck.Clear();
             shooter = firedBy;
             team = GameEntity.TeamOf(firedBy);
@@ -77,24 +78,59 @@ namespace PWTA.Game
         /// <summary>Flies <paramref name="dt"/> seconds. True when the round is spent: it stopped on something or ran out of range.</summary>
         public bool Fly(float dt)
         {
-            float speed = velocity.magnitude;
-            float step = speed * dt;
-            Vector3 direction = velocity / speed;
-            if (HitAlong(direction, step, out Vector3 stop))
+            float remainingTime = dt;
+            for (int bounce = 0; bounce < 4 && remainingTime > 1e-6f; bounce++)
             {
-                view.position = stop; // the trail ends at the impact
-                return true;
+                float speed = velocity.magnitude;
+                if (speed < 1e-4f)
+                    return true;
+                float step = speed * remainingTime;
+                Vector3 direction = velocity / speed;
+                StepOutcome outcome = HitAlong(direction, step, out Vector3 stop, out float usedDistance);
+                if (outcome == StepOutcome.Stopped)
+                {
+                    view.position = stop; // the trail ends at the impact
+                    return true;
+                }
+                if (outcome == StepOutcome.Ricocheted)
+                {
+                    travelled += usedDistance;
+                    remainingTime = Mathf.Max(0f, remainingTime - usedDistance / speed);
+                    if (travelled >= Projectile.Range)
+                        return true;
+                    continue;
+                }
+                position += direction * step;
+                travelled += step;
+                view.position = position;
+                return travelled >= Projectile.Range;
             }
-            position += direction * step;
-            travelled += step;
-            view.position = position;
             return travelled >= Projectile.Range;
         }
 
-        // Everything along this step, nearest first. True when the round stopped, at stop.
-        private bool HitAlong(Vector3 direction, float step, out Vector3 stop)
+        private enum StepOutcome { Clear, Stopped, Ricocheted }
+
+        /// <summary>
+        /// Grazing angle (degrees, 0 = parallel to surface, 90 = perpendicular) and its quadratic ricochet probability.
+        /// Exposed for deterministic Edit Mode tests.
+        /// </summary>
+        public static float RicochetProbability(Vector3 direction, Vector3 normal, float maxAngle, float maxChance)
+        {
+            if (maxAngle <= 0f || maxChance <= 0f)
+                return 0f;
+            float sinGrazing = Mathf.Clamp01(Vector3.Dot(-direction.normalized, normal.normalized));
+            float grazingAngle = Mathf.Asin(sinGrazing) * Mathf.Rad2Deg;
+            if (grazingAngle >= maxAngle)
+                return 0f;
+            float t = 1f - grazingAngle / maxAngle;
+            return maxChance * t * t;
+        }
+
+        // Everything along this step, nearest first.
+        private StepOutcome HitAlong(Vector3 direction, float step, out Vector3 stop, out float usedDistance)
         {
             stop = default;
+            usedDistance = step;
             int count = owner.CastSorted(position, direction, step, out RaycastHit[] hits);
             for (int k = 0; k < count; k++)
             {
@@ -109,8 +145,13 @@ namespace PWTA.Game
                     if (hit.collider.isTrigger)
                         continue;
                     owner.Missed(this, hit.point, shooterPosition);
+                    if (TryRicochet(direction, hit))
+                    {
+                        usedDistance = hit.distance;
+                        return StepOutcome.Ricocheted;
+                    }
                     stop = hit.point;
-                    return true;
+                    return StepOutcome.Stopped;
                 }
                 if (!target.Alive || struck.Contains(target) || !Teams.Hostile(team, target.Team))
                     continue;
@@ -118,13 +159,45 @@ namespace PWTA.Game
                 owner.Damaged(this, target, new DamageInfo(damage, team, velocity, hit.point, shooterPosition, shooter));
                 if (pierceLeft <= 0)
                 {
+                    if (TryRicochet(direction, hit))
+                    {
+                        usedDistance = hit.distance;
+                        return StepOutcome.Ricocheted;
+                    }
                     stop = hit.point;
-                    return true;
+                    return StepOutcome.Stopped;
                 }
                 pierceLeft--;
                 damage *= Projectile.PenetrationDamageKeep;
             }
-            return false;
+            return StepOutcome.Clear;
+        }
+
+        private bool TryRicochet(Vector3 direction, in RaycastHit hit)
+        {
+            if (ricochetsLeft <= 0 || hit.normal.sqrMagnitude < 1e-6f)
+                return false;
+            float chance = RicochetProbability(direction, hit.normal, Projectile.RicochetMaxAngle, Projectile.RicochetMaxChance);
+            if (chance <= 0f || Random.value >= chance)
+                return false;
+
+            Vector3 normal = hit.normal.normalized;
+            Vector3 reflected = Vector3.Reflect(direction, normal).normalized;
+            if (Projectile.RicochetSpread > 0f)
+                reflected = Gun.Scatter(reflected, Projectile.RicochetSpread, Random.value, Random.value);
+            // Keep the ricocheted round above the impacted surface so it does not re-intersect immediately.
+            float intoSurface = Vector3.Dot(reflected, normal);
+            if (intoSurface < 0.08f)
+                reflected = (reflected + normal * (0.08f - intoSurface)).normalized;
+
+            ricochetsLeft--;
+            float newSpeed = velocity.magnitude * Projectile.RicochetSpeedKeep;
+            velocity = reflected * newSpeed;
+            damage *= Projectile.RicochetDamageKeep;
+            position = hit.point + normal * 0.02f;
+            view.SetPositionAndRotation(hit.point, Quaternion.LookRotation(reflected));
+            owner.Ricocheted(this, hit.point, reflected);
+            return true;
         }
 
         /// <summary>The round disappears at <paramref name="now"/>, but its trail stays until it has faded.</summary>

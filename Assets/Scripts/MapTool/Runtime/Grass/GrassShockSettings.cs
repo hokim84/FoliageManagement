@@ -23,17 +23,20 @@ namespace PWTA.MapTool
             + "same settings within that time carries the wave on (moved to the new spot, held longer) instead of starting another: "
             + "set it longer than the time between shots and the grass stays down while a gun keeps firing. 0: no hold.")]
         private float hold;
+        [SerializeField, Range(0, 360), Tooltip("Total spread angle in degrees for a fan/sector wave. 0 or 360: full 360° circle.")]
+        private float angle;
 
-        /// <summary>Strength 1, 8 m/s, 1.5 m wide, out to 12 m.</summary>
-        public static GrassShockSettings Default => new GrassShockSettings(1, 8, 1.5f, 12);
+        /// <summary>Strength 1, 16 m/s, 1.5 m wide, out to 12 m.</summary>
+        public static GrassShockSettings Default => new GrassShockSettings(1, 16, 1.5f, 12);
 
-        public GrassShockSettings(float strength, float speed, float width, float maxRadius, float hold = 0)
+        public GrassShockSettings(float strength, float speed, float width, float maxRadius, float hold = 0, float angle = 0)
         {
             this.strength = Mathf.Max(0, strength);
             this.speed = Mathf.Max(0.1f, speed);
             this.width = Mathf.Max(0.05f, width);
             this.maxRadius = Mathf.Max(0.1f, maxRadius);
             this.hold = Mathf.Max(0, hold);
+            this.angle = Mathf.Clamp(angle, 0, 360);
         }
 
         public float Strength => strength;
@@ -45,17 +48,24 @@ namespace PWTA.MapTool
         public float MaxRadius => Mathf.Max(0.1f, maxRadius);
         /// <summary>Seconds blades stay down after the front has passed (0: none).</summary>
         public float Hold => Mathf.Max(0, hold);
+        /// <summary>Total spread angle in degrees (0 or 360 = full circle; 0 &lt; angle &lt; 360 = fan/sector).</summary>
+        public float Angle => Mathf.Clamp(angle, 0, 360);
+        /// <summary>True when this shock is a directional fan/sector rather than a full circle.</summary>
+        public bool IsSector => Angle > 0f && Angle < 360f;
         /// <summary>Seconds a blade stays pushed while the front passes it.</summary>
         public float PassTime => Width / Speed;
 
-        public GrassShockSettings WithStrength(float value) => new GrassShockSettings(value, Speed, Width, MaxRadius, Hold);
-        public GrassShockSettings WithHold(float seconds) => new GrassShockSettings(Strength, Speed, Width, MaxRadius, seconds);
+        public GrassShockSettings WithStrength(float value) => new GrassShockSettings(value, Speed, Width, MaxRadius, Hold, Angle);
+        public GrassShockSettings WithHold(float seconds) => new GrassShockSettings(Strength, Speed, Width, MaxRadius, seconds, Angle);
+        public GrassShockSettings WithAngle(float degrees) => new GrassShockSettings(Strength, Speed, Width, MaxRadius, Hold, degrees);
 
         public bool SameAs(GrassShockSettings other) => Strength == other.Strength && Speed == other.Speed && Width == other.Width
-            && MaxRadius == other.MaxRadius && Hold == other.Hold;
+            && MaxRadius == other.MaxRadius && Hold == other.Hold && Angle == other.Angle;
 
         public override string ToString() =>
-            $"strength {Strength}, {Speed} m/s, {Width} m wide, radius {MaxRadius} m" + (Hold > 0 ? $", hold {Hold} s" : "");
+            $"strength {Strength}, {Speed} m/s, {Width} m wide, radius {MaxRadius} m"
+            + (Hold > 0 ? $", hold {Hold} s" : "")
+            + (IsSector ? $", sector {Angle:0.#}°" : "");
     }
 
     /// <summary>

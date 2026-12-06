@@ -18,8 +18,15 @@ MonoBehaviour:
     radius: 10
     speed: 45
     decay: 0.5
-    offset: {x: 0, y: 1, z: 1}
+    offset: {x: 0, y: 0, z: 0}
     hold: 0.45
+  fireGrassShock:
+    strength: 0.7
+    speed: 24
+    width: 0.8
+    maxRadius: 20
+    hold: 0.09
+    angle: 90
   aimKick: 0.015
   spread: 3
   weight: 15

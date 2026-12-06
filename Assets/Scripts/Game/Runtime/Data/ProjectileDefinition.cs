@@ -28,6 +28,20 @@ namespace PWTA.Game
         [SerializeField, Min(0), Tooltip("A round landing this close to an enemy makes it run.")]
         private float startleRadius = 4;
 
+        [Header("Ricochet (acute grazing hits bounce off ground and enemies)")]
+        [SerializeField, Min(0), Tooltip("Maximum times a round can ricochet (0 disables ricochet).")]
+        private int maxRicochets = 2;
+        [SerializeField, Range(0, 89), Tooltip("Grazing angle from surface (degrees) below which ricochet can occur. Smaller = more acute.")]
+        private float ricochetMaxAngle = 50f;
+        [SerializeField, Range(0, 1), Tooltip("Ricochet probability at a 0° grazing hit; falls off quadratically to 0 at Ricochet Max Angle.")]
+        private float ricochetMaxChance = 0.425f;
+        [SerializeField, Range(0.1f, 1f), Tooltip("Fraction of speed kept after each ricochet.")]
+        private float ricochetSpeedKeep = 0.72f;
+        [SerializeField, Range(0.1f, 1f), Tooltip("Fraction of damage kept after each ricochet.")]
+        private float ricochetDamageKeep = 0.65f;
+        [SerializeField, Range(0, 30), Tooltip("Random angular scatter (degrees) added to the reflected direction.")]
+        private float ricochetSpread = 8f;
+
         public float Damage { get => damage; internal set => damage = value; }
         public int Penetration { get => penetration; internal set => penetration = value; }
         public float PenetrationDamageKeep { get => penetrationDamageKeep; internal set => penetrationDamageKeep = value; }
@@ -37,6 +51,12 @@ namespace PWTA.Game
         public float Range { get => range; internal set => range = value; }
         public float ImpactShock { get => impactShock; internal set => impactShock = value; }
         public float StartleRadius { get => startleRadius; internal set => startleRadius = value; }
+        public int MaxRicochets { get => maxRicochets; internal set => maxRicochets = Mathf.Max(0, value); }
+        public float RicochetMaxAngle { get => ricochetMaxAngle; internal set => ricochetMaxAngle = Mathf.Clamp(value, 0, 89); }
+        public float RicochetMaxChance { get => ricochetMaxChance; internal set => ricochetMaxChance = Mathf.Clamp01(value); }
+        public float RicochetSpeedKeep { get => ricochetSpeedKeep; internal set => ricochetSpeedKeep = Mathf.Clamp(value, 0.1f, 1f); }
+        public float RicochetDamageKeep { get => ricochetDamageKeep; internal set => ricochetDamageKeep = Mathf.Clamp(value, 0.1f, 1f); }
+        public float RicochetSpread { get => ricochetSpread; internal set => ricochetSpread = Mathf.Clamp(value, 0, 30); }
 
         /// <summary>A runtime round with the defaults above, for guns without an asset (not saved).</summary>
         public static ProjectileDefinition CreateDefault()

@@ -143,7 +143,7 @@ namespace PWTA.MapTool
                 waves.Trigger(new Vector3(shot * 0.02f, 0, 0), muzzle, gun);
                 Assert.That(waves.Count, Is.EqualTo(1));
                 if (shot > 1) // the front reaches 1.5 m 0.125 s after the first shot
-                    Assert.That(waves.Push(0, blade, now), Is.EqualTo(0.7f).Within(1e-3f), $"still down at shot {shot}");
+                    Assert.That(waves.Push(0, blade, now), Is.InRange(0.5f, 0.95f), $"still down (with ripple) at shot {shot}");
             }
             Assert.That(waves.Center(0).x, Is.EqualTo(0.18f).Within(1e-5f), "moved with the muzzle");
             Assert.That(waves.Held(0), Is.EqualTo(1.08f + 0.25f).Within(1e-4f));
@@ -281,6 +281,87 @@ namespace PWTA.MapTool
             DetailPrototype prototype = ProceduralGrassAssets.Prototype(prefab);
             Assert.That(prototype.Validate(out string error), Is.True, error);
             Assert.That(prototype.useInstancing && prototype.usePrototypeMesh, Is.True);
+        }
+
+        [Test]
+        public void SectorWavePushesBladesInFrontAndSkipsSidesAndBack()
+        {
+            float now = 0f;
+            var waves = new GrassShockwaves(() => now);
+            GrassShockSettings sector = Shock.WithAngle(90f); // +-45 degrees around +Z
+            waves.Trigger(Vector3.zero, sector, direction: Vector3.forward);
+
+            // At dist = 4 m, speed = 8 m/s -> arrives at 0.5 s; at t = 0.6 s front is passing.
+            float t = 0.6f;
+            float front = waves.Push(0, new Vector3(0, 0, 4), t);
+            float insideEdge = waves.Push(0, new Vector3(Mathf.Sin(42f * Mathf.Deg2Rad) * 4f, 0, Mathf.Cos(42f * Mathf.Deg2Rad) * 4f), t);
+            float side = waves.Push(0, new Vector3(4, 0, 0), t);
+            float back = waves.Push(0, new Vector3(0, 0, -4), t);
+
+            Assert.That(front, Is.GreaterThan(0.5f), "blade straight ahead is pushed");
+            Assert.That(insideEdge, Is.GreaterThan(0f).And.LessThan(front), "blade near edge fades smoothly");
+            Assert.That(side, Is.Zero, "blade to the side (90 deg) is untouched");
+            Assert.That(back, Is.Zero, "blade behind (180 deg) is untouched");
+
+            Vector4[] holds = Shader.GetGlobalVectorArray(GrassShockwaves.HoldsId);
+            Assert.That(holds[0].y, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(holds[0].z, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(holds[0].w, Is.EqualTo(Mathf.Cos(45f * Mathf.Deg2Rad)).Within(1e-4f));
+        }
+
+        [Test]
+        public void HeldSectorWaveUpdatesDirectionWhileSustained()
+        {
+            float now = 0f;
+            var waves = new GrassShockwaves(() => now);
+            var gun = new object();
+            GrassShockSettings heldSector = Shock.WithHold(0.3f).WithAngle(60f);
+
+            waves.Trigger(Vector3.zero, heldSector, gun, Vector3.forward);
+            Assert.That(waves.Count, Is.EqualTo(1));
+            Assert.That(waves.Direction(0), Is.EqualTo(new Vector2(0, 1)));
+
+            now = 0.1f;
+            waves.Trigger(new Vector3(0.5f, 0, 0), heldSector, gun, Vector3.right);
+            Assert.That(waves.Count, Is.EqualTo(1), "reuses the held wave slot");
+            Assert.That(waves.Direction(0).x, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(waves.Direction(0).y, Is.EqualTo(0f).Within(1e-4f));
+        }
+
+        [Test]
+        public void HeldWavePulsesFurtherDownAndSpringsBackOnEachSustainedShot()
+        {
+            float now = 0f;
+            var waves = new GrassShockwaves(() => now);
+            var turret = new object();
+            GrassShockSettings held = Shock.WithHold(0.45f);
+            Vector3 blade = new Vector3(0, 0, 3); // 3 m out (well beyond 0.72 m single-shot travel at 1000 RPM)
+
+            waves.Trigger(Vector3.zero, held, turret);
+            // Simulate 1000 RPM sustained fire (every 0.06 s) and sample push while actively firing
+            float minPush = float.MaxValue, maxPush = float.MinValue;
+            for (int shot = 1; shot <= 12; shot++)
+            {
+                now = shot * 0.06f;
+                waves.Trigger(Vector3.zero, held, turret);
+                if (now >= 0.42f)
+                {
+                    for (int sub = 0; sub < 6; sub++)
+                    {
+                        float p = waves.Push(0, blade, now + sub * 0.01f);
+                        if (p < minPush) minPush = p;
+                        if (p > maxPush) maxPush = p;
+                    }
+                }
+            }
+            Vector4[] pulses = Shader.GetGlobalVectorArray(GrassShockwaves.PulsesId);
+            Assert.That(pulses[0].x, Is.EqualTo(0.72f).Within(1e-4f), "last pulse time uploaded");
+            Assert.That(maxPush, Is.GreaterThan(1.15f), "sustained fire visibly over-bends past held 1.0");
+            Assert.That(minPush, Is.LessThan(0.85f), "sustained fire visibly rebounds between beats");
+
+            // Once firing stops (> 0.15 s after lastPulseTime), ripple fades back quickly
+            float settledHold = waves.Push(0, blade, 0.72f + 0.18f);
+            Assert.That(settledHold, Is.EqualTo(1f).Within(0.02f), "fades back to steady hold quickly after shots stop");
         }
     }
 }

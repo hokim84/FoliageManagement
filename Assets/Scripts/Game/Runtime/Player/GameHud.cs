@@ -50,7 +50,8 @@ namespace PWTA.Game
             text.AppendLine("Mouse: facing · WASD/arrows move (camera-relative), Shift run");
             text.AppendLine("Left click (hold): shoot at the cursor · Ctrl+left click: grid A* route · Right drag: orbit · Wheel: zoom");
             string mode = tools != null ? tools.GridMode.ToString() : "-";
-            text.AppendLine($"Space roll · R reload · Backspace reset · G grid overlay ({mode}, Shift+G next) · Esc cancel route · H hide");
+            text.AppendLine($"1 Combat · 2 Farming (Q/E seeds, LMB act, X/Shift+LMB pull) · Space roll · R reload");
+            text.AppendLine($"Backspace reset · G grid overlay ({mode}, Shift+G next) · Esc cancel route · H hide");
             text.AppendLine("Middle click / F: shock wave on foliage · walk up to a low wall to take cover");
             Vector3 p = player.transform.position;
             text.AppendLine($"Position {p.x:0.0}, {p.y:0.00}, {p.z:0.0}   Speed {Mathf.Abs(player.Speed):0.0} m/s");
@@ -64,6 +65,9 @@ namespace PWTA.Game
                     + $"hits {world.Projectiles.Hits}, kills {world.Monsters.Kills}"
                     + (!Targets.IsGone(aimed) ? $" · aiming at {aimed.Body.name} ({aimed.Health:0.#}/{aimed.MaxHealth:0.#})" : ""));
                 text.AppendLine(ItemSummary(world.Items, player.Collector));
+                if (world.Farm != null)
+                    text.AppendLine($"Mode: {player.Mode} · Farm: {world.Farm.TileCount} plots, {world.Farm.PlantedCount} planted, "
+                        + $"{world.Farm.MatureCount} mature, {world.Farm.HarvestedCount} harvested");
             }
             Gun gun = player.Gun;
             GunDefinition held = gun.Definition;

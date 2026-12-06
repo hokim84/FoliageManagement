@@ -19,8 +19,8 @@ namespace PWTA.MapTool
         [Min(0)] public float clearanceMargin = 0.1f;
         [Tooltip("Occupant kinds this mover cannot pass. Occupants no taller than Max Step never block (they are stepped over).")]
         public MapNavKind blockedBy = MapNavKind.Tree | MapNavKind.Rock | MapNavKind.Building | MapNavKind.Prop | MapNavKind.Manual;
-        [Tooltip("Cost multiplier per surface, in MapNavSurface order (Ground, Road, Mud, Rock, Sand, ShallowWater, DeepWater). 0 = cannot enter.")]
-        public float[] surfaceCosts = { 1f, 0.8f, 1.6f, 1.2f, 1.2f, 3f, 0f };
+        [Tooltip("Cost multiplier per surface, in MapNavSurface order (Ground, Road, Mud, Rock, Sand, ShallowWater, DeepWater, Farmland). 0 = cannot enter.")]
+        public float[] surfaceCosts = { 1f, 0.8f, 1.6f, 1.2f, 1.2f, 3f, 0f, 1f };
         [Tooltip("Extra cost for dense ground cover (grass, ferns) at full density.")]
         [Min(0)] public float coverCost = 0.3f;
         public bool diagonal = true;
@@ -34,7 +34,7 @@ namespace PWTA.MapTool
             maxSlope = 25,
             maxStep = 0.25f,
             blockedBy = MapNavKind.All,
-            surfaceCosts = new[] { 1f, 0.6f, 2.5f, 1.5f, 1.5f, 0f, 0f },
+            surfaceCosts = new[] { 1f, 0.6f, 2.5f, 1.5f, 1.5f, 0f, 0f, 1.4f },
             coverCost = 0.1f
         };
 

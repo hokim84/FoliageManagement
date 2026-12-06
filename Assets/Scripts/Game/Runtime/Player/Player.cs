@@ -32,7 +32,8 @@ namespace PWTA.Game
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayerBody), typeof(GameHud), typeof(PlayerDebugTools))]
-    [RequireComponent(typeof(GunSights), typeof(Crosshair))]
+    [RequireComponent(typeof(GunSights), typeof(Crosshair), typeof(PlayerFarming))]
+    [RequireComponent(typeof(FarmHud))]
     public sealed class Player : GameEntity, IGunHolder
     {
         /// <summary>The navigation profile the character moves with (the map's first profile when it has none by this name).</summary>
@@ -52,6 +53,15 @@ namespace PWTA.Game
         [SerializeField] private CoverSettings coverSettings = new CoverSettings();
         [Header("Aim sway (the crosshair shakes; shots go where it is)")]
         [SerializeField] private AimSwaySettings aimSway = new AimSwaySettings();
+        [Header("Melee Kick (auto-triggered when an enemy gets close)")]
+        [SerializeField, Min(0f), Tooltip("Meters; automatically performs a synchronized kick when an enemy enters this range.")]
+        private float kickRange = 1.9f;
+        [SerializeField, Min(0f)] private float kickDamage = 2f;
+        [SerializeField, Min(0f)] private float kickKnockbackForce = 12.5f;
+        [SerializeField, Min(0f)] private float kickKnockbackStun = 0.45f;
+        [SerializeField, Min(0f)] private float kickKnockbackLift = 0.4f;
+        [SerializeField, Min(0f)] private float kickImpactDelay = 0.5f;
+        [SerializeField, Min(0.1f)] private float kickCooldown = 1.55f;
 
         // Degrees per second the body turns: to the cursor, along a route, and to where it walks without a cursor.
         private const float AimTurnRate = 1440, RouteTurnRate = 720, WalkTurnRate = 720;
@@ -61,6 +71,8 @@ namespace PWTA.Game
 
         private PlayerBody look;
         private GameHud hud;
+        private FarmHud farmHud;
+        private PlayerFarming farming;
         private PlayerDebugTools tools;
         private GunSights sights;
         private IPlayerCommandHandler[] handlers;
@@ -74,12 +86,21 @@ namespace PWTA.Game
         private PlayerCover cover;
         private AimSway sway;
         private PlayerProjectileTarget hitbox;
+        private PlayerMode mode = PlayerMode.Combat;
 
         private Vector3 spawn;
         // The world was made by this player (none in the scene), so it goes when the player does.
         private bool ownsWorld;
         private ItemCollector collector;
         private PlayerWeapon loadout;
+        private float kickCooldownRemaining, kickImpactTimer, kickActionLockTimer;
+        private Vector3 kickDirection = Vector3.forward;
+        private Monster kickLockedTarget;
+
+        /// <summary>True while a melee kick animation is playing and all other player actions are locked.</summary>
+        public bool Kicking => kickActionLockTimer > 0f || kickImpactTimer > 0f || (look != null && look.IsKicking);
+        /// <summary>Total melee kicks started (for tests and telemetry).</summary>
+        public int Kicks { get; private set; }
 
         public override Team Team => Team.Player;
         public override Vector3 Center =>
@@ -94,6 +115,10 @@ namespace PWTA.Game
         public RouteFollower Route => route;
         public PlayerAim Aim => aim;
         public StatusLine Status => status;
+        /// <summary>Active interaction mode: Combat (1) or Farming (2).</summary>
+        public PlayerMode Mode => mode;
+        /// <summary>The player's farming controller (null before Awake).</summary>
+        public PlayerFarming Farming => farming;
         /// <summary>Whether the body is in cover behind a low wall, crouched or up to shoot (null before Awake).</summary>
         public PlayerCover Cover => cover;
         /// <summary>Ground speed over the last frame (m/s).</summary>
@@ -140,6 +165,8 @@ namespace PWTA.Game
         {
             look = Ensure<PlayerBody>();
             hud = Ensure<GameHud>();
+            farmHud = Ensure<FarmHud>();
+            farming = Ensure<PlayerFarming>();
             tools = Ensure<PlayerDebugTools>();
             sights = Ensure<GunSights>();
             handlers = GetComponents<IPlayerCommandHandler>();
@@ -167,6 +194,7 @@ namespace PWTA.Game
             look.Build(movement);
             rootStride = look.Stride as RootMotionStride;
             Loadout.Show(look);
+            look.SetWeaponVisible(mode == PlayerMode.Combat);
             JoinWorld();
             hitbox = PlayerProjectileTarget.AddTo(this);
             view = GameCamera.Follow(transform, Heading, World.Ground);
@@ -222,9 +250,32 @@ namespace PWTA.Game
         /// <summary>Points the aim at a world point, as the cursor would (for tests and automation).</summary>
         public void AimAt(Vector3 world) => aim.AimAt(world, transform.position);
 
+        /// <summary>Switches between Combat (1) and Farming (2) modes.</summary>
+        public void SetMode(PlayerMode newMode)
+        {
+            if (mode == newMode)
+                return;
+            mode = newMode;
+            look?.SetWeaponVisible(mode == PlayerMode.Combat);
+            if (mode == PlayerMode.Farming)
+            {
+                cover?.Leave();
+                ShowCover();
+                status.Show("Farming mode (2): click tiles to Plant / Water / Harvest · Q/E seeds", 2.5f);
+            }
+            else
+            {
+                farming?.CancelAll(look);
+                status.Show("Combat mode (1)", 1.5f);
+            }
+        }
+
         // ---------- Each frame ----------
 
-        private void Update() => Step(PlayerInput.Read(hud.Covers), Mathf.Min(Time.deltaTime, 0.1f));
+        private void Update() => Step(PlayerInput.Read(CoversHud), Mathf.Min(Time.deltaTime, 0.1f));
+
+        private bool CoversHud(Vector2 screen) =>
+            (hud != null && hud.Covers(screen)) || (farmHud != null && farmHud.Covers(screen));
 
         private void LateUpdate() => sights.Refresh(SightState());
 
@@ -235,8 +286,21 @@ namespace PWTA.Game
             Loadout.Tick(dt);
             route.ReplanIfBlocked(transform.position);
             if (commands.reset) ResetToSpawn();
-            if (commands.reload) Gun.StartReload();
-            if (commands.cancelRoute) route.Clear();
+
+            TickKick(dt);
+            bool rolling = rootStride?.Rolling == true;
+            bool actingFarm = farming != null && farming.IsPerformingAction;
+            if (!Kicking && mode == PlayerMode.Combat && !rolling && !actingFarm)
+                TryAutoKick();
+
+            bool kicking = Kicking;
+            if (!kicking)
+            {
+                if (commands.selectCombat) SetMode(PlayerMode.Combat);
+                if (commands.selectFarming) SetMode(PlayerMode.Farming);
+                if (commands.reload && mode == PlayerMode.Combat) Gun.StartReload();
+                if (commands.cancelRoute) route.Clear();
+            }
 
             // Clicks (routes, shock waves) go where the cursor is; the gun aims at the shaken point.
             sway.Tick(dt, Speed / Mathf.Max(0.1f, runSpeed * Gun.MoveSpeedFactor), cover.InCover);
@@ -248,31 +312,56 @@ namespace PWTA.Game
                 cursorRay = camera.ScreenPointToRay(commands.cursor.Value);
                 aimRay = camera.ScreenPointToRay(AimScreen.Value);
             }
-            foreach (var handler in handlers)
-                handler.Handle(commands, cursorRay);
+            if (!kicking)
+            {
+                foreach (var handler in handlers)
+                    handler.Handle(commands, cursorRay);
+            }
             aim.Update(aimRay, transform.position, Gun.Projectile.Range);
-            if (commands.roll && motor.HasGrid && rootStride?.TryRoll() == true)
+            if (!kicking && commands.roll && motor.HasGrid && rootStride?.TryRoll() == true)
             {
                 route.Clear();
                 if (commands.move != Vector2.zero)
                     movement.Turn(Yaw(MoveDirection(commands.move)), 180);
             }
-            bool rolling = rootStride?.Rolling == true;
-            bool routing = !rolling && commands.routeToCursor && cursorRay.HasValue;
+            rolling = rootStride?.Rolling == true;
+            bool routing = !kicking && !rolling && commands.routeToCursor && cursorRay.HasValue;
             if (routing)
                 RouteTo(cursorRay.Value);
 
+            if (!kicking)
+                farming?.Tick(dt, look);
+            actingFarm = farming != null && farming.IsPerformingAction;
+
             Vector3 wish = Vector3.zero;
-            if (motor.HasGrid)
+            if (kicking)
+            {
+                movement.Turn(Yaw(kickDirection), AimTurnRate * dt);
+            }
+            else if (actingFarm)
+            {
+                Vector3 toTile = farming.ActiveTileCenter - transform.position;
+                toTile.y = 0f;
+                if (toTile.sqrMagnitude > 1e-4f)
+                    movement.Turn(Yaw(toTile), AimTurnRate * dt);
+            }
+            else if (motor.HasGrid)
             {
                 if (commands.move != Vector2.zero)
                     route.Clear();
                 wish = route.Active ? FollowRoute(commands.run, dt) : Walk(commands.move, commands.run, dt, rolling);
             }
-            // Cover decides how the body moves and whether it is up to shoot over the wall.
-            bool trigger = !rolling && !routing && commands.fire;
-            TakeCover(wish, trigger, rolling, dt);
-            Vector3 intended = cover.Steer(wish);
+            // Cover and shooting are active only in Combat mode and while not kicking.
+            bool combatMode = mode == PlayerMode.Combat;
+            bool trigger = combatMode && !kicking && !rolling && !routing && commands.fire;
+            if (combatMode && !kicking)
+                TakeCover(wish, trigger, rolling, dt);
+            else if (!combatMode)
+            {
+                cover.Leave();
+                ShowCover();
+            }
+            Vector3 intended = combatMode && !kicking ? cover.Steer(wish) : wish;
             if (trigger)
                 Shoot(); // the gun keeps its own rate of fire; in cover the first shot waits until the body is up
 
@@ -285,8 +374,8 @@ namespace PWTA.Game
                 movement.Settle();
             }
             tools.Refresh();
-            look.AimArms(!rolling && aim.HasAim && World != null ? aim.Point - Muzzle() : (Vector3?)null, Gun.Reloading,
-                raised: cover.InCover && !cover.Crouched);
+            look.AimArms(combatMode && !kicking && !rolling && aim.HasAim && World != null ? aim.Point - Muzzle() : (Vector3?)null,
+                combatMode && !kicking && Gun.Reloading, raised: combatMode && !kicking && cover.InCover && !cover.Crouched);
         }
 
         // Read the height after the rifle has followed the animated hands, keeping the guide on the player's centreline.
@@ -296,11 +385,11 @@ namespace PWTA.Game
             Vector3 guideOrigin = new Vector3(feet.x, Muzzle().y, feet.z);
             return new GunSightState
             {
-                HasAim = aim.HasAim && World != null,
+                HasAim = mode == PlayerMode.Combat && aim.HasAim && World != null,
                 GuideOrigin = guideOrigin,
                 AimPoint = aim.Point,
                 OnTarget = aim.Target != null,
-                Reloading = Gun.Reloading,
+                Reloading = mode == PlayerMode.Combat && Gun.Reloading,
                 ReloadProgress = Gun.ReloadProgress,
                 Feet = feet,
                 RingStartYaw = view != null ? view.Yaw : Heading,
@@ -324,7 +413,9 @@ namespace PWTA.Game
 
         private void ShowCover()
         {
-            look.Crouch(cover.Crouched);
+            if (cover == null)
+                return;
+            look?.Crouch(cover.Crouched);
             hitbox?.Crouch(cover.Crouched);
         }
 
@@ -387,21 +478,110 @@ namespace PWTA.Game
         }
 
         /// <summary>
-        /// Pulls the trigger once toward the aim point (straight ahead without one). False while the gun cools down or
-        /// reloads (an empty magazine starts the reload), while the body is still standing up in cover, or before the player
-        /// has joined a world.
+        /// Pulls the trigger once toward the aim point (straight ahead without one). False while kicking, while the gun
+        /// cools down or reloads (an empty magazine starts the reload), while the body is still standing up in cover,
+        /// or before the player has joined a world.
         /// </summary>
         public bool Shoot()
         {
-            if (World == null || rootStride?.Rolling == true || !cover.ReadyToFire)
+            if (mode != PlayerMode.Combat || World == null || Kicking || rootStride?.Rolling == true || (cover != null && !cover.ReadyToFire))
                 return false;
             Vector3 muzzle = Muzzle();
             if (!Gun.TryFire(World, muzzle, aim.HasAim ? aim.Point - muzzle : Quaternion.Euler(0, Heading, 0) * Vector3.forward))
                 return false;
-            look.Fired();
+            look?.Fired();
             Loadout.Fired();
-            sway.Kick(Gun.Definition.AimKick, cover.InCover, ScreenAimLine(muzzle));
+            sway?.Kick(Gun.Definition.AimKick, cover != null && cover.InCover, ScreenAimLine(muzzle));
             return true;
+        }
+
+        internal void TickKick(float dt)
+        {
+            if (kickCooldownRemaining > 0f)
+                kickCooldownRemaining = Mathf.Max(0f, kickCooldownRemaining - dt);
+            if (kickActionLockTimer > 0f)
+                kickActionLockTimer = Mathf.Max(0f, kickActionLockTimer - dt);
+            if (kickImpactTimer > 0f)
+            {
+                kickImpactTimer -= dt;
+                if (kickImpactTimer <= 0f)
+                {
+                    kickImpactTimer = 0f;
+                    ResolveKickImpact();
+                }
+            }
+        }
+
+        internal bool TryAutoKick()
+        {
+            if (mode != PlayerMode.Combat || World == null || Kicking || kickCooldownRemaining > 0f || kickRange <= 0f || World.Monsters == null)
+                return false;
+            Monster target = World.Monsters.Nearest(transform.position, kickRange);
+            if (target == null)
+                return false;
+
+            Vector3 toTarget = target.transform.position - transform.position;
+            toTarget.y = 0f;
+            kickDirection = toTarget.sqrMagnitude > 1e-4f
+                ? toTarget.normalized
+                : Quaternion.Euler(0, Heading, 0) * Vector3.forward;
+
+            route?.Clear();
+            movement?.Turn(Yaw(kickDirection), 180f);
+            if (cover != null && cover.InCover)
+            {
+                cover.Leave();
+                ShowCover();
+            }
+            float duration = look != null ? look.PlayKick() : 1.3f;
+            Kicks++;
+            kickLockedTarget = target;
+            if (kickImpactDelay > 0f)
+                target.LockAction(kickImpactDelay + 0.05f);
+            kickActionLockTimer = Mathf.Max(duration, kickImpactDelay + 0.1f);
+            kickCooldownRemaining = Mathf.Max(kickCooldown, kickActionLockTimer + 0.25f);
+            if (kickImpactDelay > 0f)
+                kickImpactTimer = kickImpactDelay;
+            else
+                ResolveKickImpact();
+            return true;
+        }
+
+        private void ResolveKickImpact()
+        {
+            Monster locked = kickLockedTarget;
+            kickLockedTarget = null;
+            if (World == null || World.Monsters == null)
+                return;
+            float hitRadius = kickRange + 0.65f;
+            float hitRadiusSq = hitRadius * hitRadius;
+            float pointBlankSq = 1.2f * 1.2f;
+            bool hitAny = false;
+            var all = World.Monsters.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                Monster monster = all[i];
+                if (monster == null || !monster.Alive)
+                    continue;
+                Vector3 toMonster = monster.transform.position - transform.position;
+                toMonster.y = 0f;
+                float sqrDist = toMonster.sqrMagnitude;
+                bool isLockedTarget = monster == locked;
+                if (!isLockedTarget && sqrDist > hitRadiusSq)
+                    continue;
+                Vector3 dir = sqrDist > 1e-4f ? toMonster / Mathf.Sqrt(sqrDist) : kickDirection;
+                if (!isLockedTarget && sqrDist > pointBlankSq && Vector3.Dot(dir, kickDirection) < 0.25f)
+                    continue;
+                Vector3 hitPoint = monster.Center;
+                if (kickDamage > 0f)
+                    monster.TakeDamage(new DamageInfo(kickDamage, Team, dir, hitPoint, transform.position, transform));
+                if (monster.Alive && kickKnockbackForce > 0f)
+                    monster.Knockback(dir, kickKnockbackForce, kickKnockbackStun, kickKnockbackLift);
+                World.Effects?.ImpactSpark(hitPoint, 0.65f);
+                hitAny = true;
+            }
+            if (hitAny)
+                World.Effects?.ImpactWave(transform.position + kickDirection * 0.9f, 0.8f);
         }
 
         // The screen direction from the muzzle to the cursor: the shot's kick goes across it.

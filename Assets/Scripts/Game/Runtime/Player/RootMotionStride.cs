@@ -50,8 +50,8 @@ namespace PWTA.Game
             (animator.GetCurrentAnimatorStateInfo(layer).shortNameHash == state ||
              (animator.IsInTransition(layer) && animator.GetNextAnimatorStateInfo(layer).shortNameHash == state));
 
-        // The clips make the steps (see OnAnimatorMove); this only keeps the way the body wants to go.
-        public void Step(Vector3 intendedVelocity, float dt) => aim.Want(intendedVelocity);
+        // The clips make the steps (see OnAnimatorMove); this only keeps the way and speed the body wants to go.
+        public void Step(Vector3 intendedVelocity, float dt) => aim.Want(intendedVelocity, dt);
 
         private void OnAnimatorMove()
         {
@@ -62,34 +62,71 @@ namespace PWTA.Game
                 rollRequested = false;
                 animator.ResetTrigger(Roll);
             }
-            Vector3 delta = aim.Steer(animator.deltaPosition);
+            bool useClipSpeed = Rolling || IsPlaying(Death);
+            Vector3 delta = aim.Steer(animator.deltaPosition, matchIntendedSpeed: !useClipSpeed);
             if (delta.sqrMagnitude > 1e-12f)
                 traveler.Travel(delta);
         }
     }
 
     /// <summary>
-    /// Root motion's pace, the body's way: a step goes as far as the clips travelled on the ground, toward where the body
-    /// wants to go. The rifle clips have no side or back walks, so the blend tree mixes the forward walk into a slow
-    /// strafe and the clips' own direction strays up to 18°; the steering keeps the body on its course while the feet
-    /// keep the clips' pace. Standing (nothing wanted), a step is the clips' own run-out.
+    /// Root motion's direction and speed control: while moving normally, normalizes ground step length to the intended
+    /// velocity so every direction (including left/right diagonals) travels at the exact same speed regardless of
+    /// blend-tree root-motion asymmetry. During rolls, death, or stop run-out, falls back to the clip's own root motion.
     /// </summary>
     public sealed class RootMotionAim
     {
         private Vector3 direction;
+        private float wantedStep;
+        private bool hasWantedStep;
 
         /// <summary>The body wants to move at <paramref name="velocity"/> (only its direction on the ground counts).</summary>
         public void Want(Vector3 velocity)
         {
             velocity.y = 0;
             direction = velocity.sqrMagnitude > 1e-6f ? velocity.normalized : Vector3.zero;
+            wantedStep = 0;
+            hasWantedStep = false;
         }
 
-        /// <summary>The ground step for the clips' <paramref name="rootMotion"/>.</summary>
-        public Vector3 Steer(Vector3 rootMotion)
+        /// <summary>The body wants to move at <paramref name="velocity"/> over <paramref name="dt"/> seconds on the ground.</summary>
+        public void Want(Vector3 velocity, float dt)
+        {
+            velocity.y = 0;
+            float speed = velocity.magnitude;
+            if (speed > 1e-3f)
+            {
+                direction = velocity / speed;
+                wantedStep = speed * Mathf.Max(0, dt);
+                hasWantedStep = dt > 0;
+            }
+            else
+            {
+                direction = Vector3.zero;
+                wantedStep = 0;
+                hasWantedStep = false;
+            }
+        }
+
+        /// <summary>The ground step for the clips' <paramref name="rootMotion"/> at the clips' own pace.</summary>
+        public Vector3 Steer(Vector3 rootMotion) => Steer(rootMotion, matchIntendedSpeed: false);
+
+        /// <summary>
+        /// The ground step for <paramref name="rootMotion"/>. When <paramref name="matchIntendedSpeed"/> is true and an
+        /// intended speed was provided via <see cref="Want(Vector3, float)"/>, the step length matches that intended speed
+        /// so diagonal movement is perfectly symmetric across left and right.
+        /// </summary>
+        public Vector3 Steer(Vector3 rootMotion, bool matchIntendedSpeed)
         {
             rootMotion.y = 0;
-            return direction == Vector3.zero ? rootMotion : direction * rootMotion.magnitude;
+            if (direction == Vector3.zero)
+                return rootMotion;
+            if (matchIntendedSpeed && hasWantedStep)
+            {
+                hasWantedStep = false;
+                return direction * wantedStep;
+            }
+            return direction * rootMotion.magnitude;
         }
     }
 }

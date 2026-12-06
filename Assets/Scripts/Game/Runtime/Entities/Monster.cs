@@ -30,7 +30,10 @@ namespace PWTA.Game
         private Vector3 fleeFrom;
         private float fleeUntil;
         private Vector3 knockback;
+        private float knockbackStunUntil, actionLockUntil, knockbackLift, knockbackLiftVel, knockbackTilt;
+        private Vector3 knockbackAxis = Vector3.right;
         private float flash, punch, spin, bobPhase;
+        private const float KnockbackGravity = 22f;
 
         /// <summary>Hit points; rounds that passed through another enemy deal less than a whole point.</summary>
         public float Health { get; private set; }
@@ -38,6 +41,12 @@ namespace PWTA.Game
         public bool Alive => Health > 0;
         /// <summary>True while it runs from a shot.</summary>
         public bool Fleeing => World != null && World.Now < fleeUntil;
+        /// <summary>True while movement and attacks are locked (e.g., during a synchronized melee kick wind-up).</summary>
+        public bool IsActionLocked => Alive && World != null && World.Now < actionLockUntil;
+        /// <summary>True while being pushed or stunned by <see cref="Knockback"/>.</summary>
+        public bool IsKnockedBack => Alive && ((World != null && World.Now < knockbackStunUntil) || knockback.sqrMagnitude > 0.25f || knockbackLift > 0.005f);
+        /// <summary>Current horizontal knockback velocity (m/s).</summary>
+        public Vector3 KnockbackVelocity => knockback;
         /// <summary>The shape that carries the collider bullets hit.</summary>
         public Transform Shape => shape;
         public override Vector3 Center => behavior != null ? behavior.Center : shape != null ? shape.position : transform.position;
@@ -124,12 +133,22 @@ namespace PWTA.Game
             waitUntil = 0;
             fleeUntil = 0;
             knockback = Vector3.zero;
+            knockbackStunUntil = 0;
+            actionLockUntil = 0;
+            knockbackLift = knockbackLiftVel = knockbackTilt = 0;
             Velocity = Vector3.zero;
             flash = punch = 0;
             gameObject.SetActive(true);
             Place(transform.position);
             if (behavior != null)
+            {
+                if (shape != null)
+                {
+                    shape.localPosition = Vector3.zero;
+                    shape.localRotation = Quaternion.identity;
+                }
                 behavior.Revive();
+            }
             else
                 UpdateLook();
             UpdateNavigationMarker();
@@ -159,6 +178,45 @@ namespace PWTA.Game
             }
         }
 
+        /// <summary>
+        /// Locks the monster's movement and actions for <paramref name="seconds"/> so synchronized animations (such as a
+        /// melee kick wind-up) land cleanly before knockback triggers.
+        /// </summary>
+        public void LockAction(float seconds)
+        {
+            if (!Alive || World == null || seconds <= 0f)
+                return;
+            actionLockUntil = Mathf.Max(actionLockUntil, World.Now + seconds);
+            hasTarget = false;
+        }
+
+        /// <summary>
+        /// Knocks the monster back along <paramref name="direction"/> (ground plane) with initial speed
+        /// <paramref name="force"/>, brief stun (<paramref name="stunSeconds"/>), and a visual arc lift
+        /// (<paramref name="lift"/>). Reusable from melee kicks, explosions, or any knockback source.
+        /// </summary>
+        public void Knockback(Vector3 direction, float force, float stunSeconds = 0.35f, float lift = 0.35f)
+        {
+            if (!Alive || force <= 0f)
+                return;
+            Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+            if (flat.sqrMagnitude <= 1e-6f)
+                return;
+            Vector3 dir = flat.normalized;
+            knockback = Vector3.ClampMagnitude(knockback + dir * force, Mathf.Max(force, 20f));
+            if (World != null && stunSeconds > 0f)
+                knockbackStunUntil = Mathf.Max(knockbackStunUntil, World.Now + stunSeconds);
+            if (lift > 0f)
+                knockbackLiftVel = Mathf.Max(knockbackLiftVel, Mathf.Sqrt(2f * KnockbackGravity * lift));
+            Vector3 axis = Vector3.Cross(Vector3.up, dir);
+            if (axis.sqrMagnitude > 1e-6f)
+                knockbackAxis = axis.normalized;
+            knockbackTilt = Mathf.Clamp(knockbackTilt + Mathf.Min(28f, force * 2f), 0f, 32f);
+            flash = 1f;
+            punch = 1f;
+            hasTarget = false;
+        }
+
         /// <summary>Runs away from a point for a while (a shot that hit it or landed close by).</summary>
         public void Startle(Vector3 from, float seconds = 1.5f)
         {
@@ -186,42 +244,65 @@ namespace PWTA.Game
                     position = next;
                 else
                     knockback = Vector3.zero;
-                knockback *= Mathf.Exp(-6 * dt);
+                knockback *= Mathf.Exp(-5.5f * dt);
             }
+            else
+                knockback = Vector3.zero;
+
+            if (knockbackLift > 0f || knockbackLiftVel > 0f)
+            {
+                knockbackLift += knockbackLiftVel * dt;
+                knockbackLiftVel -= KnockbackGravity * dt;
+                if (knockbackLift <= 0f)
+                {
+                    knockbackLift = 0f;
+                    knockbackLiftVel = 0f;
+                }
+            }
+            if (knockbackTilt > 0f)
+                knockbackTilt = Mathf.MoveTowards(knockbackTilt, 0f, dt * 85f);
+
+            bool stunned = now < knockbackStunUntil || now < actionLockUntil;
 
             if (behavior != null)
             {
                 Place(position);
-                behavior.Move(dt);
+                if (!stunned)
+                    behavior.Move(dt);
                 Place(transform.position);
+                ApplyBehaviorKnockbackVisual();
                 Velocity = dt > 0 ? (transform.position - before) / dt : Vector3.zero;
                 UpdateNavigationMarker();
-                behavior.Act(dt);
+                if (!stunned)
+                    behavior.Act(dt);
                 return;
             }
 
             bool fleeing = now < fleeUntil;
-            if (!hasTarget && (fleeing || now >= waitUntil))
-                hasTarget = PickTarget(position, fleeing, out target);
-            if (hasTarget)
+            if (!stunned)
             {
-                var flat = new Vector3(target.x - position.x, 0, target.z - position.z);
-                float distance = flat.magnitude;
-                float step = (fleeing ? Definition.FleeSpeed : Definition.WanderSpeed) * dt;
-                if (distance <= step || distance < 0.05f)
+                if (!hasTarget && (fleeing || now >= waitUntil))
+                    hasTarget = PickTarget(position, fleeing, out target);
+                if (hasTarget)
                 {
-                    position = new Vector3(target.x, position.y, target.z);
-                    hasTarget = false;
-                    waitUntil = now + (fleeing ? 0 : Random.Range(0.4f, 2f));
-                }
-                else
-                {
-                    Vector3 next = position + flat / distance * step;
-                    if (ground.CanMove(position, next))
-                        position = next;
-                    else
+                    var flat = new Vector3(target.x - position.x, 0, target.z - position.z);
+                    float distance = flat.magnitude;
+                    float step = (fleeing ? Definition.FleeSpeed : Definition.WanderSpeed) * dt;
+                    if (distance <= step || distance < 0.05f)
+                    {
+                        position = new Vector3(target.x, position.y, target.z);
                         hasTarget = false;
-                    spin = Mathf.MoveTowardsAngle(spin, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, 360 * dt);
+                        waitUntil = now + (fleeing ? 0 : Random.Range(0.4f, 2f));
+                    }
+                    else
+                    {
+                        Vector3 next = position + flat / distance * step;
+                        if (ground.CanMove(position, next))
+                            position = next;
+                        else
+                            hasTarget = false;
+                        spin = Mathf.MoveTowardsAngle(spin, Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg, 360 * dt);
+                    }
                 }
             }
             Place(position);
@@ -231,6 +312,22 @@ namespace PWTA.Game
             bobPhase += dt * (fleeing ? 14 : 6);
             UpdateLook();
             UpdateNavigationMarker();
+        }
+
+        private void ApplyBehaviorKnockbackVisual()
+        {
+            if (shape == null)
+                return;
+            shape.localPosition = new Vector3(0f, knockbackLift, 0f);
+            if (knockbackTilt > 0.05f)
+            {
+                Vector3 localAxis = transform.InverseTransformDirection(knockbackAxis);
+                shape.localRotation = localAxis.sqrMagnitude > 1e-6f
+                    ? Quaternion.AngleAxis(knockbackTilt, localAxis.normalized)
+                    : Quaternion.identity;
+            }
+            else
+                shape.localRotation = Quaternion.identity;
         }
 
         // Wander: a random open point 3–8 m away in a straight line. Flee: away from the threat, turning aside if blocked.
@@ -260,9 +357,18 @@ namespace PWTA.Game
         {
             if (shape == null)
                 return;
-            float bob = Mathf.Abs(Mathf.Sin(bobPhase)) * 0.12f;
-            shape.localPosition = new Vector3(0, halfHeight + bob, 0);
-            shape.localRotation = Quaternion.Euler(0, spin, 0);
+            float bob = knockbackLift > 0.005f ? 0f : Mathf.Abs(Mathf.Sin(bobPhase)) * 0.12f;
+            shape.localPosition = new Vector3(0, halfHeight + bob + knockbackLift, 0);
+            Quaternion yawRot = Quaternion.Euler(0, spin, 0);
+            if (knockbackTilt > 0.05f)
+            {
+                Vector3 localAxis = transform.InverseTransformDirection(knockbackAxis);
+                shape.localRotation = (localAxis.sqrMagnitude > 1e-6f
+                    ? Quaternion.AngleAxis(knockbackTilt, localAxis.normalized)
+                    : Quaternion.identity) * yawRot;
+            }
+            else
+                shape.localRotation = yawRot;
             // Squash on impact: wider and flatter, springing back.
             float squash = punch * Mathf.Cos(punch * 12) * 0.3f;
             shape.localScale = Vector3.Scale(baseScale, new Vector3(1 + squash, 1 - squash, 1 + squash));

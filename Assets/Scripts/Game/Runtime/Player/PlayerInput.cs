@@ -26,6 +26,13 @@ namespace PWTA.Game
         public Vector2? cursor;
         /// <summary>Plan a route to where the cursor points (Ctrl+click).</summary>
         public bool routeToCursor;
+        // Mode switching and farming.
+        public bool selectCombat, selectFarming;
+        public bool prevCrop, nextCrop;
+        /// <summary>Left click pressed (without Ctrl/Shift): context farming action in Farming mode.</summary>
+        public bool farmPrimary;
+        /// <summary>Shift+left click or X key: pull/uproot crop or clear tilled tile in Farming mode.</summary>
+        public bool farmSecondary;
         // Debug tools.
         public bool shockwaveAtCursor, toggleGrid, cycleGridMode, toggleHud;
     }
@@ -40,16 +47,22 @@ namespace PWTA.Game
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
             bool ctrl = false;
+            bool shift = false;
             if (keyboard != null)
             {
                 commands.reload = keyboard.rKey.wasPressedThisFrame;
                 commands.roll = keyboard.spaceKey.wasPressedThisFrame;
                 commands.reset = keyboard.backspaceKey.wasPressedThisFrame;
-                bool shift = keyboard.shiftKey.isPressed;
+                shift = keyboard.shiftKey.isPressed;
                 commands.toggleGrid = keyboard.gKey.wasPressedThisFrame && !shift;
                 commands.cycleGridMode = keyboard.gKey.wasPressedThisFrame && shift;
                 commands.toggleHud = keyboard.hKey.wasPressedThisFrame;
                 commands.cancelRoute = keyboard.escapeKey.wasPressedThisFrame;
+                commands.selectCombat = keyboard.digit1Key.wasPressedThisFrame;
+                commands.selectFarming = keyboard.digit2Key.wasPressedThisFrame;
+                commands.prevCrop = keyboard.qKey.wasPressedThisFrame;
+                commands.nextCrop = keyboard.eKey.wasPressedThisFrame;
+                commands.farmSecondary = keyboard.xKey.wasPressedThisFrame;
                 commands.move.x = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0);
                 commands.move.y = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);
                 commands.run = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
@@ -62,8 +75,11 @@ namespace PWTA.Game
                 bool free = overHud == null || !overHud(point);
                 if (free)
                     commands.cursor = point;
-                commands.routeToCursor = free && ctrl && mouse.leftButton.wasPressedThisFrame;
+                bool leftPressed = free && mouse.leftButton.wasPressedThisFrame;
+                commands.routeToCursor = leftPressed && ctrl;
                 commands.fire = free && !ctrl && mouse.leftButton.isPressed;
+                commands.farmPrimary = leftPressed && !ctrl && !shift;
+                commands.farmSecondary |= leftPressed && !ctrl && shift;
                 commands.shockwaveAtCursor |= free && mouse.middleButton.wasPressedThisFrame;
             }
             else

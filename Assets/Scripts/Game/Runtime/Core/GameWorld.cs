@@ -70,6 +70,33 @@ namespace PWTA.Game
         public PWTA.MapTool.GrassQuality Grass => grass;
     }
 
+    /// <summary>Tile-based farming defaults. Set in the Game World prefab; empty crops uses built-in MVP defaults.</summary>
+    [Serializable]
+    public sealed class FarmSettings
+    {
+        [SerializeField, Min(0.5f), Tooltip("Width and depth of one farm tile in meters (1.5 m = 3x3 nav cells).")]
+        private float tileSize = 1.5f;
+        [SerializeField, Range(0f, 45f), Tooltip("Maximum terrain slope (degrees) allowed for farming.")]
+        private float maxSlope = 20f;
+        [SerializeField, Min(2f), Tooltip("Radius around the player (meters) where the farming tile overlay is shown.")]
+        private float overlayRadius = 9f;
+        [SerializeField, Min(0.8f), Tooltip("Maximum distance (meters) from which the player can act on a tile without walking.")]
+        private float interactReach = 2.2f;
+        [SerializeField, Tooltip("Crops available in farming mode. Empty: built-in MVP defaults (Turnip, Corn, Berry Tree).")]
+        private CropDefinition[] crops = new CropDefinition[0];
+        [SerializeField, Tooltip("Save and restore cleared tiles, removed objects, and crops between Play sessions (JSON under persistentDataPath).")]
+        private bool persistState = true;
+
+        public float TileSize { get => tileSize; internal set => tileSize = Mathf.Max(0.5f, value); }
+        public float MaxSlope { get => maxSlope; internal set => maxSlope = Mathf.Clamp(value, 0f, 45f); }
+        public float OverlayRadius => overlayRadius;
+        public float InteractReach => interactReach;
+        public IReadOnlyList<CropDefinition> Crops => crops;
+        public bool PersistState { get => persistState; internal set => persistState = value; }
+
+        internal void SetCrops(params CropDefinition[] newCrops) => crops = newCrops ?? new CropDefinition[0];
+    }
+
     /// <summary>
     /// The game running in a scene: it owns one manager per kind of object and advances them all each frame. Managers are
     /// created, initialised and ticked in this order, and shut down in reverse:
@@ -87,6 +114,7 @@ namespace PWTA.Game
         [SerializeField] private ItemSettings itemSettings = new ItemSettings();
         [SerializeField] private EffectSettings effectSettings = new EffectSettings();
         [SerializeField] private GraphicsOptions graphicsOptions = new GraphicsOptions();
+        [SerializeField] private FarmSettings farmSettings = new FarmSettings();
 
         private readonly List<GameManager> managers = new List<GameManager>();
         private WorldGround ground;
@@ -96,6 +124,7 @@ namespace PWTA.Game
         public ItemSettings ItemSettings => itemSettings;
         public EffectSettings EffectSettings => effectSettings;
         public GraphicsOptions GraphicsOptions => graphicsOptions;
+        public FarmSettings FarmSettings => farmSettings;
 
         public CharacterManager Characters { get; private set; }
         public ProjectileManager Projectiles { get; private set; }
@@ -109,6 +138,8 @@ namespace PWTA.Game
         public SpawnManager Spawns { get; private set; }
         /// <summary>Graphics options that change while playing (terrain grass quality).</summary>
         public GraphicsOptionsManager Graphics { get; private set; }
+        /// <summary>Tile-based farm plots and crops.</summary>
+        public FarmManager Farm { get; private set; }
         public IReadOnlyList<GameManager> Managers => managers;
         /// <summary>Any target died; the transform is the shooter that killed it (null for nobody in particular).</summary>
         public event Action<ITarget, Transform> Killed;
@@ -162,6 +193,7 @@ namespace PWTA.Game
             Covers = Add(new CoverManager());
             Spawns = Add(new SpawnManager());
             Graphics = Add(new GraphicsOptionsManager());
+            Farm = Add(new FarmManager());
             foreach (var manager in managers)
                 manager.Initialize();
             Monsters.Killed += OnMonsterKilled;

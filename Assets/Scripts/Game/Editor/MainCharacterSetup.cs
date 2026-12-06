@@ -34,8 +34,9 @@ namespace PWTA.Game
         private const string ModelPath = Folder + "/T-Pose.fbx";
 
         private const string IdleClip = "Rifle Idle", IdleAnchorClip = "Rifle Idle Anchor";
-        private const string RollClip = "Running Dive Roll", DeathClip = "Fall Over";
+        private const string RollClip = "Running Dive Roll", DeathClip = "Fall Over", KickClip = "Kicking";
         private const string Roll = RootMotionStride.RollState, Dead = "Dead";
+        private const string PlantTreeClip = "Plant Tree", WateringClip = "Watering", PullPlantClip = "Pull Plant";
         // Frames of the idle's start kept for the Move tree's middle (0.67 s at 30 fps, a run cycle).
         private const float IdleAnchorFrames = 20;
         // Cover: crouched behind a wall, still or walking along it. The Crouch state plays a 2D tree on the body's intended
@@ -67,9 +68,13 @@ namespace PWTA.Game
         {
             SetUpClip(RollClip, false, true, avatar);
             SetUpClip(DeathClip, false, false, avatar);
+            SetUpClip(KickClip, false, false, avatar);
             SetUpClip(CrouchIdleClip, true, false, avatar);
             SetUpClip(CrouchLeftClip, true, true, avatar);
             SetUpClip(CrouchRightClip, true, true, avatar);
+            SetUpClip(PlantTreeClip, false, false, avatar);
+            SetUpClip(WateringClip, false, false, avatar);
+            SetUpClip(PullPlantClip, false, false, avatar);
         }
 
         [MenuItem("Planting Day/Set Up Main Character Animation")]
@@ -94,6 +99,7 @@ namespace PWTA.Game
             ImportLocomotionClips(avatar);
             AddLocomotionStates(controller);
             AddCoverStates(controller);
+            AddFarmingStates(controller);
             AssetDatabase.SaveAssetIfDirty(controller);
         }
 
@@ -305,6 +311,7 @@ namespace PWTA.Game
                 back.duration = fade;
             }
             AddCoverStates(controller);
+            AddFarmingStates(controller);
             EditorUtility.SetDirty(controller);
             return controller;
         }
@@ -316,17 +323,30 @@ namespace PWTA.Game
             var move = machine.states.First(child => child.state.name == PlayerBody.MoveState).state;
             AddParameterIfMissing(controller, Roll, AnimatorControllerParameterType.Trigger);
             AddParameterIfMissing(controller, Dead, AnimatorControllerParameterType.Bool);
+            AddParameterIfMissing(controller, PlayerBody.KickParameter, AnimatorControllerParameterType.Trigger);
 
             var roll = SetMotion(machine, Roll, RollClip, new Vector3(580, 120));
             var death = SetMotion(machine, "Death", DeathClip, new Vector3(580, 240));
+            var kick = SetMotion(machine, PlayerBody.KickState, KickClip, new Vector3(580, 340));
+            kick.speed = PlayerBody.KickStateSpeed;
 
             foreach (var action in new[] { idle, move })
             {
+                var toKick = AddTransition(action, kick, PlayerBody.KickParameter, AnimatorConditionMode.If);
+                toKick.duration = 0.06f;
                 var toRoll = AddTransition(action, roll, Roll, AnimatorConditionMode.If);
                 action.transitions = action.transitions.OrderByDescending(transition => transition == toRoll).ToArray();
             }
             AddTransition(roll, move, PlayerBody.MovingParameter, AnimatorConditionMode.If, waitForClip: true);
             AddTransition(roll, idle, PlayerBody.MovingParameter, AnimatorConditionMode.IfNot, waitForClip: true);
+            // Remove any early-cancel Roll transition from Kick so the full kick animation plays out.
+            kick.transitions = kick.transitions.Where(t => t.destinationState != roll).ToArray();
+            var kickToMove = AddTransition(kick, move, PlayerBody.MovingParameter, AnimatorConditionMode.If, waitForClip: true);
+            kickToMove.exitTime = 0.92f;
+            kickToMove.duration = 0.12f;
+            var kickToIdle = AddTransition(kick, idle, PlayerBody.MovingParameter, AnimatorConditionMode.IfNot, waitForClip: true);
+            kickToIdle.exitTime = 0.92f;
+            kickToIdle.duration = 0.12f;
             if (!machine.anyStateTransitions.Any(transition => transition.destinationState == death))
             {
                 var toDeath = machine.AddAnyStateTransition(death);
@@ -371,6 +391,53 @@ namespace PWTA.Game
             AddTransition(standingHold, crouchHold, PlayerBody.CrouchParameter, AnimatorConditionMode.If).duration = 0.25f;
             AddTransition(crouchHold, standingHold, PlayerBody.CrouchParameter, AnimatorConditionMode.IfNot).duration = 0.2f;
             EditorUtility.SetDirty(controller);
+        }
+
+        // Farming: full-body in-place actions (Plant Tree, Watering, Pull Plant) on Locomotion. Triggered from Idle or Move,
+        // return to Idle/Move when finished, and can be cancelled early via CancelFarmAction.
+        private static void AddFarmingStates(AnimatorController controller)
+        {
+            AddParameterIfMissing(controller, PlayerBody.PlantTreeParameter, AnimatorControllerParameterType.Trigger);
+            AddParameterIfMissing(controller, PlayerBody.WateringParameter, AnimatorControllerParameterType.Trigger);
+            AddParameterIfMissing(controller, PlayerBody.PullPlantParameter, AnimatorControllerParameterType.Trigger);
+            AddParameterIfMissing(controller, PlayerBody.CancelFarmActionParameter, AnimatorControllerParameterType.Trigger);
+
+            var locomotion = controller.layers.First(layer => layer.name == PlayerBody.LocomotionLayer).stateMachine;
+            var idle = locomotion.states.First(child => child.state.name == PlayerBody.IdleState).state;
+            var move = locomotion.states.First(child => child.state.name == PlayerBody.MoveState).state;
+
+            var specs = new[]
+            {
+                (stateName: PlayerBody.PlantTreeState, trigger: PlayerBody.PlantTreeParameter, clip: PlantTreeClip, pos: new Vector3(580, 360)),
+                (stateName: PlayerBody.WateringState, trigger: PlayerBody.WateringParameter, clip: WateringClip, pos: new Vector3(580, 440)),
+                (stateName: PlayerBody.PullPlantState, trigger: PlayerBody.PullPlantParameter, clip: PullPlantClip, pos: new Vector3(580, 520)),
+            };
+
+            foreach (var (stateName, trigger, clip, pos) in specs)
+            {
+                AnimatorState farmState = SetMotion(locomotion, stateName, clip, pos);
+                foreach (var from in new[] { idle, move })
+                {
+                    var enter = AddTransition(from, farmState, trigger, AnimatorConditionMode.If);
+                    enter.duration = 0.12f;
+                }
+                AddTransition(farmState, move, PlayerBody.MovingParameter, AnimatorConditionMode.If, waitForClip: true);
+                AddTransition(farmState, idle, PlayerBody.MovingParameter, AnimatorConditionMode.IfNot, waitForClip: true);
+                AddCancelTransition(farmState, idle, PlayerBody.CancelFarmActionParameter);
+            }
+            EditorUtility.SetDirty(controller);
+        }
+
+        private static void AddCancelTransition(AnimatorState from, AnimatorState to, string trigger)
+        {
+            if (from.transitions.Any(t => t.destinationState == to && !t.hasExitTime
+                    && t.conditions.Any(c => c.parameter == trigger)))
+                return;
+            var cancel = from.AddTransition(to);
+            cancel.AddCondition(AnimatorConditionMode.If, 0, trigger);
+            cancel.hasExitTime = false;
+            cancel.hasFixedDuration = true;
+            cancel.duration = 0.1f;
         }
 
         // Idle Crouching in the middle, the crouch walks at their ground velocities. Kept in the controller asset and emptied,

@@ -46,6 +46,32 @@ namespace PWTA.Game
                 "stopping: the clips' own run-out, on the ground");
         }
 
+        [Test]
+        public void RootMotionNormalizedSpeedIsSymmetricAcrossLeftAndRightDiagonals()
+        {
+            var aim = new RootMotionAim();
+            float dt = 0.02f;
+            float speed = 4.2f;
+            Vector3 leftDiag = new Vector3(-1, 0, 1).normalized * speed;
+            Vector3 rightDiag = new Vector3(1, 0, 1).normalized * speed;
+
+            // Even when blended clip root motion has asymmetric magnitudes, normalized steps match intended speed equally.
+            aim.Want(leftDiag, dt);
+            Vector3 leftStep = aim.Steer(new Vector3(-0.06f, 0.1f, 0.06f), matchIntendedSpeed: true);
+
+            aim.Want(rightDiag, dt);
+            Vector3 rightStep = aim.Steer(new Vector3(0.04f, 0.1f, 0.04f), matchIntendedSpeed: true);
+
+            Assert.That(leftStep.magnitude, Is.EqualTo(speed * dt).Within(1e-5f), "left diagonal matches intended speed");
+            Assert.That(rightStep.magnitude, Is.EqualTo(speed * dt).Within(1e-5f), "right diagonal matches intended speed");
+            Assert.That(leftStep.magnitude, Is.EqualTo(rightStep.magnitude).Within(1e-6f), "left and right diagonals are identical");
+
+            // Roll / death disables speed matching and keeps the clip's own root motion magnitude.
+            aim.Want(new Vector3(0, 0, 1), dt);
+            Vector3 rollStep = aim.Steer(new Vector3(0, 0, 0.12f), matchIntendedSpeed: false);
+            Assert.That(rollStep, Is.EqualTo(new Vector3(0, 0, 0.12f)).Using(Vector3EqualityComparer));
+        }
+
         private static readonly IEqualityComparer<Vector3> Vector3EqualityComparer = new Vector3Comparer();
 
         private sealed class Vector3Comparer : IEqualityComparer<Vector3>

@@ -32,19 +32,27 @@ namespace PWTA.Game
         /// <summary>Animator parameters the character model is driven by (see MainCharacterSetup).</summary>
         public const string MovingParameter = "Moving", MoveXParameter = "MoveX", MoveZParameter = "MoveZ",
             MoveScaleParameter = "MoveScale", FireParameter = "Fire", ReloadParameter = "Reload", ReloadSpeedParameter = "ReloadSpeed",
-            CrouchParameter = "Crouch";
+            CrouchParameter = "Crouch", KickParameter = "Kick", PlantTreeParameter = "PlantTree", WateringParameter = "Watering",
+            PullPlantParameter = "PullPlant", CancelFarmActionParameter = "CancelFarmAction";
         /// <summary>Layers of the controller: movement below, the upper body's actions over it.</summary>
         public const string LocomotionLayer = "Locomotion", ActionLayer = "Actions";
         /// <summary>States of the Locomotion layer.</summary>
-        public const string IdleState = "Idle", MoveState = "Move", CrouchState = "Crouch";
+        public const string IdleState = "Idle", MoveState = "Move", CrouchState = "Crouch", KickState = "Kick",
+            PlantTreeState = "PlantTree", WateringState = "Watering", PullPlantState = "PullPlant";
         /// <summary>States of the Actions layer.</summary>
         public const string HoldState = "Hold", FireState = "Fire", ReloadState = "Reload", CrouchHoldState = "CrouchHold";
         /// <summary>The reload clip; its length sets how fast it plays to fit the gun's reload time.</summary>
         public const string ReloadClip = "Reloading";
+        public const string KickClip = "Kicking";
+        public const float KickStateSpeed = 1.65f;
+        public const string PlantTreeClip = "Plant Tree", WateringClip = "Watering", PullPlantClip = "Pull Plant";
         private static readonly int MovingId = Animator.StringToHash(MovingParameter), MoveXId = Animator.StringToHash(MoveXParameter),
             MoveZId = Animator.StringToHash(MoveZParameter), MoveScaleId = Animator.StringToHash(MoveScaleParameter),
             FireId = Animator.StringToHash(FireParameter), ReloadId = Animator.StringToHash(ReloadParameter),
-            ReloadSpeedId = Animator.StringToHash(ReloadSpeedParameter), CrouchId = Animator.StringToHash(CrouchParameter);
+            ReloadSpeedId = Animator.StringToHash(ReloadSpeedParameter), CrouchId = Animator.StringToHash(CrouchParameter),
+            KickId = Animator.StringToHash(KickParameter), KickStateHash = Animator.StringToHash(KickState),
+            PlantTreeId = Animator.StringToHash(PlantTreeParameter), WateringId = Animator.StringToHash(WateringParameter),
+            PullPlantId = Animator.StringToHash(PullPlantParameter), CancelFarmActionId = Animator.StringToHash(CancelFarmActionParameter);
         // Below this intended speed (m/s) the legs stand in Idle.
         private const float MovingSpeed = 0.05f;
         // Ground speed of the fastest locomotion clips (run 4.13 m/s, back and side runs 4.61): faster than this, the
@@ -62,19 +70,25 @@ namespace PWTA.Game
         [SerializeField, Min(0.05f)] private float pushRadius = 0.5f;
         [SerializeField, Min(0)] private float pushStrength = 1f;
         [SerializeField, Min(0)] private float pushRecovery = 0.2f;
+        [Header("Backpack (bone-attached with spring physics)")]
+        [SerializeField] private bool showBackpack = true;
+        [SerializeField, Tooltip("Optional custom backpack prefab mounted to UpperChest. Empty: procedural dummy backpack.")]
+        private GameObject backpackPrefab;
         private Transform visual;
         // The character model's Animator (null for the capsule) and what drives it.
         private Animator animator;
-        private bool animatorHasMove, animatorHasMoving, animatorHasFire, animatorHasReload, animatorHasCrouch;
-        private float reloadClipLength;
-        private bool crouched;
+        private bool animatorHasMove, animatorHasMoving, animatorHasFire, animatorHasReload, animatorHasCrouch, animatorHasKick;
+        private bool animatorHasPlantTree, animatorHasWatering, animatorHasPullPlant, animatorHasCancelFarm;
+        private float reloadClipLength, kickClipLength, plantTreeClipLength, wateringClipLength, pullPlantClipLength;
+        private bool crouched, weaponVisible = true;
         // The Actions layer rests at the controller's weight (0: the locomotion's upper body shows) and is raised to full
         // while a reload plays, fading in and out over ActionFade seconds.
         private const float ActionFade = 0.15f;
-        private int actionLayer = -1;
+        private int locomotionLayer = -1, actionLayer = -1;
         private float actionRestWeight, reloadRemaining;
         private ArmAim armAim;
         private HeldGun held;
+        private CharacterBackpack backpack;
         private readonly List<Material> materials = new List<Material>();
 
         /// <summary>The character model's Animator, when the character body is a model that has one.</summary>
@@ -86,6 +100,10 @@ namespace PWTA.Game
         public IStride Stride { get; private set; }
         /// <summary>True while the body crouches (behind cover).</summary>
         public bool Crouched => crouched;
+        /// <summary>True while the melee kick animation is playing.</summary>
+        public bool IsKicking => animator != null && animator.isActiveAndEnabled && locomotionLayer >= 0
+            && (animator.GetCurrentAnimatorStateInfo(locomotionLayer).shortNameHash == KickStateHash
+                || (animator.IsInTransition(locomotionLayer) && animator.GetNextAnimatorStateInfo(locomotionLayer).shortNameHash == KickStateHash));
         /// <summary>The character model (null: a capsule). Editor code sets it through the serialized field.</summary>
         public GameObject CharacterPrefab => characterPrefab;
         public float PushRadius => pushRadius;
@@ -121,6 +139,7 @@ namespace PWTA.Game
             animator = null;
             armAim = null;
             held = null; // went with the old visual
+            backpack = null;
             Stride = new ScriptedStride(traveler);
             crouched = false;
             actionLayer = -1;
@@ -154,13 +173,77 @@ namespace PWTA.Game
             held.name = weapon.name;
             RemoveColliders(held.gameObject);
             armAim.Hold(held);
+            held.gameObject.SetActive(weaponVisible);
             return held;
+        }
+
+        /// <summary>Shows or hides the held weapon model (hidden in farming mode).</summary>
+        public void SetWeaponVisible(bool visible)
+        {
+            weaponVisible = visible;
+            if (held != null)
+                held.gameObject.SetActive(visible);
+        }
+
+        /// <summary>
+        /// Triggers the full-body farming animation matching <paramref name="action"/> and returns its duration in seconds
+        /// (falls back to a short default duration for capsule bodies or controllers without farming clips).
+        /// </summary>
+        public float PlayFarmAction(FarmActionKind action)
+        {
+            const float fallbackSeconds = 0.75f;
+            if (animator == null || !animator.isActiveAndEnabled)
+                return fallbackSeconds;
+
+            if (animatorHasCancelFarm)
+                animator.ResetTrigger(CancelFarmActionId);
+
+            switch (action)
+            {
+                case FarmActionKind.Plant:
+                    if (animatorHasPlantTree)
+                    {
+                        animator.SetTrigger(PlantTreeId);
+                        return plantTreeClipLength > 0.1f ? plantTreeClipLength : fallbackSeconds;
+                    }
+                    return fallbackSeconds;
+                case FarmActionKind.Water:
+                    if (animatorHasWatering)
+                    {
+                        animator.SetTrigger(WateringId);
+                        return wateringClipLength > 0.1f ? wateringClipLength : fallbackSeconds;
+                    }
+                    return fallbackSeconds;
+                case FarmActionKind.Harvest:
+                case FarmActionKind.Pull:
+                case FarmActionKind.Clear:
+                    if (animatorHasPullPlant)
+                    {
+                        animator.SetTrigger(PullPlantId);
+                        return pullPlantClipLength > 0.1f ? pullPlantClipLength : fallbackSeconds;
+                    }
+                    return fallbackSeconds;
+                default:
+                    return 0f;
+            }
+        }
+
+        /// <summary>Cancels an in-progress farming animation and returns to locomotion.</summary>
+        public void CancelFarmAction()
+        {
+            if (animator == null || !animator.isActiveAndEnabled)
+                return;
+            if (animatorHasPlantTree) animator.ResetTrigger(PlantTreeId);
+            if (animatorHasWatering) animator.ResetTrigger(WateringId);
+            if (animatorHasPullPlant) animator.ResetTrigger(PullPlantId);
+            if (animatorHasCancelFarm) animator.SetTrigger(CancelFarmActionId);
         }
 
         /// <summary>The body teleported (reset): the legs stop at once instead of easing out (and, with root motion, walking on).</summary>
         public void Teleported()
         {
             armAim?.ResetAim();
+            backpack?.Snap();
             if (animator == null || !animatorHasMove)
                 return;
             animator.SetFloat(MoveXId, 0);
@@ -169,10 +252,19 @@ namespace PWTA.Game
                 animator.SetBool(MovingId, false);
         }
 
-        /// <summary>
-        /// A successful shot restarts the firing pose, unless a reload has begun: the last round starts the reload before
-        /// the shot is reported, and a Fire trigger then would cut the reload clip off (Any State → Fire).
-        /// </summary>
+        /// <summary>Effective duration of the kick animation in seconds (clip length / state speed).</summary>
+        public float KickDuration => kickClipLength > 0.1f ? kickClipLength / KickStateSpeed : 1.3f;
+
+        /// <summary>Triggers the melee kick animation on the Locomotion layer and returns its duration in seconds.</summary>
+        public float PlayKick()
+        {
+            if (animator != null && animator.isActiveAndEnabled && animatorHasKick)
+                animator.SetTrigger(KickId);
+            return KickDuration;
+        }
+
+        /// <summary>A successful shot restarts the firing pose, unless a reload has begun: the last round starts the reload before
+        /// the shot is reported, and a Fire trigger then would cut the reload clip off (Any State → Fire).</summary>
         public void Fired()
         {
             if (animator != null && animatorHasFire && FireRestartsPose(reloadRemaining))
@@ -243,7 +335,7 @@ namespace PWTA.Game
             reloadRemaining > ActionFade ? 1 : restWeight;
 
         internal void AimArms(Vector3? direction, bool reloading, bool raised = false) =>
-            armAim?.SetAim(direction, armAimWeight, reloading, raised);
+            armAim?.SetAim(IsKicking ? null : direction, armAimWeight, reloading, raised);
 
         // The character prefab stands at the body's feet facing its heading. Its colliders go (clicks and rounds must pass),
         // and its Animator is driven from the body's intended movement and shots. With the Animator's Apply Root Motion on
@@ -260,7 +352,8 @@ namespace PWTA.Game
             animator = model.GetComponentInChildren<Animator>();
             if (animator == null)
                 return;
-            animatorHasMove = animatorHasMoving = animatorHasFire = animatorHasReload = animatorHasCrouch = false;
+            animatorHasMove = animatorHasMoving = animatorHasFire = animatorHasReload = animatorHasCrouch = animatorHasKick = false;
+            animatorHasPlantTree = animatorHasWatering = animatorHasPullPlant = animatorHasCancelFarm = false;
             foreach (var parameter in animator.parameters)
             {
                 if (parameter.nameHash == MoveXId) animatorHasMove = true;
@@ -268,16 +361,29 @@ namespace PWTA.Game
                 if (parameter.nameHash == FireId) animatorHasFire = true;
                 if (parameter.nameHash == ReloadId) animatorHasReload = true;
                 if (parameter.nameHash == CrouchId) animatorHasCrouch = true;
+                if (parameter.nameHash == KickId) animatorHasKick = true;
+                if (parameter.nameHash == PlantTreeId) animatorHasPlantTree = true;
+                if (parameter.nameHash == WateringId) animatorHasWatering = true;
+                if (parameter.nameHash == PullPlantId) animatorHasPullPlant = true;
+                if (parameter.nameHash == CancelFarmActionId) animatorHasCancelFarm = true;
             }
             // Before the stride: binding samples Hold once, before root motion can move the player.
             armAim = ArmAim.Bind(animator);
+            if (showBackpack)
+                backpack = CharacterBackpack.Attach(animator, backpackPrefab, materials);
+            locomotionLayer = animator.GetLayerIndex(LocomotionLayer);
             actionLayer = animator.GetLayerIndex(ActionLayer);
             actionRestWeight = actionLayer >= 0 ? animator.GetLayerWeight(actionLayer) : 0;
-            reloadClipLength = 0;
+            reloadClipLength = kickClipLength = plantTreeClipLength = wateringClipLength = pullPlantClipLength = 0;
             if (animator.runtimeAnimatorController != null)
                 foreach (var clip in animator.runtimeAnimatorController.animationClips)
-                    if (clip.name == ReloadClip)
-                        reloadClipLength = clip.length;
+                {
+                    if (clip.name == ReloadClip) reloadClipLength = clip.length;
+                    else if (clip.name == KickClip) kickClipLength = clip.length;
+                    else if (clip.name == PlantTreeClip) plantTreeClipLength = clip.length;
+                    else if (clip.name == WateringClip) wateringClipLength = clip.length;
+                    else if (clip.name == PullPlantClip) pullPlantClipLength = clip.length;
+                }
             // The one place the kind of stride is chosen; everything after only talks to IStride.
             if (animator.applyRootMotion && animatorHasMove)
             {

@@ -126,7 +126,6 @@ MonoBehaviour:
   locomotion:
     walkSpeed: 2
     runSpeed: 6
-  _muzzleTransform: {fileID: 0}
 --- !u!1 &6763772866616410298
 GameObject:
   m_ObjectHideFlags: 0

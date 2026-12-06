@@ -32,6 +32,7 @@ namespace PWTA.Game
         {
             var round = ProjectileDefinition.CreateDefault();
             round.Speed = 600;
+            round.MaxRicochets = 0;
             return TestBullets.Of(round);
         }
 
@@ -181,6 +182,93 @@ namespace PWTA.Game
                 Fire(world, round, muzzle, Vector3.up);
                 for (int i = 0; i < 5; i++) world.Tick(0.05f);
                 Assert.That(world.Projectiles.BulletsInFlight, Is.Zero);
+            }));
+        }
+
+        [Test]
+        public void KnockbackPushesMonsterBackWithLiftAndStunWithoutEnteringWalls()
+        {
+            MapTestMaps.WithFlatMap("CombatTest", f => WithCombat(f, (grid, player, world) =>
+            {
+                var enemy = world.Monsters.SpawnAt(null, f.At(46, 40), health: 10);
+                world.Tick(0.01f);
+                float startX = enemy.transform.position.x;
+                float baseShapeY = enemy.Shape.localPosition.y;
+
+                enemy.Knockback(Vector3.right, 12f, stunSeconds: 0.4f, lift: 0.45f);
+                Assert.That(enemy.IsKnockedBack, Is.True);
+
+                world.Tick(0.05f);
+                Assert.That(enemy.transform.position.x, Is.GreaterThan(startX + 0.3f), "pushed along knockback direction");
+                Assert.That(enemy.Shape.localPosition.y, Is.GreaterThan(baseShapeY + 0.05f), "visual arc lift rises on knockback");
+
+                for (int i = 0; i < 7; i++)
+                {
+                    world.Tick(0.05f);
+                    Assert.That(grid.IsWalkable(f.Character, enemy.transform.position), Is.True, "never enters blocked wall");
+                }
+                Assert.That(enemy.transform.position.x, Is.GreaterThan(startX + 1.5f), "slides back appreciably during knockback");
+            }));
+        }
+
+        [Test]
+        public void PlayerAutoKicksCloseEnemyLockingBothUntilAnimationCompletes()
+        {
+            MapTestMaps.WithFlatMap("CombatTest", f => WithCombat(f, (grid, anchor, world) =>
+            {
+                var playerGo = new GameObject("KickPlayer");
+                playerGo.transform.position = f.At(40, 40);
+                var player = playerGo.AddComponent<Player>();
+                world.Characters.Add(player);
+                try
+                {
+                    var enemy = world.Monsters.SpawnAt(null, f.At(41.2f, 40), health: 10);
+                    world.Tick(0.01f);
+                    float startDist = FlatDistance(player.transform.position, enemy.transform.position);
+
+                    Assert.That(player.TryAutoKick(), Is.True, "close enemy auto-triggers a synchronized kick");
+                    Assert.That(player.Kicks, Is.EqualTo(1));
+                    Assert.That(player.Kicking, Is.True, "player is locked during kick animation");
+                    Assert.That(player.Shoot(), Is.False, "player cannot shoot while kicking");
+                    Assert.That(world.Projectiles.Shots, Is.Zero);
+                    Assert.That(enemy.IsActionLocked, Is.True, "kick target is locked during wind-up");
+
+                    // During the 0.5s animation delay, the target stays locked and undamaged.
+                    Vector3 lockedPos = enemy.transform.position;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        player.TickKick(0.05f);
+                        world.Tick(0.05f);
+                    }
+                    Assert.That(enemy.Health, Is.EqualTo(10f), "damage waits for the 0.5s impact delay");
+                    Assert.That(FlatDistance(enemy.transform.position, lockedPos), Is.LessThan(0.01f), "locked target does not move during wind-up");
+                    Assert.That(player.Kicking, Is.True, "player remains locked through wind-up");
+
+                    // After 0.5s total (~0.9s elapsed), impact resolves but player stays locked until full kick animation ends (~1.3s).
+                    for (int i = 0; i < 10; i++)
+                    {
+                        player.TickKick(0.05f);
+                        world.Tick(0.05f);
+                    }
+                    Assert.That(enemy.Health, Is.LessThan(10f), "kick deals damage after 0.5s delay");
+                    Assert.That(FlatDistance(player.transform.position, enemy.transform.position), Is.GreaterThan(startDist + 1.0f),
+                        "kick knocks the enemy back");
+                    Assert.That(player.Kicking, Is.True, "player stays locked until the kick animation finishes");
+                    Assert.That(player.Shoot(), Is.False, "shooting stays blocked until kick animation finishes");
+
+                    // Finish remaining kick animation duration (~0.5s more) and verify player actions unlock.
+                    for (int i = 0; i < 10; i++)
+                    {
+                        player.TickKick(0.05f);
+                        world.Tick(0.05f);
+                    }
+                    Assert.That(player.Kicking, Is.False, "player unlocks once kick animation finishes");
+                    Assert.That(player.Shoot(), Is.True, "player can shoot again after kick ends");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(playerGo);
+                }
             }));
         }
     }

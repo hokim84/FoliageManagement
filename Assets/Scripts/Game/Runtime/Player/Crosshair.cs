@@ -52,7 +52,7 @@ namespace PWTA.Game
 
         private void LateUpdate()
         {
-            bool show = Application.isFocused && player != null && player.CursorScreen.HasValue;
+            bool show = Application.isFocused && player != null && player.Mode == PlayerMode.Combat && player.CursorScreen.HasValue;
             if (show != hidCursor)
             {
                 Cursor.visible = !show;
@@ -75,7 +75,8 @@ namespace PWTA.Game
 
         private void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || player == null || !player.CursorScreen.HasValue || player.Sway == null)
+            if (Event.current.type != EventType.Repaint || player == null || player.Mode != PlayerMode.Combat
+                || !player.CursorScreen.HasValue || player.Sway == null)
                 return;
             if (white == null)
                 white = MakeWhite();

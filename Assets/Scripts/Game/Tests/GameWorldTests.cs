@@ -47,11 +47,12 @@ namespace PWTA.Game
                 {
                     typeof(CharacterManager), typeof(ProjectileManager), typeof(MonsterManager),
                     typeof(TurretManager), typeof(ItemManager), typeof(EffectManager), typeof(CoverManager), typeof(SpawnManager),
-                    typeof(GraphicsOptionsManager),
+                    typeof(GraphicsOptionsManager), typeof(FarmManager),
                 }));
                 Assert.That(world.Get<MonsterManager>(), Is.SameAs(world.Monsters));
                 Assert.That(world.Get<SpawnManager>(), Is.SameAs(world.Spawns));
                 Assert.That(world.Get<ItemManager>(), Is.SameAs(world.Items));
+                Assert.That(world.Get<FarmManager>(), Is.SameAs(world.Farm));
                 foreach (var manager in world.Managers)
                     Assert.That(manager.World, Is.SameAs(world));
                 world.Tick(0.25f);

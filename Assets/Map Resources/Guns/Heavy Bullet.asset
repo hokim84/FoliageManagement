@@ -19,3 +19,9 @@ MonoBehaviour:
   range: 80
   impactShock: 0.45
   startleRadius: 4
+  maxRicochets: 2
+  ricochetMaxAngle: 50
+  ricochetMaxChance: 0.425
+  ricochetSpeedKeep: 0.72
+  ricochetDamageKeep: 0.65
+  ricochetSpread: 8
