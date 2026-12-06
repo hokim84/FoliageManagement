@@ -6,17 +6,18 @@ using UnityEngine;
 namespace PWTA.Game
 {
     /// <summary>
-    /// The on-screen panel (H hides it): controls, the <see cref="Player"/>'s position and speed, what its world's managers
+    /// The debug panel at the top left (hidden until ~ shows it; beside the backpack window when that is open): controls, the <see cref="Player"/>'s position and speed, what its world's managers
     /// count (monsters, shots, kills, items, turrets), the gun, the ground (<see cref="GroundProbe"/>) and grid cell under
     /// the body, the route and the latest status line. It only shows what others know. Clicks on the panel do not reach the world (<see cref="Covers"/>).
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class GameHud : MonoBehaviour, IPlayerCommandHandler
+    public sealed class GameHud : MonoBehaviour, IPlayerCommandHandler, IHudArea
     {
-        [SerializeField] private bool showHud = true;
+        [SerializeField] private bool showHud;
 
         private Player player;
         private PlayerDebugTools tools;
+        private InventoryScreen inventoryScreen;
         private Rect rect;
         // The terrain under the body, read for the map the player stands on (made again when that map changes).
         private GroundProbe ground;
@@ -44,6 +45,7 @@ namespace PWTA.Game
             {
                 player = GetComponent<Player>();
                 tools = GetComponent<PlayerDebugTools>();
+                inventoryScreen = GetComponent<InventoryScreen>();
             }
             text.Clear();
             text.AppendLine("<b>Map play tester</b>");
@@ -51,7 +53,7 @@ namespace PWTA.Game
             text.AppendLine("Left click (hold): shoot at the cursor · Ctrl+left click: grid A* route · Right drag: orbit · Wheel: zoom");
             string mode = tools != null ? tools.GridMode.ToString() : "-";
             text.AppendLine($"1 Combat · 2 Farming (Q/E seeds, LMB act, X/Shift+LMB pull) · Space roll · R reload");
-            text.AppendLine($"Backspace reset · G grid overlay ({mode}, Shift+G next) · Esc cancel route · H hide");
+            text.AppendLine($"Backspace reset · G grid overlay ({mode}, Shift+G next) · Esc close inventory / cancel route · ~ hide");
             text.AppendLine("Middle click / F: shock wave on foliage · walk up to a low wall to take cover");
             Vector3 p = player.transform.position;
             text.AppendLine($"Position {p.x:0.0}, {p.y:0.00}, {p.z:0.0}   Speed {Mathf.Abs(player.Speed):0.0} m/s");
@@ -114,7 +116,10 @@ namespace PWTA.Game
             };
             string content = text.ToString();
             float height = style.CalcHeight(new GUIContent(content), 420);
-            rect = new Rect(10, 10, 420, height);
+            // The backpack window has the top left corner while it is open: the panel moves to its right.
+            float left = inventoryScreen != null && inventoryScreen.BackpackScreenRect is Rect backpack
+                ? backpack.xMax + 10 : 10;
+            rect = new Rect(left, 10, 420, height);
             GUI.Box(rect, content, style);
         }
 

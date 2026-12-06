@@ -7,8 +7,9 @@ namespace PWTA.Game
 {
     /// <summary>
     /// The monsters: makes one where it is asked (<see cref="SpawnAt"/>, by spawn points and tests), ticks each one, and when
-    /// one dies counts the kill and raises <see cref="Killed"/> (the world bursts it and drops its loot). A dead monster stays
-    /// down until its spawn point brings it back (<see cref="Respawn"/>); the manager never does.
+    /// one dies counts the kill, lays it down as a wreck and raises <see cref="Killed"/> (the world fills the wreck with
+    /// loot). A dead monster stays down until its wreck goes and its spawn point brings it back (<see cref="Respawn"/>); the
+    /// manager never does.
     /// </summary>
     public sealed class MonsterManager : GameManager, ITargetSource
     {
@@ -90,6 +91,9 @@ namespace PWTA.Game
             monster.transform.position = position;
             monster.World = World;
             monster.Spawner = spawner;
+            var wreck = monster.gameObject.AddComponent<MonsterWreck>();
+            wreck.Bind(monster);
+            monster.Wreck = wreck;
             monster.Build(kind, health, World.Effects.LitTemplate);
             monsters.Add(monster);
             return monster;
@@ -134,9 +138,9 @@ namespace PWTA.Game
         internal void Died(Monster monster, Transform killer)
         {
             Kills++;
+            monster.ShowWreck();
             Killed?.Invoke(monster, killer);
             World.ReportKill(monster, killer);
-            monster.gameObject.SetActive(false);
         }
 
         protected internal override void Tick(float dt)

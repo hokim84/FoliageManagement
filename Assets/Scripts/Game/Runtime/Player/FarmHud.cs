@@ -10,7 +10,7 @@ namespace PWTA.Game
     /// Clicks inside its rects do not reach the world (<see cref="Covers"/>).
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class FarmHud : MonoBehaviour
+    public sealed class FarmHud : MonoBehaviour, IHudArea
     {
         private Player player;
         private PlayerFarming farming;

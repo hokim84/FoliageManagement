@@ -40,6 +40,40 @@ namespace PWTA.Game
         public float MagnetMaxSpeed => magnetMaxSpeed;
     }
 
+    /// <summary>
+    /// What a killed monster leaves: its wreck, with a few random stacks of the pool to take, which goes once emptied or
+    /// after its lifetime. Set in the Game World prefab; the game only reads it.
+    /// </summary>
+    [Serializable]
+    public sealed class LootSettings
+    {
+        [SerializeField, Tooltip("Items a wreck's loot is rolled from, by drop weight. Empty: the monster kind's drops.")]
+        private ItemDefinition[] pool = new ItemDefinition[0];
+        [SerializeField, Min(1), Tooltip("Slots of a wreck's loot window.")]
+        private int slots = 8;
+        [SerializeField, Tooltip("Stacks a wreck holds: at least x, at most y (no more than its slots).")]
+        private Vector2Int stacks = new Vector2Int(2, 6);
+        [SerializeField, Min(1), Tooltip("Most items in one rolled stack (no more than the item stacks).")]
+        private int maxPerStack = 5;
+        [SerializeField, Min(0), Tooltip("Seconds a wreck stays when nobody empties it. 0: until emptied.")]
+        private float wreckLifetime = 180;
+        [SerializeField, Min(1), Tooltip("Most wrecks standing at once: a new one makes the oldest go (turrets kill a lot).")]
+        private int maxWrecks = 20;
+        [SerializeField, Min(0.5f), Tooltip("Meters from a wreck within which the player opens it without walking.")]
+        private float reach = 2.2f;
+
+        public IReadOnlyList<ItemDefinition> Pool => pool;
+        public int Slots { get => slots; internal set => slots = Mathf.Max(1, value); }
+        public Vector2Int Stacks { get => stacks; internal set => stacks = value; }
+        public int MaxPerStack => maxPerStack;
+        public float WreckLifetime { get => wreckLifetime; internal set => wreckLifetime = Mathf.Max(0, value); }
+        public int MaxWrecks { get => Mathf.Max(1, maxWrecks); internal set => maxWrecks = Mathf.Max(1, value); }
+        public float Reach => reach;
+
+        /// <summary>Replaces the pool (setup code).</summary>
+        internal void SetPool(params ItemDefinition[] items) => pool = items ?? new ItemDefinition[0];
+    }
+
     /// <summary>Limits on effects. Set in the Game World prefab; the game only reads it.</summary>
     [Serializable]
     public sealed class EffectSettings
@@ -101,7 +135,7 @@ namespace PWTA.Game
     /// The game running in a scene: it owns one manager per kind of object and advances them all each frame. Managers are
     /// created, initialised and ticked in this order, and shut down in reverse:
     /// <see cref="Characters"/> → <see cref="Projectiles"/> → <see cref="Monsters"/> → <see cref="Turrets"/> →
-    /// <see cref="Items"/> → <see cref="Effects"/> → <see cref="Covers"/> → <see cref="Spawns"/> → <see cref="Graphics"/>. There is one world per scene and
+    /// <see cref="Items"/> → <see cref="Loot"/> → <see cref="Effects"/> → <see cref="Covers"/> → <see cref="Spawns"/> → <see cref="Graphics"/>. There is one world per scene and
     /// nothing static: find it with
     /// <see cref="Find"/>, reach managers through it. Tests build one with <see cref="Create"/> and call <see cref="Tick"/>.
     /// See docs/game-framework.md.
@@ -112,6 +146,7 @@ namespace PWTA.Game
     {
         [SerializeField] private MonsterSettings monsterSettings = new MonsterSettings();
         [SerializeField] private ItemSettings itemSettings = new ItemSettings();
+        [SerializeField] private LootSettings lootSettings = new LootSettings();
         [SerializeField] private EffectSettings effectSettings = new EffectSettings();
         [SerializeField] private GraphicsOptions graphicsOptions = new GraphicsOptions();
         [SerializeField] private FarmSettings farmSettings = new FarmSettings();
@@ -122,6 +157,7 @@ namespace PWTA.Game
 
         public MonsterSettings MonsterSettings => monsterSettings;
         public ItemSettings ItemSettings => itemSettings;
+        public LootSettings LootSettings => lootSettings;
         public EffectSettings EffectSettings => effectSettings;
         public GraphicsOptions GraphicsOptions => graphicsOptions;
         public FarmSettings FarmSettings => farmSettings;
@@ -131,6 +167,8 @@ namespace PWTA.Game
         public MonsterManager Monsters { get; private set; }
         public TurretManager Turrets { get; private set; }
         public ItemManager Items { get; private set; }
+        /// <summary>Killed monsters' wrecks and their loot.</summary>
+        public LootManager Loot { get; private set; }
         public EffectManager Effects { get; private set; }
         /// <summary>Low walls bodies crouch behind.</summary>
         public CoverManager Covers { get; private set; }
@@ -189,6 +227,7 @@ namespace PWTA.Game
             Monsters = Add(new MonsterManager());
             Turrets = Add(new TurretManager());
             Items = Add(new ItemManager());
+            Loot = Add(new LootManager());
             Effects = Add(new EffectManager());
             Covers = Add(new CoverManager());
             Spawns = Add(new SpawnManager());
@@ -227,12 +266,13 @@ namespace PWTA.Game
                 credit.CreditKill(victim);
         }
 
-        // A kill bursts the body into debris and drops its loot; then the monster leaves until its spawn point brings it back.
+        // A kill breaks the body (a few bits fly off) and leaves it as a wreck holding loot; once emptied (or after its
+        // lifetime) the monster leaves until its spawn point brings it back.
         private void OnMonsterKilled(Monster monster, Transform killer)
         {
-            Effects.Burst(monster);
+            Effects.Burst(monster, EffectManager.WreckPieces, 0.9f);
             Effects.GrassShock(monster.Center);
-            Items.DropFrom(monster);
+            Loot.Wreck(monster);
         }
 
         private void Update()

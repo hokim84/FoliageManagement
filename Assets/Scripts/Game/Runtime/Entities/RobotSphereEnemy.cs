@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace PWTA.Game
 {
-    /// <summary>Approaches a building on the ground while its blaster tracks the player.</summary>
+    /// <summary>Approaches a building on the ground while its blaster tracks the player. Killed, it slumps over, frozen and burnt dark.</summary>
     [DisallowMultipleComponent]
     public sealed class RobotSphereEnemy : MonsterBehavior, IGunHolder
     {
@@ -29,6 +29,10 @@ namespace PWTA.Game
         private bool traveling, rollRequested;
         private Vector3 barrelRest;
         private Player player;
+        // The wreck's look: the renderers' own materials, and darkened copies made on the first death.
+        private Renderer[] renderers;
+        private Material[][] ownMaterials, burntMaterials;
+        private bool wrecked;
 
         public int Shots => gun?.Shots ?? 0;
         internal override Vector3 Center => hitbox.transform.TransformPoint(hitbox.center);
@@ -52,8 +56,70 @@ namespace PWTA.Game
             traveling = rollRequested = false;
             recoil = 0;
             barrel.localPosition = barrelRest;
+            animator.speed = 1;
             animator.Rebind();
             animator.Update(0);
+            if (wrecked)
+            {
+                for (int i = 0; i < renderers.Length; i++)
+                    if (renderers[i] != null)
+                        renderers[i].sharedMaterials = ownMaterials[i];
+                wrecked = false;
+            }
+        }
+
+        internal override void ShowWreck()
+        {
+            route.Clear();
+            traveling = rollRequested = false;
+            animator.SetBool(Moving, false);
+            animator.SetBool(Rolling, false);
+            animator.speed = 0;
+            // Slumped forward and to one side, sunk a little into the ground.
+            transform.localRotation = Quaternion.Euler(Random.Range(24f, 34f), 0, Random.Range(-22f, 22f));
+            transform.localPosition = Vector3.down * 0.18f;
+            if (renderers == null)
+                MakeBurntMaterials();
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null)
+                    renderers[i].sharedMaterials = burntMaterials[i];
+            wrecked = true;
+        }
+
+        private void MakeBurntMaterials()
+        {
+            renderers = GetComponentsInChildren<Renderer>(true);
+            ownMaterials = new Material[renderers.Length][];
+            burntMaterials = new Material[renderers.Length][];
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                ownMaterials[i] = renderers[i].sharedMaterials;
+                burntMaterials[i] = new Material[ownMaterials[i].Length];
+                for (int k = 0; k < ownMaterials[i].Length; k++)
+                    burntMaterials[i][k] = Burnt(ownMaterials[i][k]);
+            }
+        }
+
+        private static Material Burnt(Material source)
+        {
+            if (source == null)
+                return null;
+            var copy = new Material(source) { name = source.name + " (Burnt)", hideFlags = HideFlags.DontSave };
+            foreach (string property in new[] { "_BaseColor", "_Color" })
+                if (copy.HasProperty(property))
+                    copy.SetColor(property, copy.GetColor(property) * new Color(0.28f, 0.26f, 0.25f, 1));
+            if (copy.HasProperty("_EmissionColor"))
+                copy.SetColor("_EmissionColor", Color.black);
+            return copy;
+        }
+
+        private void OnDestroy()
+        {
+            if (burntMaterials == null)
+                return;
+            foreach (var set in burntMaterials)
+                foreach (var material in set)
+                    GameWorld.Remove(material);
         }
 
         internal override void Move(float dt)

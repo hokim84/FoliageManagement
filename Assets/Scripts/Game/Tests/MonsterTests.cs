@@ -148,8 +148,12 @@ namespace PWTA.Game
                 for (int i = 0; i < 5 && world.Monsters.Kills == 0; i++) world.Tick(0.02f);
                 Assert.That(world.Monsters.Kills, Is.EqualTo(1));
                 Assert.That(enemy.Alive, Is.False);
-                Assert.That(enemy.gameObject.activeSelf, Is.False);
+                Assert.That(enemy.gameObject.activeSelf, Is.True, "it lies where it fell as a wreck");
+                Assert.That(enemy.Wreck.Available, Is.True);
                 Assert.That(world.Monsters.AliveCount, Is.Zero);
+                world.Loot.Clear(enemy.Wreck);
+                Assert.That(enemy.gameObject.activeSelf, Is.False, "its wreck went, and so did it");
+                Assert.That(enemy.AwaitingRespawn, Is.True);
 
                 for (int i = 0; i < 40; i++) world.Tick(0.1f);
                 Assert.That(enemy.Alive, Is.False, "without a spawn point nothing brings it back");

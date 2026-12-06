@@ -12,6 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 73ea45fde9e18814e873f1a83ad0c7c9, type: 3}
   m_Name: Capsule Cell
   m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.ItemDefinition
+  displayName: "\uCEA1\uC290 \uC140"
+  description: "\uC5D0\uB108\uC9C0\uAC00 \uB0A8\uC544 \uC788\uB294 \uCEA1\uC290\uD615 \uC804\uC9C0."
+  icon: {fileID: 21300000, guid: 46274a2dcb511b844a8f9359c708b118, type: 3}
+  maxStack: 10
   value: 10
   dropWeight: 1
   shape: 1

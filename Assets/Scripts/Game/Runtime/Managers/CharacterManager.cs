@@ -5,17 +5,20 @@ namespace PWTA.Game
 {
     /// <summary>
     /// Something that pulls items in: items within <see cref="Radius"/> of its <see cref="Point"/> fly to it once they may
-    /// be picked up. Players get one when they join (<see cref="CharacterManager.AddCollector"/>).
+    /// be picked up. Players get one when they join (<see cref="CharacterManager.AddCollector"/>). With a receiver (the
+    /// player's backpack) what it catches goes there, and it only pulls items the receiver has room for.
     /// </summary>
     public sealed class ItemCollector
     {
         private readonly Transform owner;
         private readonly Vector3 offset;
+        private readonly IItemReceiver receiver;
 
-        public ItemCollector(Transform owner, Vector3 offset, float radius)
+        public ItemCollector(Transform owner, Vector3 offset, float radius, IItemReceiver receiver = null)
         {
             this.owner = owner;
             this.offset = offset;
+            this.receiver = receiver;
             Radius = radius;
         }
 
@@ -28,11 +31,17 @@ namespace PWTA.Game
         public int PickedUp { get; private set; }
         public int Value { get; private set; }
 
-        /// <summary>Counts an item of <paramref name="kind"/> it caught.</summary>
-        internal void Took(ItemDefinition kind)
+        /// <summary>True when it may pull an item of <paramref name="kind"/> (its receiver, if any, has room for one).</summary>
+        public bool Accepts(ItemDefinition kind) => receiver == null || receiver.CanAccept(kind, 1);
+
+        /// <summary>An item of <paramref name="kind"/> reached it: into the receiver, and counted. False when the receiver refused it.</summary>
+        internal bool Took(ItemDefinition kind)
         {
+            if (receiver != null && receiver.Receive(kind, 1) < 1)
+                return false;
             PickedUp++;
             Value += kind.Value;
+            return true;
         }
     }
 
@@ -98,24 +107,27 @@ namespace PWTA.Game
                 player.World = null;
         }
 
-        /// <summary>A magnet on <paramref name="owner"/> (see <see cref="ItemCollector"/>).</summary>
-        public ItemCollector AddCollector(Transform owner, Vector3 offset, float radius)
+        /// <summary>A magnet on <paramref name="owner"/> putting what it catches into <paramref name="receiver"/> (see <see cref="ItemCollector"/>).</summary>
+        public ItemCollector AddCollector(Transform owner, Vector3 offset, float radius, IItemReceiver receiver = null)
         {
-            var collector = new ItemCollector(owner, offset, radius);
+            var collector = new ItemCollector(owner, offset, radius, receiver);
             collectors.Add(collector);
             return collector;
         }
 
         public void RemoveCollector(ItemCollector collector) => collectors.Remove(collector);
 
-        /// <summary>The active collector whose magnet reaches <paramref name="point"/> and is nearest, or null.</summary>
-        public ItemCollector CollectorFor(Vector3 point)
+        /// <summary>
+        /// The active collector whose magnet reaches <paramref name="point"/> and is nearest, or null. With
+        /// <paramref name="kind"/>, only collectors that accept it.
+        /// </summary>
+        public ItemCollector CollectorFor(Vector3 point, ItemDefinition kind = null)
         {
             ItemCollector best = null;
             float bestDistance = float.MaxValue;
             foreach (var collector in collectors)
             {
-                if (!collector.Active)
+                if (!collector.Active || (kind != null && !collector.Accepts(kind)))
                     continue;
                 float distance = (collector.Point - point).sqrMagnitude;
                 if (distance <= collector.Radius * collector.Radius && distance < bestDistance)

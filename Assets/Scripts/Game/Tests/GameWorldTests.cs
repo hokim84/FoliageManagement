@@ -46,7 +46,7 @@ namespace PWTA.Game
                 Assert.That(world.Managers.Select(m => m.GetType()), Is.EqualTo(new[]
                 {
                     typeof(CharacterManager), typeof(ProjectileManager), typeof(MonsterManager),
-                    typeof(TurretManager), typeof(ItemManager), typeof(EffectManager), typeof(CoverManager), typeof(SpawnManager),
+                    typeof(TurretManager), typeof(ItemManager), typeof(LootManager), typeof(EffectManager), typeof(CoverManager), typeof(SpawnManager),
                     typeof(GraphicsOptionsManager), typeof(FarmManager),
                 }));
                 Assert.That(world.Get<MonsterManager>(), Is.SameAs(world.Monsters));
@@ -159,34 +159,34 @@ namespace PWTA.Game
         }
 
         [Test]
-        public void AKillDropsFromThatMonstersKind()
+        public void AKillLeavesAWreckWithLootOfThatMonstersKindWhenThePoolIsEmpty()
         {
             WithWorld(world =>
             {
                 var gem = ItemTests.Kind("Gem", 5, 1);
                 var looter = ItemTests.Monster(new Vector2Int(2, 2), gem);
-                var empty = ItemTests.Monster(Vector2Int.zero, gem);
                 Monster killed = null;
                 world.Monsters.Killed += (monster, by) => killed = monster;
 
                 ItemTests.KillOne(world, looter);
                 Assert.That(killed.Definition, Is.SameAs(looter));
-                Assert.That(world.Items.ItemsOnGround, Is.EqualTo(2));
-                Assert.That(world.Effects.DebrisCount, Is.EqualTo(10), "and it burst into debris");
-
-                ItemTests.KillOne(world, empty);
-                Assert.That(world.Items.ItemsOnGround, Is.EqualTo(2), "this kind drops nothing");
-
-                // Collected: they were gems.
-                var player = new GameObject("Player").transform;
-                world.Characters.AddCollector(player, Vector3.zero, 20);
-                for (int i = 0; i < 150; i++)
-                    world.Tick(0.02f);
-                Assert.That(world.Items.Collected[gem], Is.EqualTo(2));
+                Assert.That(world.Effects.DebrisCount, Is.EqualTo(EffectManager.WreckPieces), "a few bits break off");
+                Assert.That(world.Items.ItemsOnGround, Is.Zero);
+                MonsterWreck wreck = killed.Wreck;
+                Assert.That(wreck.Available, Is.True);
+                Assert.That(wreck.Contents.IsEmpty, Is.False);
+                Assert.That(wreck.Contents.CountOf(gem), Is.EqualTo(CountAll(wreck.Contents)), "only gems: the kind's drops");
                 Object.DestroyImmediate(gem);
                 Object.DestroyImmediate(looter);
-                Object.DestroyImmediate(empty);
             });
+        }
+
+        private static int CountAll(Inventory inventory)
+        {
+            int count = 0;
+            for (int i = 0; i < inventory.Capacity; i++)
+                count += inventory[i].Count;
+            return count;
         }
 
         [Test]

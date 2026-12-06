@@ -33,6 +33,10 @@ namespace PWTA.Game
         public bool farmPrimary;
         /// <summary>Shift+left click or X key: pull/uproot crop or clear tilled tile in Farming mode.</summary>
         public bool farmSecondary;
+        /// <summary>Left click pressed (without Ctrl) off the HUD: opens the wreck under the cursor.</summary>
+        public bool interact;
+        /// <summary>Shows or hides the backpack (Tab or I).</summary>
+        public bool toggleInventory;
         // Debug tools.
         public bool shockwaveAtCursor, toggleGrid, cycleGridMode, toggleHud;
     }
@@ -56,7 +60,7 @@ namespace PWTA.Game
                 shift = keyboard.shiftKey.isPressed;
                 commands.toggleGrid = keyboard.gKey.wasPressedThisFrame && !shift;
                 commands.cycleGridMode = keyboard.gKey.wasPressedThisFrame && shift;
-                commands.toggleHud = keyboard.hKey.wasPressedThisFrame;
+                commands.toggleHud = keyboard.backquoteKey.wasPressedThisFrame;
                 commands.cancelRoute = keyboard.escapeKey.wasPressedThisFrame;
                 commands.selectCombat = keyboard.digit1Key.wasPressedThisFrame;
                 commands.selectFarming = keyboard.digit2Key.wasPressedThisFrame;
@@ -67,6 +71,7 @@ namespace PWTA.Game
                 commands.move.y = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);
                 commands.run = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
                 commands.shockwaveAtCursor = keyboard.fKey.wasPressedThisFrame;
+                commands.toggleInventory = keyboard.tabKey.wasPressedThisFrame || keyboard.iKey.wasPressedThisFrame;
                 ctrl = keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed;
             }
             if (mouse != null)
@@ -79,6 +84,7 @@ namespace PWTA.Game
                 commands.routeToCursor = leftPressed && ctrl;
                 commands.fire = free && !ctrl && mouse.leftButton.isPressed;
                 commands.farmPrimary = leftPressed && !ctrl && !shift;
+                commands.interact = leftPressed && !ctrl;
                 commands.farmSecondary |= leftPressed && !ctrl && shift;
                 commands.shockwaveAtCursor |= free && mouse.middleButton.wasPressedThisFrame;
             }

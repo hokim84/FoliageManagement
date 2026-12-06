@@ -131,11 +131,15 @@ namespace PWTA.Game
             ItemDefinition kind = item.Definition;
             ItemCollector by = item.Collector;
             Vector3 at = item.Position;
+            if (by == null || !by.Took(kind))
+            {
+                item.Refuse(); // no room after all: it stays on the ground
+                return;
+            }
             collected.TryGetValue(kind, out int n);
             collected[kind] = n + 1;
             PickedUp++;
             TotalValue += kind.Value;
-            by.Took(kind);
             World.Effects.Spark(at, 0.35f, LookOf(kind).Spark);
             Recycle(index);
             ItemCollected?.Invoke(kind, at, by);

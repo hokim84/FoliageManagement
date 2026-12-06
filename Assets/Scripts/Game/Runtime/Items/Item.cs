@@ -69,7 +69,7 @@ namespace PWTA.Game
             public override Motion Step(Item item, float dt)
             {
                 ItemCollector collector = item.Collector;
-                if (collector == null || !collector.Active)
+                if (collector == null || !collector.Active || !collector.Accepts(item.Definition))
                 {
                     item.Collector = null;
                     item.velocity = Vector3.zero;
@@ -159,7 +159,7 @@ namespace PWTA.Game
             age += dt;
             if (motion.Loose && age >= world.ItemSettings.PickupDelay)
             {
-                ItemCollector catcher = world.Characters.CollectorFor(position);
+                ItemCollector catcher = world.Characters.CollectorFor(position, Definition);
                 if (catcher != null)
                 {
                     Collector = catcher;
@@ -181,6 +181,14 @@ namespace PWTA.Game
                 return Fate.Expired;
             mesh.enabled = left > BlinkSeconds || Mathf.Repeat(age * 8, 1) < 0.6f; // blinks before it goes
             return Fate.Stays;
+        }
+
+        /// <summary>Its collector would not take it: it drops where it is and lies there.</summary>
+        public void Refuse()
+        {
+            Collector = null;
+            velocity = Vector3.zero;
+            motion = Thrown;
         }
 
         /// <summary>Hides the item for the pool.</summary>

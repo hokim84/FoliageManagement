@@ -3,17 +3,27 @@ using UnityEngine;
 namespace PWTA.Game
 {
     /// <summary>
-    /// A kind of item killed enemies drop (each one on the ground is an <see cref="Item"/>): how much it counts, how often
-    /// it drops among the other kinds, and how it looks. Picking one up only adds its value to the play tester's count for
-    /// now. The game only reads it; setup code (editor, tests) may change it through the internal setters.
+    /// A kind of item: its name and icon in the inventory, how many stack in one slot, how much it counts, how often it is
+    /// rolled among the other kinds (loot, drops), and how it looks on the ground (each one there is an <see cref="Item"/>).
+    /// The game only reads it; setup code (editor, tests) may change it through the internal setters.
     /// </summary>
     [CreateAssetMenu(menuName = "Planting Day/Item", fileName = "Item")]
     public sealed class ItemDefinition : ScriptableObject
     {
+        [Header("Inventory")]
+        [SerializeField, Tooltip("Name shown in the inventory. Empty: the asset's name.")]
+        private string displayName = "";
+        [SerializeField, TextArea(2, 4), Tooltip("Shown in the inventory tooltip.")]
+        private string description = "";
+        [SerializeField, Tooltip("Inventory icon. Empty: a picture drawn from the shape and colour below.")]
+        private Sprite icon;
+        [SerializeField, Min(1), Tooltip("Most of this item one inventory slot holds.")]
+        private int maxStack = 10;
+
         [Header("Count")]
         [SerializeField, Min(0), Tooltip("Added to the count of this kind when it is picked up.")]
         private int value = 1;
-        [SerializeField, Min(0), Tooltip("Relative chance among the kinds a kill drops (0: never).")]
+        [SerializeField, Min(0), Tooltip("Relative chance among the kinds loot and drops pick from (0: never).")]
         private float dropWeight = 1;
 
         [Header("Look")]
@@ -27,6 +37,13 @@ namespace PWTA.Game
         [SerializeField, Min(1), Tooltip("Seconds it stays on the ground before it vanishes (it blinks for the last three).")]
         private float lifetime = 30;
 
+        /// <summary>Name shown in the inventory (the asset's name when none is set).</summary>
+        public string DisplayName { get => string.IsNullOrWhiteSpace(displayName) ? name : displayName; internal set => displayName = value; }
+        public string Description { get => description; internal set => description = value; }
+        /// <summary>Inventory icon; null: the UI draws one from <see cref="Shape"/> and <see cref="Color"/>.</summary>
+        public Sprite Icon { get => icon; internal set => icon = value; }
+        /// <summary>Most of this item one inventory slot holds (at least 1).</summary>
+        public int MaxStack { get => Mathf.Max(1, maxStack); internal set => maxStack = Mathf.Max(1, value); }
         public int Value { get => value; internal set => this.value = value; }
         public float DropWeight { get => dropWeight; internal set => dropWeight = value; }
         public PrimitiveType Shape { get => shape; internal set => shape = value; }

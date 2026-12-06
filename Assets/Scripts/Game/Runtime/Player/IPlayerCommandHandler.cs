@@ -13,3 +13,21 @@ namespace PWTA.Game
         void Handle(in PlayerCommands commands, Ray? cursorRay);
     }
 }
+
+namespace PWTA.Game
+{
+    /// <summary>
+    /// A component on the player's object that may take the left click for itself this frame (the cursor is on a wreck):
+    /// while any does, the gun does not fire.
+    /// </summary>
+    public interface IClickClaimer
+    {
+        bool ClaimsClick { get; }
+    }
+
+    /// <summary>A part of the player's on-screen UI: clicks on the points it covers do not reach the world.</summary>
+    public interface IHudArea
+    {
+        bool Covers(Vector2 screen);
+    }
+}

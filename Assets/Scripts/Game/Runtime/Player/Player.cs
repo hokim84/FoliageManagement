@@ -70,12 +70,14 @@ namespace PWTA.Game
         private const float CenterHeight = 0.9f;
 
         private PlayerBody look;
-        private GameHud hud;
-        private FarmHud farmHud;
         private PlayerFarming farming;
+        private PlayerInventory inventory;
+        private PlayerLooting looting;
         private PlayerDebugTools tools;
         private GunSights sights;
         private IPlayerCommandHandler[] handlers;
+        private IClickClaimer[] claimers;
+        private IHudArea[] hudAreas;
         private GameCamera view;
         private GridMotor motor;
         private RouteFollower route;
@@ -119,6 +121,10 @@ namespace PWTA.Game
         public PlayerMode Mode => mode;
         /// <summary>The player's farming controller (null before Awake).</summary>
         public PlayerFarming Farming => farming;
+        /// <summary>The backpack (what the magnet catches and loot taken from wrecks).</summary>
+        public PlayerInventory Inventory => inventory;
+        /// <summary>Opens wrecks under the cursor (left click; walks there first when too far).</summary>
+        public PlayerLooting Looting => looting;
         /// <summary>Whether the body is in cover behind a low wall, crouched or up to shoot (null before Awake).</summary>
         public PlayerCover Cover => cover;
         /// <summary>Ground speed over the last frame (m/s).</summary>
@@ -164,12 +170,17 @@ namespace PWTA.Game
         private void Awake()
         {
             look = Ensure<PlayerBody>();
-            hud = Ensure<GameHud>();
-            farmHud = Ensure<FarmHud>();
+            Ensure<GameHud>();
+            Ensure<FarmHud>();
             farming = Ensure<PlayerFarming>();
+            inventory = Ensure<PlayerInventory>();
+            looting = Ensure<PlayerLooting>();
+            Ensure<InventoryScreen>();
             tools = Ensure<PlayerDebugTools>();
             sights = Ensure<GunSights>();
             handlers = GetComponents<IPlayerCommandHandler>();
+            claimers = GetComponents<IClickClaimer>();
+            hudAreas = GetComponents<IHudArea>();
             cover = new PlayerCover(coverSettings);
             sway = new AimSway(aimSway, System.Environment.TickCount);
             Ensure<Crosshair>();
@@ -212,8 +223,8 @@ namespace PWTA.Game
                 ownsWorld = true;
             }
             world.Characters.Add(this);
-            // Items fly to the middle of the body, from as far as its magnet reaches.
-            collector = world.Characters.AddCollector(transform, Center - transform.position, magnetRadius);
+            // Items fly to the middle of the body, from as far as its magnet reaches, and go into the backpack.
+            collector = world.Characters.AddCollector(transform, Center - transform.position, magnetRadius, inventory);
         }
 
         private void OnDestroy()
@@ -274,14 +285,37 @@ namespace PWTA.Game
 
         private void Update() => Step(PlayerInput.Read(CoversHud), Mathf.Min(Time.deltaTime, 0.1f));
 
-        private bool CoversHud(Vector2 screen) =>
-            (hud != null && hud.Covers(screen)) || (farmHud != null && farmHud.Covers(screen));
+        private bool CoversHud(Vector2 screen)
+        {
+            if (hudAreas != null)
+                foreach (var area in hudAreas)
+                    if (area.Covers(screen))
+                        return true;
+            return false;
+        }
+
+        /// <summary>True while a part of the player takes the left click for itself (the cursor is on a wreck): the gun holds fire.</summary>
+        public bool ClickClaimed()
+        {
+            if (claimers != null)
+                foreach (var claimer in claimers)
+                    if (claimer.ClaimsClick)
+                        return true;
+            return false;
+        }
 
         private void LateUpdate() => sights.Refresh(SightState());
 
         /// <summary>Acts on one frame of <paramref name="commands"/> and moves the body by <paramref name="dt"/> seconds.</summary>
-        public void Step(in PlayerCommands commands, float dt)
+        public void Step(in PlayerCommands input, float dt)
         {
+            PlayerCommands commands = input;
+            // Esc closes open inventory windows first (even mid-kick); only with none open does it cancel the route.
+            if (commands.cancelRoute && inventory != null && inventory.CloseWindows())
+                commands.cancelRoute = false;
+            // With the inventory open the cursor works the windows: no aim, no shots, the camera holds its look-ahead.
+            bool browsing = inventory != null && inventory.BackpackShown;
+            view?.HoldLook(browsing);
             movement.Measure(dt);
             Loadout.Tick(dt);
             route.ReplanIfBlocked(transform.position);
@@ -305,12 +339,13 @@ namespace PWTA.Game
             // Clicks (routes, shock waves) go where the cursor is; the gun aims at the shaken point.
             sway.Tick(dt, Speed / Mathf.Max(0.1f, runSpeed * Gun.MoveSpeedFactor), cover.InCover);
             Ray? cursorRay = null, aimRay = null;
-            CursorScreen = commands.cursor;
-            AimScreen = commands.cursor.HasValue ? sway.Shake(commands.cursor.Value, Screen.height) : (Vector2?)null;
+            CursorScreen = browsing ? null : commands.cursor;
+            AimScreen = CursorScreen.HasValue ? sway.Shake(CursorScreen.Value, Screen.height) : (Vector2?)null;
             if (commands.cursor.HasValue && CameraOrMain() is Camera camera)
             {
                 cursorRay = camera.ScreenPointToRay(commands.cursor.Value);
-                aimRay = camera.ScreenPointToRay(AimScreen.Value);
+                if (AimScreen.HasValue)
+                    aimRay = camera.ScreenPointToRay(AimScreen.Value);
             }
             if (!kicking)
             {
@@ -353,7 +388,7 @@ namespace PWTA.Game
             }
             // Cover and shooting are active only in Combat mode and while not kicking.
             bool combatMode = mode == PlayerMode.Combat;
-            bool trigger = combatMode && !kicking && !rolling && !routing && commands.fire;
+            bool trigger = combatMode && !kicking && !rolling && !routing && !browsing && commands.fire && !ClickClaimed();
             if (combatMode && !kicking)
                 TakeCover(wish, trigger, rolling, dt);
             else if (!combatMode)

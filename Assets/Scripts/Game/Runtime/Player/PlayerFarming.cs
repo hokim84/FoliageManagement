@@ -101,6 +101,9 @@ namespace PWTA.Game
 
             UpdateHover(cursorRay);
 
+            // A click on a wreck opens it instead (the looting part claims it).
+            if (Owner.ClickClaimed())
+                return;
             if (commands.farmPrimary && hoveredCell.HasValue)
                 TryRequestAction(hoveredCell.Value, secondary: false);
             else if (commands.farmSecondary && hoveredCell.HasValue)

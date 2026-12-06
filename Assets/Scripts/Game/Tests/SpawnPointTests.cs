@@ -173,14 +173,34 @@ namespace PWTA.Game
 
                 Monster dead = point.Monsters[0];
                 Kill(dead);
+                world.Loot.Clear(dead.Wreck); // emptied: the wreck goes
                 Assert.That(point.AliveCount, Is.EqualTo(2));
                 world.Tick(1.5f); // half an interval
                 Assert.That(dead.Alive, Is.False, "nothing brings it back before the point's interval");
                 world.Tick(1.6f); // 3.1 s since the place opened
                 Assert.That(dead.Alive, Is.True, "the point brought the same body back");
+                Assert.That(dead.Wreck.Available, Is.False, "alive again, no longer a wreck");
                 Assert.That(point.Area.Contains(dead.transform.position), Is.True);
                 Assert.That(point.Monsters.Count, Is.EqualTo(3));
                 Assert.That(point.TotalSpawned, Is.EqualTo(4));
+            });
+        }
+
+        [Test]
+        public void AWreckStillStandingIsNotBroughtBackButReplaced()
+        {
+            WithPoint((world, point, kind) =>
+            {
+                world.Tick(0.1f); // 2 at once
+                world.Tick(3.1f); // a third
+                world.Tick(3.1f);
+                Monster dead = point.Monsters[0];
+                Kill(dead);
+                world.Tick(3.2f); // past the interval with the wreck still standing
+                Assert.That(dead.Wreck.Available, Is.True);
+                Assert.That(dead.Alive, Is.False, "its wreck stands: the body is not reused");
+                Assert.That(point.AliveCount, Is.EqualTo(3), "a new body took its place");
+                Assert.That(point.Monsters.Count, Is.EqualTo(4));
             });
         }
 

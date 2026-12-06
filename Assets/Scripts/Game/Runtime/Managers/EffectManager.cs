@@ -17,7 +17,7 @@ namespace PWTA.Game
         private readonly List<Debris> debris = new List<Debris>();
         private readonly List<Flash> sparks = new List<Flash>();
         private readonly List<Material> materials = new List<Material>();
-        private Material litTemplate, deathSpark, kickSpark;
+        private Material litTemplate, deathSpark, kickSpark, poofSpark, wreckMarker;
         private Transform root;
         private float lastImpactWave = float.NegativeInfinity;
         // The world's scene's foliage effects, found on the first wave in Play.
@@ -45,6 +45,8 @@ namespace PWTA.Game
         public int GrassShocks { get; private set; }
 
         private FoliageEffects Foliage => foliage != null ? foliage : foliage = FoliageEffects.For(World.gameObject.scene);
+        /// <summary>Bits a killed monster breaks off as it falls to a wreck.</summary>
+        public const int WreckPieces = 4;
         public int SparkCount => sparks.Count;
         public int DebrisCount => debris.Count;
 
@@ -117,13 +119,16 @@ namespace PWTA.Game
             Spark(point, size, kickSpark);
         }
 
-        /// <summary>A killed monster bursts: ten cubes of its material fly out and bounce, and a hot flash.</summary>
-        public void Burst(Monster monster)
+        /// <summary>
+        /// A hit monster bursts: <paramref name="pieces"/> cubes of its material fly out and bounce, and a hot flash
+        /// <paramref name="flash"/> meters across.
+        /// </summary>
+        public void Burst(Monster monster, int pieces = 10, float flash = 1.2f)
         {
             var renderer = monster.Shape != null ? monster.Shape.GetComponent<Renderer>() : null;
             Material material = renderer != null ? renderer.sharedMaterial : LitTemplate;
             Vector3 center = monster.Center;
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < pieces; i++)
             {
                 var view = MakeShape("Debris", PrimitiveType.Cube, material);
                 var scale = Vector3.one * Random.Range(0.12f, 0.28f);
@@ -134,8 +139,19 @@ namespace PWTA.Game
             }
             if (deathSpark == null)
                 deathSpark = Keep(Additive(new Color(1f, 0.45f, 0.1f) * 4.5f));
-            Spark(center, 1.2f, deathSpark);
+            Spark(center, flash, deathSpark);
         }
+
+        /// <summary>A soft pale flash where something vanished (an emptied wreck).</summary>
+        public void Poof(Vector3 point, float size = 1.1f)
+        {
+            if (poofSpark == null)
+                poofSpark = Keep(Additive(new Color(0.85f, 0.8f, 0.7f) * 1.6f));
+            Spark(point, size, poofSpark);
+        }
+
+        /// <summary>The additive line material of the ring that marks a wreck (shared, kept with the world).</summary>
+        public Material WreckMarker => wreckMarker != null ? wreckMarker : wreckMarker = Keep(Additive(Color.white));
 
         /// <summary>A shot's foliage wave (never throttled). False when the shock has no strength.</summary>
         public bool FireWave(Vector3 at, FoliageShock shock)

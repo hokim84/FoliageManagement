@@ -52,6 +52,23 @@ MonoBehaviour:
     pickupDelay: 0.5
     magnetAcceleration: 30
     magnetMaxSpeed: 18
+  lootSettings:
+    pool:
+    - {fileID: 11400000, guid: 2e9070206832c7c458bc012b644b2936, type: 2}
+    - {fileID: 11400000, guid: 1cd950ab7d46b2c41b8aee367ee4926a, type: 2}
+    - {fileID: 11400000, guid: 9758ff5d600452849afc3953a1b9431e, type: 2}
+    - {fileID: 11400000, guid: f1f46b0fc7ae28c459aee6ebd314dfa9, type: 2}
+    - {fileID: 11400000, guid: b41a2b4b7c299a54e8901cfce3140dc4, type: 2}
+    - {fileID: 11400000, guid: 68b29709dbf26de41a1915717fdafeb0, type: 2}
+    - {fileID: 11400000, guid: c9833db5d2712b54293163da2f432e7d, type: 2}
+    - {fileID: 11400000, guid: dd36f791f64ebd7428bbc45c882982d4, type: 2}
+    - {fileID: 11400000, guid: 9e80b64e858587748a84221e7235bae4, type: 2}
+    - {fileID: 11400000, guid: b883e60deec7ada489d4b06102356fb7, type: 2}
+    slots: 8
+    stacks: {x: 2, y: 6}
+    maxPerStack: 5
+    wreckLifetime: 180
+    reach: 2.2
   effectSettings:
     minWaveInterval: 0.25
     grassShock:

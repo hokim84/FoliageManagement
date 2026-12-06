@@ -1,6 +1,6 @@
 # 게임 프레임워크
 
-플레이 기능(플레이어, 몬스터, 총알, 포탑, 아이템, 효과)은 `PWTA.Game` 어셈블리에 있다. Map Tool(`PWTA.MapTool.Runtime`)은 그 아래의 저작 라이브러리다. 게임은 맵의 지형, 네비게이션 그리드, 식생 충격파를 쓰지만 Map Tool은 게임을 모른다. 예외는 에디터의 `map_add_play_tester`로, 플레이어 스폰 포인트와 Game World를 씬에 놓는다.
+플레이 기능(플레이어, 몬스터, 총알, 포탑, 아이템, 인벤토리, 효과)은 `PWTA.Game` 어셈블리에 있다. Map Tool(`PWTA.MapTool.Runtime`)은 그 아래의 저작 라이브러리다. 게임은 맵의 지형, 네비게이션 그리드, 식생 충격파를 쓰지만 Map Tool은 게임을 모른다. 예외는 에디터의 `map_add_play_tester`로, 플레이어 스폰 포인트와 Game World를 씬에 놓는다.
 
 변경 이력은 [changelog.md](changelog.md), 맵 쪽 동작(그리드, 플레이 테스터 이동과 키)은 [map-tool-spec.md](map-tool-spec.md)에 있다.
 
@@ -10,20 +10,22 @@
 
 | 어셈블리 | 폴더 | 참조 | 담긴 것 |
 | --- | --- | --- | --- |
-| `PWTA.Game` | `Runtime/` | MapTool.Runtime, InputSystem, URP | 아래 전부 |
-| `PWTA.Game.Editor` | `Editor/` | Game, MapTool.Runtime | `MainCharacterSetup`, `CoverWallSetup`, `MonsterSpawnPointEditor` |
+| `PWTA.Game` | `Runtime/` | MapTool.Runtime, InputSystem, TextMeshPro, UnityEngine.UI, URP | 아래 전부 |
+| `PWTA.Game.Editor` | `Editor/` | Game, MapTool.Runtime | `MainCharacterSetup`, `CoverWallSetup`, `MonsterSpawnPointEditor`, `ItemIconBaker` |
 | `PWTA.Game.Tests` | `Tests/` | Game, Game.Editor, MapTool(+Editor, Editor.Tests) | Edit Mode 테스트 |
 
 - 의존 방향은 한쪽뿐이다: MapTool.Editor → Game → MapTool.Runtime.
 - 런타임 폴더
   - `Core/`: `GameWorld`, `GameManager`, `WorldGround`, `GroundProbe`(지점의 경사·표면·길), `GameEntity`, 팀·데미지(`Combat.cs`)
-  - `Managers/`: 관리자 9개
-  - `Entities/`: `Monster`, `Turret`
+  - `Managers/`: 관리자 11개
+  - `Entities/`: `Monster`, `MonsterWreck`(죽은 몬스터의 잔해·전리품), `MonsterBehavior`·`RobotSphereEnemy`, `Turret`
   - `Cover/`: `ICover`, `CoverWall`(낮은 벽), `CoverBox`·`CoverSpot`(벽 외곽과 가장 가까운 면)
   - `Projectiles/`: `Bullet`(날아가는 한 발), `BulletModel`(총알 프리팹의 루트: 탄 스펙 참조, 몸체, 트레일, 불꽃 색)
   - `Items/`: `Item`(땅에 떨어진 아이템 하나)
+  - `Inventory/`: `Inventory`(칸 묶음), `ItemStack`, `IItemReceiver`·`ILootable`(`InventoryContracts.cs`), `LootRoll`(무작위 전리품)
+  - `UI/Inventory/`: `InventoryScreen`(인벤토리 창 전체), `InventoryPanelView`, `ItemSlotView`·`ISlotListener`, `InventoryInteraction`(조작 규칙), `DragGhost`, `ItemTooltipView`, `UiKit`(코드로 UI 부품 만들기), `ItemIconPainter`(아이콘 없는 아이템의 대체 아이콘), `InventoryStyle`
   - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃)
-  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `PlayerWeapon`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `AimSway`·`AimSwaySettings`, `Crosshair`, `PlayerDebugTools`
+  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `PlayerWeapon`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `AimSway`·`AimSwaySettings`, `Crosshair`, `PlayerDebugTools`, `PlayerInventory`(배낭), `PlayerLooting`(잔해 열기), `ApproachOrder`(걸어가서 행동), `IClickClaimer`·`IHudArea`(`IPlayerCommandHandler.cs`)
   - `Spawning/`: `PlayerSpawnPoint`(Play 시작 때 플레이어가 들어오는 곳), `MonsterSpawnPoint`(맵에 놓는 스폰 포인트), `IMonsterSpawner`, `SpawnSchedule`(빈도 규칙), `SpawnArea`(회전된 사각 영역), `SpawnKind`(종류와 가중치)
   - `Weapons/`: `HeldGun`(무기 프리팹의 루트: 총 스펙·총알 프리팹 참조, 총구·섬광, 왼손 그립)
   - `Data/`: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`, `Gun`, `IGunHolder`
@@ -40,19 +42,22 @@
   3. `Monsters`(`MonsterManager`)
   4. `Turrets`(`TurretManager`)
   5. `Items`(`ItemManager`)
-  6. `Effects`(`EffectManager`)
-  7. `Covers`(`CoverManager`)
-  8. `Spawns`(`SpawnManager`)
-  9. `Graphics`(`GraphicsOptionsManager`)
+  6. `Loot`(`LootManager`)
+  7. `Effects`(`EffectManager`)
+  8. `Covers`(`CoverManager`)
+  9. `Spawns`(`SpawnManager`)
+  10. `Graphics`(`GraphicsOptionsManager`)
+  11. `Farm`(`FarmManager`)
   - 총알이 몬스터보다 먼저 움직인다(이전 전투 오브젝트와 같은 순서). 포탑은 몬스터가 움직인 뒤 겨눈다. 스폰 포인트는 맨 끝에서 플레이어 위치가 갱신된 뒤 돈다.
 - **틱**: Play에서는 `Update`가 `Tick(min(deltaTime, 0.1))`을 부른다. `Now`는 틱의 합이다. 월드는 몬스터를 스스로 내지 않는다. 몬스터는 스폰 포인트(`MonsterSpawnPoint`)에서만 나온다.
 - **실행 순서**: `[DefaultExecutionOrder(-100)]`이라 Awake에서 관리자를 먼저 만든다. 플레이어는 이때 `CharacterManager`가 스폰 포인트에서 만들어 넣는다. 포탑은 Start에서 들어온다.
 - **땅**(`Ground`, `WorldGround`): 맵의 그리드(Character 프로필)에서 높이와 이동 가능 여부를 얻는다. 그리드가 없으면 지형, 둘 다 없으면 평평한 땅이다. 처음 쓸 때 씬에서 찾는다.
-- **이벤트 연결**: 몬스터가 죽으면(`Monsters.Killed`) 월드가 `Effects.Burst`(조각과 불꽃), `Effects.GrassShock`(그 자리에서 잔디 충격파)과 `Items.DropFrom`(그 몬스터 종류의 드롭)을 부른다. `MonsterManager.Died`는 `GameWorld.ReportKill`도 부른다. 이것이 월드의 `Killed`(모든 대상) 이벤트를 내고, 쏜 쪽이 `IKillCredit`이면 처치를 알린다(포탑의 처치 수).
+- **이벤트 연결**: 몬스터가 죽으면 `MonsterManager.Died`가 몸을 잔해 모양으로 바꾸고(`Monster.ShowWreck`) `Monsters.Killed`를 낸다. 월드는 `Effects.Burst`(조각 4개와 작은 불꽃), `Effects.GrassShock`(그 자리에서 잔디 충격파)과 `Loot.Wreck`(잔해에 전리품을 채움)을 부른다. 땅에 아이템을 뿌리지 않는다. `MonsterManager.Died`는 `GameWorld.ReportKill`도 부른다. 이것이 월드의 `Killed`(모든 대상) 이벤트를 내고, 쏜 쪽이 `IKillCredit`이면 처치를 알린다(포탑의 처치 수).
 - **종료**: `Shutdown()`(파괴될 때도 불림)이 관리자를 거꾸로 닫는다. 각 관리자는 만든 오브젝트 루트와 머티리얼을 지운다. 닫힌 월드는 틱하지 않고, 총도 쏘지 않는다.
 - **설정**(인스펙터, `Assets/Map Resources/Game World.prefab`). 직렬화 필드는 `private`이고, 코드는 읽기 프로퍼티(`world.MonsterSettings.Kinds` 등)로 읽는다.
   - `monsterSettings`: `kinds`(종류를 정하지 않은 스폰 포인트가 고르는 MonsterDefinition 목록, 비면 기본 Test Shape), `homePlacement`(로봇이 향하는 집 배치 이름)
   - `itemSettings`: `pickupDelay` 0.5초, `magnetAcceleration` 30, `magnetMaxSpeed` 18
+  - `lootSettings`: `pool`(잔해 전리품을 고르는 아이템 목록, 가중치는 각 아이템의 `dropWeight`. 비면 그 몬스터 종류의 `drops`), `slots` 8(전리품 칸 수), `stacks` 2~6(스택 수), `maxPerStack` 5(한 스택 최대 개수), `wreckLifetime` 180초(아무도 비우지 않은 잔해가 남는 시간, 0이면 비울 때까지), `maxWrecks` 20(동시에 서 있는 잔해 수. 넘으면 가장 오래된 것이 사라진다), `reach` 2.2 m(걷지 않고 열 수 있는 거리)
   - `effectSettings`: `minWaveInterval` 0.25초, `grassShock`(처치와 디버그 F 키가 보내는 절차적 잔디 충격파: 세기 1, 8 m/s, 폭 1.5 m, 반경 12 m), `impactGrassShock`(총알이 떨어진 곳의 작은 잔디 충격파: 세기 0.5, 10 m/s, 폭 0.8 m, 반경 4 m. 세기 0이면 끔)
   - `graphicsOptions`: `grass`(시작 잔디 품질 `GrassQuality`. 밀도 비율, 거리, 잔디 그림자. 기본 High = 1, 80 m, 그림자 켬)
 - **테스트용**: `GameWorld.Create(ground, name)`는 초기화된 월드를 바로 만든다(땅을 안 주면 평지). 테스트는 `world.Tick(dt)`을 직접 부르고, 몬스터는 `Monsters.SpawnAt`(테스트 도우미 `TestMonsters.Spawn`)으로 만든다.
@@ -70,7 +75,8 @@
 | `ProjectileManager` | `Fire`(총알 프리팹의 복사본을 풀에서 꺼내 발사, 프리팹이 없으면 `DefaultBullet`, 총구 충격파), 매 틱 각 `Bullet`을 날리고 멈춘 것은 트레일이 사라질 때까지 두었다 프리팹별 풀로, 맞힘(`Damaged`: 불꽃·데미지·`Hit` 이벤트)과 빗나감(`Missed`: 불꽃·몬스터 놀람·착탄 충격파) 처리, `Shots`·`Hits`·`BulletCopies`·`LastFireWaveOrigin` |
 | `MonsterManager` | 생성(`SpawnAt(kind, 위치, spawner, health)`), 몬스터 틱, 죽음(스스로 되살리지 않음. 스폰 포인트가 `Respawn`으로 되살림), `Startle`, `Nearest`, `All`·`AliveCount`·`Kills`, `Killed` 이벤트 |
 | `TurretManager` | 씬 포탑 등록과 틱 |
-| `ItemManager` | 드롭(`DropFrom`, `Drop`), 매 틱 각 `Item`을 움직이고 획득·만료를 받아 세기와 풀, 종류별 머티리얼, `Collected`·`PickedUp`·`TotalValue`, `ItemCollected` 이벤트 |
+| `ItemManager` | 드롭(`Drop`. 수확 등. `DropFrom`은 남아 있지만 처치는 쓰지 않는다), 매 틱 각 `Item`을 움직이고 획득·만료를 받아 세기와 풀, 수집기가 받지 못한 아이템은 바닥에 다시 둠, 종류별 머티리얼, `Collected`·`PickedUp`·`TotalValue`, `ItemCollected` 이벤트 |
+| `LootManager` | 잔해: 몬스터가 죽으면 `Wreck(monster)`가 잔해를 세우고 `LootRoll`로 전리품을 채운다. 매 틱 각 잔해의 `Tick`(비었거나 수명이 지나면 끝), 끝난 잔해를 치움(먼지 불꽃, 몬스터 끄기, `WreckCleared` 이벤트), `maxWrecks` 초과 시 가장 오래된 것부터 치움, `Nearest(점, 반경)`, `Clear(잔해)`, `Wrecks`·`Cleared` |
 | `SpawnManager` | 씬의 `MonsterSpawnPoint` 목록. Play에서 시작할 때 씬의 포인트를 넣고, 뒤에 시작한 포인트는 스스로 들어온다(`Join`). 매 틱 각 포인트의 `Tick`을 부른다. 몬스터를 내는 유일한 곳이다. |
 | `GraphicsOptionsManager` | 실행 중에 바꾸는 그래픽 옵션(옵션 메뉴가 부를 곳). 지금은 지형 잔디: `SetGrass(GrassQuality)`가 월드 씬의 지형에 바로 적용한다(`GrassQualityControl`). Play에서는 `graphicsOptions.grass`로 시작한다. 씬이 아직 로드 중이면(월드 Awake 시점) 기다렸다가 첫 틱에 적용한다. 종료할 때 지형과 공유 잔디 머티리얼을 원래 값으로 되돌린다. 에디터 모드 월드는 지형을 건드리지 않는다. `Grass`, `GrassPending`, `GrassTerrains` |
 | `CoverManager` | 엄폐물(`ICover`) 목록. 벽이 스스로 들어오고 나간다(`CoverWall.Join`, 파괴). `TryFindNearest(발, 거리)`가 가장 가까운 벽면(`CoverSpot`)을 준다. 틱은 없다. |
@@ -130,7 +136,7 @@
 | 컴포넌트 | 맡는 것 | 설정 |
 | --- | --- | --- |
 | `PlayerBody` | 캐릭터 모델(또는 캡슐), Animator 구동, 이동량 공급원(`Stride`) 선택, 무기 모델을 손에 들기(`Hold`), 식생 밀기 | `characterPrefab`, `pushRadius`·`pushStrength`·`pushRecovery` |
-| `GameHud` | 화면 왼쪽 위 패널(H). 패널 위 클릭은 월드로 가지 않는다(`Covers`). | `showHud` |
+| `GameHud` | 화면 왼쪽 위 디버그 패널. 처음에는 숨겨져 있고 `~`(백쿼트) 키로 보이고 숨긴다. 배낭 창이 열려 있으면 그 오른쪽에 그린다. 패널 위 클릭은 월드로 가지 않는다(`Covers`). | `showHud`(기본 꺼짐) |
 | `Crosshair` | 커서 대신 그리는 조준 표시(화면 공간, `OnGUI`). 커서 자리에 가운데 점과 네 갈래 틱, 틱 간격 = 최소 5 px + 지금의 흔들림 폭. 흔들리지 않는다(흔들림은 조준선이 보여 준다). 총이 대상을 겨누면 빨강, 장전 중이면 흐림. 커서가 게임 위에 있으면 시스템 커서를 숨기고, HUD 위에서는 다시 보인다. | 틱 길이·두께·최소 간격·색 |
 | `GunSights` | 총 상태 표시: 캐릭터 중심에서 커서 쪽 조준선(대상 위면 끝이 빨강, 25 m), 장전 중에는 조준선을 감추고 발밑에 원형 쿨타이머(반경 0.85 m, 흐린 바탕 고리 위로 노란 호가 화면 위쪽에서 시계 방향으로 참). 선은 플레이어의 자식이라 함께 지워진다. `Refresh(GunSightState)`로 플레이어 없이 테스트한다. | 조준선 길이·폭·색, 링 반경·폭·색 |
 | `PlayerDebugTools` | 경로선과 목적지 고리, G 격자 오버레이, 커서 위치 충격파(식생, 그리고 월드가 있으면 절차적 잔디 `GrassShock`) | `showGrid`, 반경, 모드, 충격파 세기·반경·속도 |
@@ -138,7 +144,7 @@
 | `CameraFraming` | 화면 구도 계산(상태 없음). ① 커서 쪽으로 시점 밀기: 화면 중심 15% 안은 그대로. 커서가 가장자리까지의 70%(`limitPull`)에 오면 캐릭터가 화면 가장자리에서 1/3 안쪽 경계(가운데 1/3)에 닿는다. 어느 방향이든 같고, 미는 거리는 카메라 거리의 60%(`maxSlide`)까지라 경계가 더 먼 경우(낮은 각도에서 아래쪽 커서)에는 캐릭터가 안쪽에 머문다. 캐릭터는 이 경계를 넘지 않는다. ② 커서가 그보다 더 나가면 나간 만큼 궤도 각도에서 10°로 서서히(초당 1.5) 낮춰 앞을 본다. 방향과 상관없다. 좌우로는 돌지 않는다(조준이 커서 화면 위치로 정해져, 돌면 조준이 따라 밀리기 때문). 낮추는 정도는 커서 위치로만 정해져 되먹임이 없다. ③ 줌인(10 m보다 가까움): 최대 14° 낮추되 6° 아래로는 안 내리고, 한계 안에서 앞을 본다. 오른쪽 드래그 중에는 밀린 시점을 유지한다. | 위 값 모두(`screenMargin`, `limitPull`, `maxSlide`, `forwardPitch`, `forwardSharpness` 포함) |
 
 - **입력**: `PlayerInput.Read()`가 키보드·마우스를 `PlayerCommands`에 담는다. `Player.Step(commands, dt)`가 그것대로 한 프레임 움직인다. 테스트나 AI는 장치 없이 명령을 직접 넣는다.
-- **명령 처리**: `Step`은 매 프레임 명령과 커서 광선을 같은 오브젝트의 모든 `IPlayerCommandHandler`에 넘긴다. HUD는 H, `PlayerBody`는 L, `PlayerDebugTools`는 G·Shift+G·F/가운데 클릭을 스스로 처리한다. 새 도구는 이 인터페이스를 구현한 컴포넌트를 붙이면 되고, `Player`는 고치지 않는다.
+- **명령 처리**: `Step`은 매 프레임 명령과 커서 광선을 같은 오브젝트의 모든 `IPlayerCommandHandler`에 넘긴다. HUD는 `~`, `PlayerBody`는 L, `PlayerDebugTools`는 G·Shift+G·F/가운데 클릭을 스스로 처리한다. 새 도구는 이 인터페이스를 구현한 컴포넌트를 붙이면 되고, `Player`는 고치지 않는다.
 - **동적 로딩**: 플레이어는 씬에 놓지 않는다. 맵의 `PlayerSpawnPoint`(인스펙터 `player`: 플레이어 프리팹)가 위치와 방향을 정한다.
   - Play가 시작되면 Game World가 Awake에서 프리팹 복사본을 포인트 위치에 만든다. 방향은 포인트의 yaw만 따른다. 복사본은 포인트의 부모(맵 루트) 아래에 두고 `Characters.Add`로 넣는다.
   - 포인트가 여럿이면 첫 포인트를 쓰고 경고한다. 프리팹이 비면 경고하고 아무도 들어오지 않는다.
@@ -308,7 +314,8 @@
 - 로봇은 `homePlacement`에 설정된 집의 출입구 앞까지 Character 그리드 경로를 따라간다. Hillside의 목적지는 `Foremans Cottage`다. 멀리서는 접고 굴러가며, 플레이어가 가까워지면 펼쳐서 걷거나 대기한다. 총구는 이동과 별도로 플레이어를 추적하며 벽에 가려져 있으면 발사하지 않는다.
 - 로봇의 탄이 플레이어에게 닿으면 피격 이펙트가 발생한다. 씬의 일반 트리거는 탄이 통과한다.
 - `Test Shape`는 기본 대체 몬스터로 사용할 수 있다. 그리드 위에서 임의의 열린 지점으로 걸어가며, 맞으면 하얗게 번쩍이고 찌그러진 뒤 쏜 쪽 반대로 달아난다.
-- 죽으면: 처치 수와 `Killed` 이벤트, 조각 10개와 불꽃, 드롭. 스폰 포인트가 자기 간격대로 영역 안에서 되살린다. 포인트가 없는 몬스터(테스트)는 죽은 채로 남는다.
+- 죽으면: 처치 수와 `Killed` 이벤트, 조각 4개와 작은 불꽃. 몸은 사라지지 않고 그 자리에 **잔해**(`MonsterWreck`)로 남는다(아래 "인벤토리와 파밍"). 잔해가 사라진 뒤에야 스폰 포인트가 자기 간격대로 영역 안에서 되살린다. 포인트가 없는 몬스터(테스트)는 죽은 채로 남는다.
+- 잔해 모양: 프리미티브 몬스터는 옆으로 쓰러지고 조금 눌리고 검게 탄다. 로봇(`RobotSphereEnemy.ShowWreck`)은 애니메이터를 멈추고 앞으로 기울어 가라앉으며, 어둡게 만든 머티리얼 복사본으로 바뀐다(처음 죽을 때 한 번 만듦). `Revive`가 원래대로 되돌린다. 새 `MonsterBehavior`는 `ShowWreck()`을 구현해야 한다.
 
 ## 스폰 포인트
 
@@ -325,7 +332,7 @@
   - `totalLimit`(0): 이 포인트가 내는 총 수(되살림 포함). 0이면 무제한.
   - `activationRadius`(0): 플레이어가 이 거리(수평) 안에 있을 때만 내고 시계도 흐른다. 0이면 항상.
 - **위치**: 영역 안 무작위 점 중 `WorldGround.IsWalkable`인 곳(최대 12번 시도), 높이는 땅 높이. 못 찾으면 다음 틱에 다시 한다.
-- **되살림**: 포인트가 낸 몬스터는 `Monster.Spawner`에 포인트를 기억한다. 죽어도 월드가 되살리지 않는다. 포인트가 간격이 되면 같은 종류의 죽은 몸을 영역 안 새 자리에서 `Respawn`하고, 없으면 새로 만든다.
+- **되살림**: 포인트가 낸 몬스터는 `Monster.Spawner`에 포인트를 기억한다. 죽어도 월드가 되살리지 않는다. 포인트가 간격이 되면 같은 종류의 몸 중 잔해가 사라진 것(`Monster.AwaitingRespawn`)을 영역 안 새 자리에서 `Respawn`하고, 없으면 새로 만든다. 잔해는 살아 있는 수에 들지 않으므로, 잔해가 서 있는 동안에도 새 몸이 나온다.
 - **Game World와의 관계**: 월드는 몬스터를 스스로 내지 않는다. 스폰 포인트가 유일한 몬스터 출처이고, 포인트에 종류가 없으면 Game World의 `kinds`에서 고른다.
 - **구조**: 빈도 규칙은 `SpawnSchedule`(장치·시간 없이 `Tick(dt, 살아 있는 수, 활성)` → 낼 수, `Record(낸 수)`), 영역 계산은 `SpawnArea`, 가중치 선택은 `SpawnKind.Pick(kinds, roll)`이다. 기즈모와 핸들은 `PWTA.Game.Editor`의 `MonsterSpawnPointEditor`에 있다.
 - 설정은 포인트마다 다르므로 ScriptableObject 정의가 아니라 씬 컴포넌트의 직렬화 필드다(`Turret`, `CoverWall`과 같음). 런타임 상태는 포인트 안의 `SpawnSchedule`과 몬스터 목록이다.
@@ -346,10 +353,70 @@
 - 처치마다 그 몬스터 종류의 `dropsPerKill`개를 몬스터 가운데에서 둘레로 고르게 던진다. 수평 2~4 m/s, 위로 4~6 m/s, 회전.
 - 중력으로 떨어져 튀고(수직 0.35배, 수평 절반), 느려지면 땅 위 8 cm에 떠서 흔들리며 돈다. 높이는 월드의 땅에서, 땅이 없으면 몬스터가 서 있던 높이에서 잡는다.
 - 자석: 떨어진 지 `pickupDelay`가 지났고 어떤 수집기의 반경 안이면, 가장 가까운 수집기로 날아간다. 초당 30 m/s씩 빨라지고 최대 18 m/s. 한 번 끌리면 반경을 벗어나도 따라간다. 수집기가 사라지면 다시 떨어진다. 0.45 m 안에서 획득하고 작은 불꽃이 난다.
-- 획득은 수만 센다. 전체(`Collected` 종류별, `PickedUp`, `TotalValue`)와 수집기별(`ItemCollector.PickedUp`, `Value`. 수집기가 스스로 센다), `ItemCollected(kind, position, collector)` 이벤트.
-- `ItemCollector`는 만들 때 주인·가운데 오프셋·반경을 받고 바뀌지 않는다. 반경을 바꾸려면 `RemoveCollector` 뒤 다시 `AddCollector`한다.
+- 획득하면 수집기의 받는 쪽(`IItemReceiver`, 플레이어는 배낭 `PlayerInventory`)에 들어가고 수를 센다. 전체(`Collected` 종류별, `PickedUp`, `TotalValue`)와 수집기별(`ItemCollector.PickedUp`, `Value`), `ItemCollected(kind, position, collector)` 이벤트.
+- 받는 쪽이 있는 수집기는 받을 자리가 있는 아이템만 끌어당긴다(`Accepts`). 배낭이 가득 차면 아이템은 바닥에 남고, 날아오는 중에 자리가 없어지면 다시 떨어진다. 받는 쪽이 없는 수집기(테스트)는 예전처럼 세기만 한다.
+- `ItemCollector`는 만들 때 주인·가운데 오프셋·반경·받는 쪽을 받고 바뀌지 않는다. 반경을 바꾸려면 `RemoveCollector` 뒤 다시 `AddCollector`한다.
 - 땅에 남은 아이템은 `lifetime`(기본 30초) 뒤 사라지고, 마지막 3초는 깜박인다.
-- `ItemDefinition`(메뉴 Planting Day/Item): `value`, `dropWeight`, `shape`, `size`, `color`, `emission`(HDR), `lifetime`. 에셋은 `Assets/Map Resources/Items/`: Coin(구, 값 1, 가중치 6), Gem(큐브, 5, 2), Capsule Cell(캡슐, 10, 1).
+- `ItemDefinition`(메뉴 Planting Day/Item)
+  - 인벤토리: `displayName`(비면 에셋 이름), `description`(툴팁), `icon`(Sprite. 비면 UI가 모양과 색으로 그린다), `maxStack`(한 칸 최대 개수, 기본 10)
+  - 수와 모양: `value`, `dropWeight`, `shape`, `size`, `color`, `emission`(HDR), `lifetime`
+- 에셋(`Assets/Map Resources/Items/`, 아이콘은 `Items/Icons/`)
+
+  | 에셋 | 이름 | 값 | 가중치 | 최대 스택 |
+  | --- | --- | --- | --- | --- |
+  | Coin | 코인 | 1 | 6 | 99 |
+  | Gem | 보석 | 5 | 2 | 20 |
+  | Capsule Cell | 캡슐 셀 | 10 | 1 | 10 |
+  | Scrap | 고철 | 1 | 6 | 30 |
+  | Bolts | 볼트 묶음 | 2 | 5 | 50 |
+  | Battery | 배터리 | 4 | 3 | 10 |
+  | Circuit Board | 회로 기판 | 6 | 2 | 10 |
+  | Energy Core | 에너지 코어 | 25 | 0.5 | 3 |
+  | Medkit | 구급상자 | 8 | 1.5 | 5 |
+  | Ammo | 탄약 | 3 | 4 | 60 |
+
+- 아이콘: Planting Day → Bake Item Icons(`ItemIconBaker`)가 각 아이템의 모양·색·발광을 128 px PNG로 구워 `icon`에 넣는다. 검은 배경과 흰 배경에 두 번 그려 투명도를 얻는다. `Items/Icons/` 밖의 손으로 넣은 아이콘은 덮어쓰지 않는다. 아이템 모양을 바꾸면 다시 실행한다.
+
+## 인벤토리와 파밍
+
+몬스터를 처치하면 그 자리에 잔해가 남고, 잔해를 클릭하면 오른쪽에 전리품 창, 왼쪽에 배낭 창이 뜬다. 창이 열린 동안에도 게임은 계속 진행된다.
+
+- **도메인**(일반 C#, 장치·씬 없이 테스트)
+  - `Inventory(capacity)`: 칸 배열. 바뀌면 `Changed`를 한 번 낸다. 바깥에서는 메서드로만 바꾼다.
+    - `Add(item, n)`: 같은 아이템 스택부터 채우고, 그다음 빈칸에 넣는다. 들어가지 못한 수를 돌려준다. `RoomFor`, `CanAccept`, `CountOf`, `UsedSlots`.
+    - `MoveTo(from, target, to, amount)`: 빈칸이면 옮기고, 같은 아이템이면 들어가는 만큼 합친다. 다른 아이템이면 스택 전체일 때만 맞바꾼다. 같은 인벤토리 안에서도 쓴다.
+    - `QuickMoveTo(from, target, amount)`: 대상의 들어갈 자리에 넣고 나머지는 제자리에 둔다. `TakeAllInto(target)`, `RemoveAt`, `Clear`.
+  - `ItemStack`(읽기 전용 값): `Item`, `Count`, `Room`.
+  - `LootRoll(System.Random)`: `Fill(inventory, pool, stacks, maxPerStack)`. 칸 수를 넘지 않게 스택 수를 고르고, 아이템은 `dropWeight`로 고른다(모두 0이면 같은 확률). 같은 아이템이 두 번 나오면 한 스택으로 합쳐질 수 있다.
+  - 계약: `IItemReceiver`(줍기가 들어갈 곳), `ILootable`(`Title`, `Contents`, `Center`, `Available`, `SetHighlighted`).
+- **잔해**(`MonsterWreck`, 몬스터마다 하나, `MonsterManager`가 몬스터를 만들 때 붙임)
+  - 몬스터 상태: 살아 있음 → 잔해(`Alive` 거짓, 켜져 있음, 서 있음) → 사라짐(꺼짐, `AwaitingRespawn`) → 스폰 포인트가 되살림.
+  - 잔해는 움직이지 않고, 대상이 되지 않으며(`CollectTargets`, 조준, 킥은 살아 있는 것만), 총알은 통과한다.
+  - 바닥에 고리(LineRenderer)가 표시된다. 커서가 올라가면 굵고 밝은 주황으로 바뀐다.
+  - 끝나는 때: 전리품을 다 꺼냄, `wreckLifetime`이 지남, 잔해가 `maxWrecks`를 넘어 가장 오래됨, 몸이 되살아남. 끝나면 남은 아이템도 함께 사라진다.
+- **플레이어**
+  - `PlayerLooting`(`IPlayerCommandHandler`, `IClickClaimer`): 커서 레이를 따라 처음 걸리는 `ILootable`을 찾는다. 땅에 맞았으면 0.8 m 안의 잔해를 찾는다. 좌클릭하면 `reach` 안일 때 바로 연다. 멀면 `ApproachOrder`로 그 앞까지 걸어가 도착하면 연다. 이동 키나 구르기를 누르면 걸어가기를 취소한다. 열린 잔해는 거리 `reach`×1.5를 벗어나거나, 사라지거나, Esc를 누르면 닫힌다.
+  - 클릭 가로채기: 커서가 잔해 위에 있거나 잔해에서 시작한 좌클릭을 누르고 있는 동안 `ClaimsClick`이 참이다. 이때 `Player`는 쏘지 않고, `PlayerFarming`은 밭을 건드리지 않는다.
+  - `PlayerInventory`(`IItemReceiver`): 배낭 `backpackSlots` 20칸. 플레이어의 자석이 이것을 받는 쪽으로 쓴다. Tab 또는 I로 배낭 창을 열고 닫는다. 잔해가 열려 있으면 둘 다 닫는다.
+  - Esc: `Player.Step`이 다른 무엇보다 먼저 `CloseWindows()`를 불러 두 창을 한 번에 닫는다(킥 중에도). 창이 열려 있었으면 그 Esc는 경로 취소로 가지 않는다. 창이 닫혀 있을 때의 Esc만 경로와 걸어가기를 취소한다.
+  - 창이 열린 동안(배낭이 보이는 동안)은 조준과 사격이 꺼진다: 조준 광선이 없고(`CursorScreen` null, 크로스헤어 대신 시스템 커서), 방아쇠가 당겨지지 않으며, 몸은 이동 방향을 본다. 카메라는 커서 쪽 앞보기를 그 자리에 둔다(`GameCamera.HoldLook`). 이동, 구르기, Ctrl+클릭 경로, 다른 잔해 클릭은 그대로다.
+  - `Player`는 `IHudArea` 부품(`GameHud`, `FarmHud`, `InventoryScreen`) 중 하나라도 화면 점을 덮으면 클릭을 월드로 보내지 않는다. 창 위의 클릭은 쏘지 않는다. 창 밖에서는 이동과 사격이 그대로다.
+- **UI**(uGUI + TextMeshPro, Play가 시작될 때 `InventoryScreen`이 코드로 만든다. 프리팹 없음)
+  - 캔버스: Screen Space Overlay, 기준 해상도 1920×1080, 정렬 40. EventSystem이 없으면 `InputSystemUIInputModule`과 함께 만든다.
+  - 배낭 창: 왼쪽 위(디버그 패널 자리. 디버그 패널을 함께 켜면 패널이 배낭 오른쪽으로 비킨다. `BackpackScreenRect`), 5열×4행, 제목 "배낭 (n/20)", 아래 줄에 가치 합계와 키 안내.
+  - 전리품 창: 오른쪽 위, 큰 제목 "전리품", 머리 줄 "잔해 이름 (n/8)", 닫기 X, 4열×2행, "모두 가져오기" 버튼.
+  - 칸: 반투명 둥근 상자, 아이콘, 오른쪽 위 개수, 아래 이름. 호버하면 금색 테두리, 드롭 대상이면 파란 테두리, 거절되면 빨갛게 깜박인다.
+  - 조작(`InventoryInteraction`)
+    - 드래그 앤 드롭: 옮기기, 합치기, 맞바꾸기. 창 사이로도 된다.
+    - Shift+드래그: 절반만 옮긴다.
+    - 창의 빈 곳에 놓기: 그 창의 들어갈 자리에 넣는다.
+    - 우클릭, 더블클릭, Shift+클릭: 반대편 창으로 보낸다(전리품 ↔ 배낭).
+    - 자리가 모자라면 칸이 빨갛게 깜박이고 "배낭이 가득 찼습니다." 같은 메시지가 위에 뜬다.
+    - 0.3초 머무르면 툴팁(이름, 설명, 수량/최대, 가치)이 뜬다.
+  - 커서 힌트: 잔해 위에서 "클릭 ○○ 잔해 뒤지기" 상자가 커서 옆에 뜬다.
+  - 창은 0.12초에 걸쳐 나타나고, 닫을 때는 바로 사라진다(`unscaledDeltaTime`). 닫히면 하던 드래그도 취소된다. 버튼은 키보드 포커스를 갖지 않는다(WASD가 UI 선택을 움직이지 않게).
+  - 모양과 크기는 `InventoryStyle`(플레이어의 `InventoryScreen` 인스펙터)에서 바꾼다. 둥근 상자 스프라이트와 대체 아이콘은 `UiKit`이 한 번 만들고 창이 없어질 때 지운다.
+  - 글꼴: `Assets/Fonts/NotoSansKR/`(Noto Sans KR Regular·Bold, SIL OFL 1.1, `OFL.txt`)로 만든 Dynamic TMP 폰트 에셋이다. TMP Settings의 기본 폰트로 지정했고, Bold는 굵기 700으로 연결했다. TMP Essentials를 가져왔다(`Assets/TextMesh Pro/`).
 
 ## HUD
 
@@ -381,14 +448,16 @@
 
 `PWTA.Game.Tests`(Edit Mode). 맵 없이 빈 씬의 평지 월드에서 도는 것이 대부분이다.
 
-- `GameWorldTests`: 관리자 순서와 `Get<T>`, 종료 정리, 같은 팀 통과, 몬스터 종류별 드롭, 수집기별 자석, 포탑 처치 기록
+- `GameWorldTests`: 관리자 순서와 `Get<T>`, 종료 정리, 같은 팀 통과, 풀이 비었을 때 몬스터 종류의 드롭으로 채운 잔해, 수집기별 자석, 포탑 처치 기록
+- `InventoryTests`: 스택부터 채우기·남는 수, 옮기기·합치기·맞바꾸기, 절반 옮기기와 맞바꾸기 거절, QuickMove·TakeAll의 부분 이동, 바뀔 때만 한 번 알림, 전리품 굴림(가중치·한도·칸 수)
+- `LootTests`: 처치하면 풀의 아이템을 든 잔해가 남음(움직이지 않고 대상 아님), 다 꺼내면 사라지고 몸이 되살림 대기, 수명, 최대 잔해 수, 되살리면 잔해 끝, 땅 거리로 가장 가까운 잔해
 - `GroundProbeTests`: 메모리에 만든 지형에서 경사, 가장 강한 레이어와 비중, 지형 밖, 지형 없는 맵
 - `PlayerPartsTests`: 조준(적대 대상 잠금, 땅 0.5 m, 허공, 커서 없음), `CollectTargets`(살아 있고 활성인 적대 대상만), 처치 알림(`IKillCredit`), `RouteFollower`(벽 돌아가기, 막힌 칸 대체, 닿을 수 없는 곳 거절. 평지 테스트 맵), 플레이어 프리팹의 무기(K17.prefab, 스펙, 꺼진 섬광, 캐릭터에 총 없음), 무기 섬광 시간
 - `HeldGunTests`: 왼손 목표 = 오른손 목표 + 무기 왼손 그립(오른손 목표는 그대로), Rifle·K17 각각 틀을 돌려도 원점이 오른손에·왼손 그립이 왼손 목표에 붙고 총열이 조준을 따름, 두 무기가 원점 규칙을 지킴(총구 +Z 앞·손 축 위, 왼손이 앞, 개머리판이 뒤, 손잡이가 원점 아래, 꺼진 섬광), `PlayerWeapon`이 프리팹 스펙으로 총을 만듦(없으면 기본 총, 교체하면 새 총)
 - `PlayerMovementTests`: `ScriptedStride`(의도한 속도 × dt, 높이 버림, 정지 시 이동 없음), `PlayerMovement`(벽 앞에서 멈춤, 경로 중에는 옆으로 가는 이동량도 경로선을 따라 도착), `RootMotionAim`(거리는 루트 모션, 방향은 의도, 서 있을 때는 클립 그대로). `RootMotionStride`는 Animator가 있어야 해서 Play 모드에서 확인한다.
 - `CoverTests`: 벽 외곽의 가장 가까운 면(회전, 모서리, 안쪽), 엄폐 들어가기·벽을 향한 방향과 왼쪽 걷기의 45° 회전·벽 따라 걷기·내적 0.42/0.57 경계·구르기와 경로에서 풀림, 장전 중 Actions 가중치, 장전 중에는 사격 자세를 다시 걸지 않음, 방아쇠로 일어서기·0.2초 뒤 사격 가능·0.6초 뒤 다시 앉기, 일어서는 동안의 양손 자세 가중치, 월드의 가장 가까운 벽 찾기(중복 없음, 파괴된 벽 빠짐, 종료 시 비움)
 - `AimSwayTests`: 서 있으면 떠돌지 않음, 걷기가 달리기보다 훨씬 안정, 엄폐 중 감소, 반동이 사격선 좌우(양쪽 모두)로 튀고 1초 뒤 5% 미만, 내려다보는 카메라에서 반동이 탄의 수평 각도를 1° 넘게 바꿈(화면 위쪽 반동은 0.01° 미만), 엄폐 중 반동 감소, 오프셋이 폭 + 반동을 넘지 않고 시드가 같으면 같음, 화면 크기 비례, 기본 `aimKick`, 크로스헤어 틱 배치
-- `GunTests`(탄창: 빈 탄창 자동 장전·장전 중 사격 불가·수동 장전 조건·탄창 없는 총, 퍼짐: 0이면 그대로·원뿔 안·가장자리까지·사방으로·수직 조준, 에셋별 퍼짐 값), `ItemTests`, `TurretTests`
+- `GunTests`(탄창: 빈 탄창 자동 장전·장전 중 사격 불가·수동 장전 조건·탄창 없는 총, 퍼짐: 0이면 그대로·원뿔 안·가장자리까지·사방으로·수직 조준, 에셋별 퍼짐 값), `ItemTests`(던진 아이템, 처치는 바닥에 뿌리지 않음, 자석이 배낭에 넣음, 가득 찬 배낭이면 바닥에 남음), `TurretTests`
 - `BulletTests`: 한 발마다 프리팹 복사본이 날아감(+Z가 비행 방향, 착탄하면 몸체가 숨고 트레일이 사라지면 풀로), 프리팹별 풀 재사용, 프리팹이 없으면 기본 총알, 총·포탑·무기 프리팹이 고른 총알을 쏨, 무기·로봇 프리팹과 총알 프리팹 에셋 연결
-- `SpawnPointTests`: `SpawnSchedule`(시작 수가 최대·한도로 잘림, 간격마다 한 마리, 꽉 차거나 비활성이면 시계 멈춤, 자리를 못 찾으면 다시, 총 한도), `SpawnArea`(회전된 사각형 안의 점, 모서리), `SpawnKind.Pick`(가중치 경계, 빈 항목·가중치 0), 평지 월드에서 시작 수만큼 영역 안에 스폰·`Spawner` 설정, 죽은 몬스터를 월드가 아니라 포인트가 간격 뒤 같은 몸으로 되살림·최대 수, 활성 반경, 파괴되면 빠짐·월드는 스스로 몬스터를 내지 않음
-- `MonsterTests`: 평지 테스트 맵(`MapTestMaps.WithFlatMap`)에서 배회, 피격, 죽은 뒤 그대로 남음, `Respawn` 뒤 그리드 표식 복구. 이 맵을 만드는 테스트는 에디터 GPU 오류를 낸 적이 있어, 씬을 저장한 뒤 돌린다.
+- `SpawnPointTests`: `SpawnSchedule`(시작 수가 최대·한도로 잘림, 간격마다 한 마리, 꽉 차거나 비활성이면 시계 멈춤, 자리를 못 찾으면 다시, 총 한도), `SpawnArea`(회전된 사각형 안의 점, 모서리), `SpawnKind.Pick`(가중치 경계, 빈 항목·가중치 0), 평지 월드에서 시작 수만큼 영역 안에 스폰·`Spawner` 설정, 죽은 몬스터를 월드가 아니라 포인트가 간격 뒤 같은 몸으로 되살림(잔해가 사라진 뒤)·최대 수, 잔해가 서 있으면 그 몸 대신 새 몸, 활성 반경, 파괴되면 빠짐·월드는 스스로 몬스터를 내지 않음
+- `MonsterTests`: 평지 테스트 맵(`MapTestMaps.WithFlatMap`)에서 배회, 피격, 죽은 뒤 잔해로 남고 잔해를 치우면 꺼짐, `Respawn` 뒤 그리드 표식 복구. 이 맵을 만드는 테스트는 에디터 GPU 오류를 낸 적이 있어, 씬을 저장한 뒤 돌린다.

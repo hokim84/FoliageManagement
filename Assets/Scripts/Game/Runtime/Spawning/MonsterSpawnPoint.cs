@@ -11,7 +11,8 @@ namespace PWTA.Game
     /// <para>
     /// It joins the scene's world's <see cref="SpawnManager"/> on Start (<see cref="Join"/> for tests), which ticks it. Its
     /// monsters are its own: when one dies the world does not bring it back; the point does, by its schedule, reusing the
-    /// body. Spawn points are the only source of monsters: a scene without one has none.
+    /// body once its wreck is gone (a wreck still standing does not count as alive). Spawn points are the only source of
+    /// monsters: a scene without one has none.
     /// </para>
     /// </summary>
     [DisallowMultipleComponent]
@@ -148,9 +149,9 @@ namespace PWTA.Game
             MonsterDefinition kind = SpawnKind.Pick(kinds, Random.value) ?? world.Monsters.PickKind();
             if (!TryPlace(out Vector3 position))
                 return false;
-            // Bring back one of ours that died, when it is the same kind; else a new one.
+            // Bring back one of ours that died and whose wreck is gone, when it is the same kind; else a new one.
             foreach (var monster in monsters)
-                if (monster != null && !monster.Alive && monster.Definition == kind)
+                if (monster != null && monster.AwaitingRespawn && monster.Definition == kind)
                 {
                     world.Monsters.Respawn(monster, position);
                     return true;

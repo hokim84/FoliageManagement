@@ -12,6 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 73ea45fde9e18814e873f1a83ad0c7c9, type: 3}
   m_Name: Gem
   m_EditorClassIdentifier: PWTA.MapTool.Runtime::PWTA.MapTool.ItemDefinition
+  displayName: "\uBCF4\uC11D"
+  description: "\uD478\uB974\uAC8C \uBE5B\uB098\uB294 \uACB0\uC815. \uAC12\uC774 \uAF64 \uB098\uAC04\uB2E4."
+  icon: {fileID: 21300000, guid: 0a9ba23a69a298642b4d0d6051a32014, type: 3}
+  maxStack: 20
   value: 5
   dropWeight: 2
   shape: 3

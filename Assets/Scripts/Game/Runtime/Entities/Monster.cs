@@ -7,7 +7,8 @@ namespace PWTA.Game
     /// A monster of a <see cref="MonsterDefinition"/>: a plain shape (cube, sphere, cylinder or capsule) that wanders at
     /// random for the player to shoot at. It walks only where the world's ground lets it (the grid's Character profile).
     /// When hit it flashes, squashes, is knocked back and runs away from the shooter; a round landing close by also makes
-    /// it run. Spawned and ticked by <see cref="MonsterManager"/>, which it tells when it dies.
+    /// it run. Spawned and ticked by <see cref="MonsterManager"/>, which it tells when it dies. Dead, it lies where it fell
+    /// as a <see cref="MonsterWreck"/> until the wreck goes (<see cref="Vanish"/>); then it waits for its spawn point.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class Monster : GameEntity, ITarget, INaviActor
@@ -58,6 +59,10 @@ namespace PWTA.Game
         public Transform Body => transform;
         /// <summary>The spawn point that brought it (null: made directly, as tests do). Only it brings the monster back after it dies.</summary>
         public IMonsterSpawner Spawner { get; internal set; }
+        /// <summary>What it leaves when it dies (set by <see cref="MonsterManager"/> when it makes the monster).</summary>
+        public MonsterWreck Wreck { get; internal set; }
+        /// <summary>Dead and its wreck gone: a spawn point may bring it back.</summary>
+        public bool AwaitingRespawn => !Alive && !gameObject.activeSelf;
 
         MapNavKind INaviActor.NavKind => MapNavKind.Prop;
         MapNavShape INaviActor.NavShape => MapNavShape.Circle;
@@ -138,6 +143,8 @@ namespace PWTA.Game
             knockbackLift = knockbackLiftVel = knockbackTilt = 0;
             Velocity = Vector3.zero;
             flash = punch = 0;
+            if (Wreck != null)
+                Wreck.Fall();
             gameObject.SetActive(true);
             Place(transform.position);
             if (behavior != null)
@@ -156,7 +163,7 @@ namespace PWTA.Game
 
         /// <summary>
         /// A round hit: damage, flash, squash, knockback along the shot, then run away from the shooter. At no health left it
-        /// dies (its manager bursts it, drops its loot and brings it back later).
+        /// dies (its manager leaves it as a wreck holding loot).
         /// </summary>
         public void TakeDamage(in DamageInfo damage)
         {
@@ -176,6 +183,37 @@ namespace PWTA.Game
                 if (World != null)
                     World.Monsters.Died(this, damage.Source);
             }
+        }
+
+        /// <summary>Dead: it falls broken where it is and stops (the wreck's look; the loot is the wreck's).</summary>
+        internal void ShowWreck()
+        {
+            knockback = Vector3.zero;
+            knockbackLift = knockbackLiftVel = knockbackTilt = 0;
+            Velocity = Vector3.zero;
+            hasTarget = false;
+            if (behavior != null)
+            {
+                behavior.ShowWreck();
+                return;
+            }
+            if (shape == null)
+                return;
+            // Toppled over on a random side, a little crushed, burnt dark.
+            Vector3 side = Quaternion.Euler(0, Random.Range(0f, 360f), 0) * Vector3.right;
+            shape.localRotation = Quaternion.AngleAxis(Random.Range(70f, 90f), side) * Quaternion.Euler(0, spin, 0);
+            shape.localScale = Vector3.Scale(baseScale, new Vector3(1.1f, 0.8f, 1.1f));
+            shape.localPosition = new Vector3(0, Mathf.Min(baseScale.x, baseScale.z) * 0.4f, 0);
+            Color burnt = color * 0.22f;
+            burnt.a = 1;
+            material.color = burnt;
+        }
+
+        /// <summary>Its wreck went: it leaves the world until its spawn point brings it back (<see cref="Revive"/>).</summary>
+        internal void Vanish()
+        {
+            if (!Alive)
+                gameObject.SetActive(false);
         }
 
         /// <summary>

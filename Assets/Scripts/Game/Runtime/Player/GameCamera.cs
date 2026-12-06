@@ -114,7 +114,12 @@ namespace PWTA.Game
                 Step(ReadControls(), Time.unscaledDeltaTime);
         }
 
-        private static CameraControls ReadControls()
+        private bool holdLook;
+
+        /// <summary>While true the cursor does not move the look-ahead: it stays where it is (an inventory window is open).</summary>
+        public void HoldLook(bool hold) => holdLook = hold;
+
+        private CameraControls ReadControls()
         {
             var controls = new CameraControls();
             var mouse = Mouse.current;
@@ -125,7 +130,7 @@ namespace PWTA.Game
                 controls.Zoom = Mathf.Sign(scroll);
             if (mouse.rightButton.isPressed)
                 controls.Orbit = mouse.delta.ReadValue();
-            else if (Application.isFocused)
+            else if (Application.isFocused && !holdLook)
                 controls.Cursor = CameraFraming.CursorFromScreen(mouse.position.ReadValue(), new Vector2(Screen.width, Screen.height));
             return controls;
         }
