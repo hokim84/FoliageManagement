@@ -24,11 +24,11 @@
   - `Items/`: `Item`(땅에 떨어진 아이템 하나)
   - `Inventory/`: `Inventory`(칸 묶음), `ItemStack`, `IItemReceiver`·`ILootable`(`InventoryContracts.cs`), `LootRoll`(무작위 전리품)
   - `UI/Inventory/`: `InventoryScreen`(인벤토리 창 전체), `InventoryPanelView`, `ItemSlotView`·`ISlotListener`, `InventoryInteraction`(조작 규칙), `DragGhost`, `ItemTooltipView`, `UiKit`(코드로 UI 부품 만들기), `ItemIconPainter`(아이콘 없는 아이템의 대체 아이콘), `InventoryStyle`
-  - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃)
-  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `PlayerWeapon`, `GameCamera`, `CameraFraming`, `GameHud`, `GunSights`, `AimSway`·`AimSwaySettings`, `Crosshair`, `PlayerDebugTools`, `PlayerInventory`(배낭), `PlayerLooting`(잔해 열기), `ApproachOrder`(걸어가서 행동), `IClickClaimer`·`IHudArea`(`IPlayerCommandHandler.cs`)
+  - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃), `MuzzleDistortion`(총구 폭발 굴절 하나)·`MuzzleShocks`(효과와 쿼드 풀)·`MuzzleDistortion.shader`
+  - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `PlayerWeapon`, `GameCamera`, `CameraFraming`, `CameraShake`·`CameraShakeTuning`·`ICameraShake`(`CameraShake.cs`), `RecoilShakeListener`(근처 사격으로 카메라 흔들기), `GameHud`, `GunSights`, `AimSway`·`AimSwaySettings`, `Crosshair`, `PlayerDebugTools`, `PlayerInventory`(배낭), `PlayerLooting`(잔해 열기), `ApproachOrder`(걸어가서 행동), `IClickClaimer`·`IHudArea`(`IPlayerCommandHandler.cs`)
   - `Spawning/`: `PlayerSpawnPoint`(Play 시작 때 플레이어가 들어오는 곳), `MonsterSpawnPoint`(맵에 놓는 스폰 포인트), `IMonsterSpawner`, `SpawnSchedule`(빈도 규칙), `SpawnArea`(회전된 사각 영역), `SpawnKind`(종류와 가중치)
   - `Weapons/`: `HeldGun`(무기 프리팹의 루트: 총 스펙·총알 프리팹 참조, 총구·섬광, 왼손 그립)
-  - `Data/`: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`, `Gun`, `IGunHolder`
+  - `Data/`: `GunDefinition`, `ProjectileDefinition`, `ItemDefinition`, `MonsterDefinition`, `Gun`, `IGunHolder`, `MuzzleDistortionSettings`, `RecoilShakeSettings`
 - `Runtime/AssemblyInfo.cs`가 `PWTA.Game.Editor`와 `PWTA.Game.Tests`에 internal을 연다. 정의 에셋과 월드 설정의 `internal set`은 이 두 곳(에셋 만들기, 테스트)만 쓴다.
 - 테스트 어셈블리는 `MapTestMaps`·`TestMap`(MapTool 테스트의 internal)을 `InternalsVisibleTo`로 쓴다. 씬 준비는 `GameTestSceneSetup`이 한다(`MapTestSceneSetup`을 물려받음. SetUpFixture는 자기 어셈블리에만 걸린다).
 
@@ -58,7 +58,7 @@
   - `monsterSettings`: `kinds`(종류를 정하지 않은 스폰 포인트가 고르는 MonsterDefinition 목록, 비면 기본 Test Shape), `homePlacement`(로봇이 향하는 집 배치 이름)
   - `itemSettings`: `pickupDelay` 0.5초, `magnetAcceleration` 30, `magnetMaxSpeed` 18
   - `lootSettings`: `pool`(잔해 전리품을 고르는 아이템 목록, 가중치는 각 아이템의 `dropWeight`. 비면 그 몬스터 종류의 `drops`), `slots` 8(전리품 칸 수), `stacks` 2~6(스택 수), `maxPerStack` 5(한 스택 최대 개수), `wreckLifetime` 180초(아무도 비우지 않은 잔해가 남는 시간, 0이면 비울 때까지), `maxWrecks` 20(동시에 서 있는 잔해 수. 넘으면 가장 오래된 것이 사라진다), `reach` 2.2 m(걷지 않고 열 수 있는 거리)
-  - `effectSettings`: `minWaveInterval` 0.25초, `grassShock`(처치와 디버그 F 키가 보내는 절차적 잔디 충격파: 세기 1, 8 m/s, 폭 1.5 m, 반경 12 m), `impactGrassShock`(총알이 떨어진 곳의 작은 잔디 충격파: 세기 0.5, 10 m/s, 폭 0.8 m, 반경 4 m. 세기 0이면 끔)
+  - `effectSettings`: `minWaveInterval` 0.25초, `grassShock`(처치와 디버그 F 키가 보내는 절차적 잔디 충격파: 세기 1, 8 m/s, 폭 1.5 m, 반경 12 m), `impactGrassShock`(총알이 떨어진 곳의 작은 잔디 충격파: 세기 0.5, 10 m/s, 폭 0.8 m, 반경 4 m. 세기 0이면 끔), `muzzleDistortion`(총구 충격파 머티리얼 `Assets/Map Resources/Effects/Muzzle Distortion.mat`. 비면 그리지 않음)
   - `graphicsOptions`: `grass`(시작 잔디 품질 `GrassQuality`. 밀도 비율, 거리, 잔디 그림자. 기본 High = 1, 80 m, 그림자 켬)
 - **테스트용**: `GameWorld.Create(ground, name)`는 초기화된 월드를 바로 만든다(땅을 안 주면 평지). 테스트는 `world.Tick(dt)`을 직접 부르고, 몬스터는 `Monsters.SpawnAt`(테스트 도우미 `TestMonsters.Spawn`)으로 만든다.
 - **월드가 없는 씬**: 플레이어가 경고를 남기고 기본 월드를 만든다. 몬스터 종류와 드롭은 기본값이다.
@@ -80,7 +80,7 @@
 | `SpawnManager` | 씬의 `MonsterSpawnPoint` 목록. Play에서 시작할 때 씬의 포인트를 넣고, 뒤에 시작한 포인트는 스스로 들어온다(`Join`). 매 틱 각 포인트의 `Tick`을 부른다. 몬스터를 내는 유일한 곳이다. |
 | `GraphicsOptionsManager` | 실행 중에 바꾸는 그래픽 옵션(옵션 메뉴가 부를 곳). 지금은 지형 잔디: `SetGrass(GrassQuality)`가 월드 씬의 지형에 바로 적용한다(`GrassQualityControl`). Play에서는 `graphicsOptions.grass`로 시작한다. 씬이 아직 로드 중이면(월드 Awake 시점) 기다렸다가 첫 틱에 적용한다. 종료할 때 지형과 공유 잔디 머티리얼을 원래 값으로 되돌린다. 에디터 모드 월드는 지형을 건드리지 않는다. `Grass`, `GrassPending`, `GrassTerrains` |
 | `CoverManager` | 엄폐물(`ICover`) 목록. 벽이 스스로 들어오고 나간다(`CoverWall.Join`, 파괴). `TryFindNearest(발, 거리)`가 가장 가까운 벽면(`CoverSpot`)을 준다. 틱은 없다. |
-| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves`, 절차적 잔디 충격파 `GrassShock(위치, 설정?, 출처?)`(설정 생략 시 `EffectSettings.GrassShock`. `FoliageEffects.GrassWaves`로 보낸다, Play에서만. 동시에 8개가 함께 퍼진다): 처치, `ImpactWave`(함께 `impactGrassShock`), 총 발사(`ProjectileManager.Fire`가 총의 `fireGrassShock`을 쏜 쪽을 출처로 보낸다. 유지 시간 안의 다음 발사는 같은 파동을 이어 간다), `GrassShocks` |
+| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves`, 절차적 잔디 충격파 `GrassShock(위치, 설정?, 출처?)`(설정 생략 시 `EffectSettings.GrassShock`. `FoliageEffects.GrassWaves`로 보낸다, Play에서만. 동시에 8개가 함께 퍼진다): 처치, `ImpactWave`(함께 `impactGrassShock`), 총 발사(`ProjectileManager.Fire`가 총의 `fireGrassShock`을 쏜 쪽을 출처로 보낸다. 유지 시간 안의 다음 발사는 같은 파동을 이어 간다), `GrassShocks`, 총구 충격파 `MuzzleShock(총구, 방향, 설정)`(`ProjectileManager.Fire`가 총의 `fireDistortion`으로 부른다. Play에서만 그리고 셈은 언제나 한다. 쿼드는 풀에서 다시 쓴다. `Distortions`·`DistortionCount`·`DistortionViews`) |
 
 ## 엔티티와 팀
 
@@ -244,8 +244,30 @@
   - `GunDefinition`(메뉴 Planting Day/Gun)
     1. 연사: `roundsPerMinute`.
     2. 충격파: `fireShock`(세기·반경·속도·감쇠·오프셋·유지). 한 발마다 총구 끝에서 시작한다. `offset`은 사격 방향 기준(x 오른쪽, y 위, z 총열 앞쪽) 미터로 시작점을 옮긴다. 동시에 4개까지이고, 자리가 차면 가장 먼저 끝날 충격파를 밀어낸다. `fireGrassShock`(절차적 잔디, 기본 세기 0.7, 12 m/s, 폭 0.8 m, 반경 3 m, 유지 0.25초)은 같은 지점에서 시작한다. 유지를 발사 간격보다 길게 두면 연사 동안 잔디가 눌린 채로 있다. 세기 0이면 끈다.
+       - 총구 충격파 `fireDistortion`(`MuzzleDistortionSettings`): 한 발마다 총구에서 `forward` m 앞을 중심으로 찢어진 폭발 껍질 모양의 굴절이 터졌다가 `seconds` 안에 사라진다.
+         - 모양: 둘레를 따라 반지름·두께·세기가 들쭉날쭉하고(`ragged`, 0이면 둥근 링, 1이면 가장 찢어짐), 끊긴 덩어리 사이에 빈틈이 있고, 안쪽은 아지랑이처럼 일렁인다. 사격 방향으로 더 멀리, 뒤로는 덜 뻗는다(카메라를 향해 쏘면 둥글어짐). 발마다 무작위 값으로 모양이 다르다.
+         - 시간: 나타나는 순간 최종 크기의 35%·세기 절반이고, 수명의 12% 안에 최대 세기가 된 뒤 빠르게(제곱) 사라진다. 크기는 처음에 빠르게, 끝에서 느리게 커진다.
+         - `strength`는 화면을 바깥으로 미는 거리(m), `radius`는 다 퍼졌을 때 반지름(m), `width`는 반지름 대비 두께. 세기 0이면 끈다.
+
+         | 총 | 세기 | 반지름 | 시간 | 두께 | 앞 | 찢어짐 |
+         | --- | --- | --- | --- | --- | --- | --- |
+         | Rifle(K17도 같은 정의) | 0.1 m | 0.5 m | 0.11초 | 0.3 | 0.1 m | 0.75 |
+         | Turret MG | 0.06 m | 3 m | 0.07초 | 0.32 | 0.08 m | 0.7 |
+         | Robot Blaster | 0.16 m | 0.5 m | 0.16초 | 0.28 | 0.15 m | 0.85 |
+
+       - 그리기: 셰이더 `Planting Day/Muzzle Distortion`(`Runtime/Effects/MuzzleDistortion.shader`)이 카메라를 향한 쿼드에 URP Opaque Texture를 밀어서 다시 그린다. 정점 단계에서 카메라를 향하게 하므로 카메라보다 한 프레임 늦지 않는다. 앞에 있는 물체는 효과를 가리고(깊이 테스트), 깊이 텍스처를 확인해 효과 안으로 끌려 들어가지 않는다. 앞쪽으로 뻗는 모양이 들어가도록 쿼드는 반지름의 1.9배다. 머티리얼 값 `_Stretch`(앞으로 뻗는 정도 0.35)와 `_Body`(안쪽 아지랑이 0.35)는 머티리얼 에셋에서 바꾼다. 투명 큐보다 조금 앞(`Transparent-10`)에 그려 총알 트레일과 불꽃이 위에 남는다. 파이프라인에 Opaque Texture가 없으면(Mobile) 그리지 않는다. PC 파이프라인은 굴절 부분이 흐려지지 않게 Opaque Downsampling을 None으로 두었다.
        - `hold`(초, 기본 0): 쏜 뒤 풀이 처음 눕는 자세에서 머무는 시간. 연사 간격보다 길게 두면, 연사하는 동안 새 충격파를 만들지 않고 하나를 이어 가며(시작점은 가장 최근 발로 옮김) 풀이 누운 채로 있다. 사격이 멈추면 한 번 되튀며 일어난다. 눌린 동안에는 잎 떨림이 커지지 않고 오히려 줄어든다. 0이면 발마다 따로 흔들린다.
     3. 반동과 퍼짐: 사수를 밀지 않는다. 플레이어의 조준은 `aimKick`(화면 높이 비율, 0.015 ≈ 16 px)만큼 사격선 좌우로 튄다(조준 흔들림 참고). 포탑과 로봇은 `aimKick`을 쓰지 않는다. `spread`(도, 0~30)는 탄 퍼짐이다. 탄마다 조준에서 최대 그 각도까지, 원뿔 단면 위 고른 분포로 무작위로 벗어난다(`Gun.Scatter`). 0이면 조준 그대로 날아간다. 모든 사수에 같이 적용된다.
+       - 카메라 떨림 `recoilShake`(`RecoilShakeSettings`): 한 발마다 플레이어 카메라에 흔들림(`trauma`, 0~1)을 더한다. 총구에서 플레이어까지 거리 d에 따라 `(1 - d/range)²`배로 줄고 `range` m 밖에서는 없다. 플레이어 자기 총은 총구가 바로 옆이라 거의 그대로 느낀다. `kick` m만큼 카메라를 사격 반대 방향으로 밀었다가 되돌린다. trauma 0이면 끈다.
+
+         | 총 | trauma | range | kick |
+         | --- | --- | --- | --- |
+         | Rifle(K17도 같은 정의) | 0.22 | 6 m | 0.05 m |
+         | Turret MG(가장 강함) | 0.4 | 16 m | 0.12 m |
+         | Robot Blaster | 0.3 | 8 m | 0.06 m |
+
+       - 흔들림 계산(`CameraShake`, 일반 C#): 흔들림은 더해지고(최대 1) 스스로 초당 `recovery`만큼 줄어든다. 보이는 양은 `trauma^power`라서 약한 흔들림은 더 약하게, 강한 흔들림은 크게 보인다. 부드러운 노이즈로 시점의 상하·좌우(`maxAngle`, 둘을 합친 회전이 이 값을 넘지 않음)와 기울기(`maxRoll`), 위치(`maxOffset`)를 흔든다. 한계는 `GameCamera`의 `shakeTuning`(기본 회전 최대 1°, 기울기 최대 1°, 12 cm, 22 Hz, 1.4/초, power 1.5, 밀림 복귀 16/초)이다.
+       - 연결: `ProjectileManager.Fire(gun, …)`가 `GunFired(총, 총구, 방향)` 이벤트를 낸다. 플레이어가 카메라를 만들 때 `RecoilShakeListener`가 이를 구독하고 `ICameraShake`(GameCamera)에 알린다. 포탑은 1000 rpm이라, 가까이 가면 흔들림이 쌓여 거의 최대가 된다(Hillside에서 4.8 m: 0.7~0.97, 시점은 최대 1°). 스폰 지점(약 10 m)에서는 0.1 이하다.
     4. 무게: `weight` kg. 이동 속도 × `1 − 0.04·kg`(최소 0.4), 회전 속도 × `1 / (1 + 0.05·kg)`.
     5. 탄창: `magazineSize`발(0이면 탄창 없음, 무한), `reloadSeconds`초 장전.
        - 마지막 발을 쏘면 바로 장전을 시작한다. 빈 탄창으로 방아쇠를 당겨도 장전을 시작한다.

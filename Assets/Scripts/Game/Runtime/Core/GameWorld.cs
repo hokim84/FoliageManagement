@@ -85,10 +85,14 @@ namespace PWTA.Game
         [SerializeField, Tooltip("The small grass wave where a round lands (with the impact wave, so at most one per Min Wave Interval). "
             + "Strength 0 turns it off.")]
         private PWTA.MapTool.GrassShockSettings impactGrassShock = new PWTA.MapTool.GrassShockSettings(0.5f, 10, 0.8f, 4);
+        [SerializeField, Tooltip("Material of the muzzle shock (shader Planting Day/Muzzle Distortion). Empty: shots show none. "
+            + "It needs the pipeline's Opaque Texture.")]
+        private Material muzzleDistortion;
 
         public float MinWaveInterval { get => minWaveInterval; internal set => minWaveInterval = value; }
         public PWTA.MapTool.GrassShockSettings GrassShock => grassShock;
         public PWTA.MapTool.GrassShockSettings ImpactGrassShock => impactGrassShock;
+        public Material MuzzleDistortion { get => muzzleDistortion; internal set => muzzleDistortion = value; }
     }
 
     /// <summary>

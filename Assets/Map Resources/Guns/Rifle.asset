@@ -27,8 +27,19 @@ MonoBehaviour:
     maxRadius: 3
     hold: 0.15
     angle: 45
+  fireDistortion:
+    strength: 1
+    radius: 0.3
+    seconds: 0.11
+    width: 0.3
+    forward: 0.1
+    ragged: 0.75
   aimKick: 0.015
   spread: 0
+  recoilShake:
+    trauma: 0.22
+    range: 6
+    kick: 0.05
   weight: 4
   magazineSize: 30
   reloadSeconds: 2.2

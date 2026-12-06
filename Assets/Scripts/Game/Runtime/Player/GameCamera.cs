@@ -17,10 +17,11 @@ namespace PWTA.Game
     /// <summary>
     /// Third-person orbit camera for <see cref="Player"/>: right drag orbits, the wheel zooms, the view leans towards the
     /// cursor while the player stays in the middle of the screen, pulled further it tilts to look ahead, and close up it
-    /// tilts towards the horizon (<see cref="CameraFraming"/>). It stays above the ground.
+    /// tilts towards the horizon (<see cref="CameraFraming"/>). It stays above the ground. Shots shake it
+    /// (<see cref="Shake"/>, <see cref="CameraShake"/>) on top of all that.
     /// </summary>
     [DisallowMultipleComponent, RequireComponent(typeof(Camera))]
-    public sealed class GameCamera : MonoBehaviour
+    public sealed class GameCamera : MonoBehaviour, ICameraShake
     {
         private const float MinPitch = -10, MaxPitch = 85;
 
@@ -35,6 +36,8 @@ namespace PWTA.Game
         [SerializeField] private CameraFraming framing = new CameraFraming();
         [SerializeField, Min(0), Tooltip("The camera keeps at least this far above the ground.")]
         private float groundClearance = 0.6f;
+        [SerializeField, Tooltip("How far shots can shake the view and how fast the shake wears off.")]
+        private CameraShakeTuning shakeTuning = CameraShakeTuning.Default;
 
         // Body point kept inside the screen limit, as a share of the target height.
         private const float SubjectHeight = 0.6f;
@@ -45,6 +48,7 @@ namespace PWTA.Game
         private float ahead;
         private float viewPitch;
         private WorldGround ground;
+        private CameraShake shaking;
 
         /// <summary>Compass yaw of the view; movement input is relative to it.</summary>
         public float Yaw => yaw;
@@ -57,6 +61,10 @@ namespace PWTA.Game
         public float Ahead => ahead;
         /// <summary>How far the view has slid from the player (cursor look-ahead and close-up lead).</summary>
         public Vector3 Shift => shift;
+        /// <summary>How shaken the view is now (0..1).</summary>
+        public float ShakeTrauma => shaking?.Trauma ?? 0;
+        /// <summary>The shake now (made on the first shot).</summary>
+        public CameraShake Shaking => shaking;
         /// <summary>What it orbits (set by <see cref="Follow"/>).</summary>
         public Transform Target => target;
         public Camera Camera => GetComponent<Camera>();
@@ -116,6 +124,8 @@ namespace PWTA.Game
 
         private bool holdLook;
 
+        public void Shake(float trauma, Vector3 kick) => (shaking ??= new CameraShake(shakeTuning, GetHashCode())).Add(trauma, kick);
+
         /// <summary>While true the cursor does not move the look-ahead: it stays where it is (an inventory window is open).</summary>
         public void HoldLook(bool hold) => holdLook = hold;
 
@@ -169,6 +179,7 @@ namespace PWTA.Game
             shift = Vector3.Lerp(shift, wantedShift, 1 - Mathf.Exp(-framing.ShiftSharpness * dt));
             // Never let the player out of the limit, even while the slide eases or the pitch changes.
             shift *= framing.AllowedShare(subject, focus, shift, viewPitch, yaw, distance, fov, aspect);
+            shaking?.Tick(dt, Quaternion.Euler(viewPitch, yaw, 0));
             Apply();
         }
 
@@ -186,6 +197,11 @@ namespace PWTA.Game
                     position.y = floor;
                     rotation = Quaternion.LookRotation(lookAt - position);
                 }
+            }
+            if (shaking != null)
+            {
+                position += shaking.Offset;
+                rotation *= Quaternion.Euler(shaking.Angles);
             }
             transform.SetPositionAndRotation(position, rotation);
         }

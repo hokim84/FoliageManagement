@@ -83,6 +83,8 @@ namespace PWTA.Game
         [SerializeField, Tooltip("The procedural grass wave each shot starts at the same spot. Its hold keeps the grass down while the "
             + "gun keeps firing (set it longer than the time between shots); strength 0 turns it off.")]
         private GrassShockSettings fireGrassShock = new GrassShockSettings(0.7f, 24, 0.8f, 3, 0.15f);
+        [SerializeField, Tooltip("The ring of bent air each shot pushes out of the muzzle (screen distortion). Strength 0 turns it off.")]
+        private MuzzleDistortionSettings fireDistortion = MuzzleDistortionSettings.Default;
 
         [Header("3. Recoil and spread")]
         [SerializeField, Min(0), Tooltip("Screen heights each shot kicks the player's aim sideways across the line of fire (0.015 "
@@ -91,6 +93,9 @@ namespace PWTA.Game
         [SerializeField, Range(0, 30), Tooltip("Degrees: each round leaves up to this far off the aim, anywhere round it (a cone). "
             + "0: straight along the aim.")]
         private float spread;
+        [SerializeField, Tooltip("How hard each shot shakes the camera of a player at the gun (the shooter) or near it, fading "
+            + "with distance. Trauma 0 turns it off.")]
+        private RecoilShakeSettings recoilShake = RecoilShakeSettings.Default;
 
         [Header("4. Weight")]
         [SerializeField, Min(0), Tooltip("Kilograms. Heavier guns slow the carrier's walking and turning.")]
@@ -107,10 +112,14 @@ namespace PWTA.Game
         public FoliageShock FireShock { get => fireShock; internal set => fireShock = value; }
         /// <summary>The procedural grass wave each shot starts where <see cref="FireShock"/> starts.</summary>
         public GrassShockSettings FireGrassShock { get => fireGrassShock; internal set => fireGrassShock = value; }
+        /// <summary>The muzzle shock each shot shows (<see cref="EffectManager.MuzzleShock"/>).</summary>
+        public MuzzleDistortionSettings FireDistortion { get => fireDistortion; internal set => fireDistortion = value; }
         /// <summary>Screen heights each shot kicks the player's aim across the line of fire (see <see cref="AimSway.Kick"/>).</summary>
         public float AimKick { get => aimKick; internal set => aimKick = value; }
         /// <summary>Degrees each round may leave off the aim (the cone's half angle; 0: straight).</summary>
         public float Spread { get => spread; internal set => spread = Mathf.Clamp(value, 0, 30); }
+        /// <summary>How each shot shakes nearby players' cameras (<see cref="RecoilShakeListener"/>).</summary>
+        public RecoilShakeSettings RecoilShake { get => recoilShake; internal set => recoilShake = value; }
         /// <summary>Kilograms.</summary>
         public float Weight { get => weight; internal set => weight = value; }
         /// <summary>Rounds per magazine (0: never runs dry).</summary>

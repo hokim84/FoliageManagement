@@ -48,10 +48,18 @@ namespace PWTA.Game
         public int BulletCopies { get; private set; }
         /// <summary>Something took damage from a round: the target, the hit, and the round's damage left after it.</summary>
         public event Action<IDamageable, DamageInfo> Hit;
+        /// <summary>A gun fired a round: the gun, its muzzle and the round's direction (camera shake listens).</summary>
+        public event Action<Gun, Vector3, Vector3> GunFired;
 
-        /// <summary>Fires one round of <paramref name="gun"/> (its bullet prefab and per-shot foliage wave) for its holder.</summary>
-        public void Fire(Gun gun, Vector3 origin, Vector3 direction) =>
+        /// <summary>Fires one round of <paramref name="gun"/> (its bullet prefab, per-shot foliage wave and muzzle shock) for its holder, and tells <see cref="GunFired"/>.</summary>
+        public void Fire(Gun gun, Vector3 origin, Vector3 direction)
+        {
             Fire(gun.Bullet, origin, direction, gun.Holder, gun.Definition.FireShock, gun.Definition.FireGrassShock);
+            if (direction.sqrMagnitude < 1e-8f)
+                return;
+            World.Effects.MuzzleShock(origin, direction, gun.Definition.FireDistortion);
+            GunFired?.Invoke(gun, origin, direction);
+        }
 
         /// <summary>
         /// Fires one round of the <paramref name="bullet"/> prefab (null: <see cref="DefaultBullet"/>) from

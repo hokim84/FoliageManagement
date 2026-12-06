@@ -79,6 +79,7 @@ namespace PWTA.Game
         private IClickClaimer[] claimers;
         private IHudArea[] hudAreas;
         private GameCamera view;
+        private RecoilShakeListener recoilShake;
         private GridMotor motor;
         private RouteFollower route;
         private PlayerMovement movement;
@@ -209,6 +210,8 @@ namespace PWTA.Game
             JoinWorld();
             hitbox = PlayerProjectileTarget.AddTo(this);
             view = GameCamera.Follow(transform, Heading, World.Ground);
+            // Shots near the player (its own included) shake its camera.
+            recoilShake = new RecoilShakeListener(World.Projectiles, transform, view);
         }
 
         // The world that brought it in, else the scene's world, else a default one (no monster kinds or drops set).
@@ -229,6 +232,7 @@ namespace PWTA.Game
 
         private void OnDestroy()
         {
+            recoilShake?.Dispose();
             if (World == null)
                 return;
             GameWorld world = World;

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using PWTA.MapTool;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PWTA.Game
 {
@@ -9,7 +10,8 @@ namespace PWTA.Game
     /// Short-lived visuals and the materials every manager shares: impact sparks (<see cref="Flash"/>), the
     /// <see cref="Debris"/> a killed monster bursts into, and foliage shock waves (one per shot; impact waves throttled by
     /// <see cref="EffectSettings.MinWaveInterval"/>), and the procedural grass's waves (<see cref="GrassShock"/>: kills,
-    /// impacts and shots; several travel at once, and a gun firing without stopping holds its wave on).
+    /// impacts and shots; several travel at once, and a gun firing without stopping holds its wave on), and the ring of bent
+    /// air each shot pushes from the muzzle (<see cref="MuzzleShock"/>, pooled: a turret fires 16 a second).
     /// Each effect runs itself (<see cref="IEffect"/>); the manager makes, ticks and removes them. Materials made through <see cref="Keep"/> are destroyed when the world shuts down.
     /// </summary>
     public sealed class EffectManager : GameManager
@@ -17,6 +19,7 @@ namespace PWTA.Game
         private readonly List<Debris> debris = new List<Debris>();
         private readonly List<Flash> sparks = new List<Flash>();
         private readonly List<Material> materials = new List<Material>();
+        private MuzzleShocks muzzleShocks;
         private Material litTemplate, deathSpark, kickSpark, poofSpark, wreckMarker;
         private Transform root;
         private float lastImpactWave = float.NegativeInfinity;
@@ -43,6 +46,12 @@ namespace PWTA.Game
         public int FoliageWaves { get; private set; }
         /// <summary>Procedural grass shock waves sent (<see cref="GrassShock"/>; a held wave carried on counts again).</summary>
         public int GrassShocks { get; private set; }
+        /// <summary>Muzzle shocks fired (<see cref="MuzzleShock"/>; counted in Edit Mode too, where none is drawn).</summary>
+        public int Distortions { get; private set; }
+        /// <summary>Muzzle shocks on screen now.</summary>
+        public int DistortionCount => muzzleShocks?.Live ?? 0;
+        /// <summary>Muzzle shock objects made so far (the pool reuses them).</summary>
+        public int DistortionViews => muzzleShocks?.Made ?? 0;
 
         private FoliageEffects Foliage => foliage != null ? foliage : foliage = FoliageEffects.For(World.gameObject.scene);
         /// <summary>Bits a killed monster breaks off as it falls to a wreck.</summary>
@@ -198,14 +207,39 @@ namespace PWTA.Game
             return true;
         }
 
+        /// <summary>
+        /// A shot's muzzle shock from <paramref name="muzzle"/> along <paramref name="direction"/>: a ring of bent air
+        /// (<see cref="MuzzleDistortion"/>). Drawn in Play only, with the <see cref="EffectSettings.MuzzleDistortion"/>
+        /// material and a pipeline that keeps the Opaque Texture. False when the shock has no strength.
+        /// </summary>
+        public bool MuzzleShock(Vector3 muzzle, Vector3 direction, MuzzleDistortionSettings shock)
+        {
+            if (shock.Strength <= 0)
+                return false;
+            Distortions++;
+            Material material = World.EffectSettings.MuzzleDistortion;
+            if (!Application.isPlaying || material == null || !SceneColorAvailable())
+                return true;
+            (muzzleShocks ??= new MuzzleShocks(Root)).Start(shock.Origin(muzzle, direction), direction, shock, material);
+            return true;
+        }
+
+        // The distortion reads the opaque picture; without it the quad would show a blank.
+        private static bool SceneColorAvailable()
+        {
+            var pipeline = UniversalRenderPipeline.asset;
+            return pipeline != null && pipeline.supportsCameraOpaqueTexture;
+        }
+
         protected internal override void Tick(float dt)
         {
             Run(debris, dt);
             Run(sparks, dt);
+            muzzleShocks?.Tick(dt);
         }
 
         // Ticks every effect of the list and removes those that are over.
-        private static void Run<T>(List<T> effects, float dt) where T : IEffect
+        internal static void Run<T>(List<T> effects, float dt) where T : IEffect
         {
             for (int i = effects.Count - 1; i >= 0; i--)
             {
@@ -220,6 +254,8 @@ namespace PWTA.Game
         {
             debris.Clear();
             sparks.Clear();
+            muzzleShocks?.Dispose();
+            muzzleShocks = null;
             if (root != null)
                 GameWorld.Remove(root.gameObject);
             foreach (var material in materials)
