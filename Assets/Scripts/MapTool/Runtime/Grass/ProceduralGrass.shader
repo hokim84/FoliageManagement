@@ -27,6 +27,11 @@ Shader "Planting Day/Procedural Grass"
         _WindSwayFrequency("Sway Frequency (Hz)", Range(0.05, 3)) = 0.9
         _MaxBend("Max Bend (rad)", Range(0.2, 1.5)) = 1.3
 
+        [Header(Seen From Above)]
+        _TopViewLean("Lean Seen From Above (rad)", Range(0, 1.2)) = 0.9
+        _TopViewFrom("Leans From Camera Pitch (deg)", Range(0, 90)) = 35
+        _TopViewFull("Full Lean At Camera Pitch (deg)", Range(0, 90)) = 75
+
         [Header(Shock Wave Response)]
         _ShockBend("Lean at Strength 1 (rad)", Range(0, 1.5)) = 1.1
         _ShockRebound("Rebound (fraction of lean)", Range(0, 0.6)) = 0.2

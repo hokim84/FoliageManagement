@@ -47,6 +47,10 @@ float4 _FoliagePushParams[GRASS_MAX_PUSHES];
 #define GRASS_PUSH_PEAK    0.4
 #define GRASS_PUSH_TRAMPLE 0.55
 
+// How far the camera rendering now looks down: the sine of its pitch, 0..1 (PWTA.MapTool.GrassView, set before each
+// camera, so its colour, depth and shadow passes all see the same blades).
+float _GrassViewDown;
+
 struct GrassBlade
 {
     float3 positionWS;
@@ -256,6 +260,24 @@ float2 GrassCharacterBend(float3 rootWS, out float amount)
     return sum * _PushBend;
 }
 
+// Seen from above, upright blades show almost none of their length and the ground shows between the clumps: lean each
+// blade further out of its clump as the camera's pitch goes from _TopViewFrom to _TopViewFull degrees. The way out is
+// the root's from the clump's center, which both edges of a blade share. Returns the bend vector (ground plane, radians).
+float2 GrassTopViewBend(float3 rootOS, float random01)
+{
+    float pitch = degrees(asin(saturate(_GrassViewDown)));
+    float amount = _TopViewLean * smoothstep(_TopViewFrom, max(_TopViewFull, _TopViewFrom + 0.01), pitch);
+    if (amount <= 0.0)
+        return float2(0, 0);
+    float3 outWS = TransformObjectToWorldDir(float3(rootOS.x, 0, rootOS.z), false);
+    float2 out2 = outWS.xz;
+    float len = length(out2);
+    // A root at the very center has no way out of its own: a random one.
+    float a = random01 * 6.2831853;
+    out2 = len > 1e-4 ? out2 / len : float2(cos(a), sin(a));
+    return out2 * amount;
+}
+
 // Rotates v about the unit axis by angle (Rodrigues).
 float3 GrassRotate(float3 v, float3 axis, float angle)
 {
@@ -281,7 +303,7 @@ GrassBlade GrassDeform(float3 positionOS, float3 normalOS, float4 rootAndHeight,
     // A pushed blade cannot also sway: the shock or the character takes over while it lasts.
     float held = saturate(max(shockAmount, pushAmount));
     float2 wind = GrassWindBend(rootWS.xz, bladeData.y, time) * (1.0 - held) * bladeData.z;
-    float2 bend = wind + shock + push;
+    float2 bend = wind + shock + push + GrassTopViewBend(rootAndHeight.xyz, bladeData.y);
 
     float angle = length(bend);
     float2 dir = angle > 1e-5 ? bend / angle : float2(1, 0);

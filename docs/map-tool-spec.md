@@ -201,6 +201,10 @@ Unity에서 지형을 만들고, 프리팹과 식생을 배치하고, 이동 가
     - 최대 반경의 `_ShockFadeStart`(기본 60%)부터 반경까지 부드럽게 0이 된다. 중심 0.35 m 안은 방향이 없으므로 기울기를 0으로 줄인다(NaN 없음).
     - Play가 시작될 때(`RuntimeInitializeOnLoadMethod`)와 에디터로 돌아올 때 전역값을 0으로 지운다. 이전 실행의 충격이 다시 터지지 않는다.
     - C# `GrassShockwaves.Push/Bend/Lean`이 셰이더와 같은 식으로 결과를 예측한다(테스트용).
+  - 위에서 볼 때 눕히기(머티리얼 값): 카메라가 내려다볼수록 잎을 포기 바깥쪽(포기 중심 → 뿌리 방향)으로 더 눕힌다. 서 있는 잎은 위에서 보면 길이가 거의 안 보이고 포기 사이로 흙이 보이기 때문이다.
+    - `_TopViewLean`(Lean Seen From Above, 기본 0.9 rad)을 카메라 피치 `_TopViewFrom`(기본 35°)부터 `_TopViewFull`(기본 75°)까지 부드럽게 더한다. 35° 아래(게임 기본 시점 24° 포함)에서는 그대로다. 바람·충격파·밀기와 더한 뒤 Max Bend로 제한한다.
+    - 피치는 `FoliageEffects`가 카메라마다 렌더링 직전에 올리는 전역값 `_GrassViewDown`(피치의 sin, `GrassView`)이다. 카메라 하나에 값 하나라서 색·깊이·그림자 패스가 같은 잎을 본다. 씬 뷰 카메라도 자기 피치를 쓴다.
+    - 씬에 `FoliageEffects`가 아직 없으면(편집 모드에서 아무도 `FoliageEffects.For`를 부르지 않았을 때) 값이 0이라 눕지 않는다.
   - 캐릭터 밀기: 셰이더가 `FoliageInteraction`이 카메라마다 올리는 구간 전역값(`_FoliagePushA/B/Params/Count`, `FoliageInteractor`마다 지금 구간 하나와 사라져 가는 자국)을 BotD 식생과 똑같이 읽는다. 경로에서 바깥으로 눕고, 경로 한가운데는 걸어간 방향으로 눕는다(`GetFoliagePush`와 같은 식). 자국의 회복은 interactor의 Recovery 값을 따른다. 기울기는 머티리얼 `_PushBend`(Character Push Lean, 기본 0.9 rad)다. 밀리는 동안 바람은 약해진다.
     - 플레이어는 `PlayerBody`가 붙이는 interactor로, Robot Sphere Enemy는 프리팹에 붙인 interactor로 민다. 잔디를 밀게 할 오브젝트에는 `FoliageInteractor`를 붙인다.
   - 테스트 수단

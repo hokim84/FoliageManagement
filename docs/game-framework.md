@@ -358,6 +358,13 @@
     - Stretched Billboard의 길이는 `크기 × Length Scale + 속도 × Speed Scale`(월드 m)이고, 파티클 뒤쪽으로 늘어난다. 텍스처(SparkParticle)의 타원은 쿼드 폭의 약 18%, 길이의 약 70%라 보이는 두께는 크기의 약 1/5이다.
     - 머티리얼 `Effects/Materials/Impact Metal Sparks.mat`: 팩의 `MetalSparks.mat` 복사본(팩 데모 MetalImpacts가 원본을 쓴다). URP Particles/Unlit, Transparent, Premultiply, Color Mode Multiply, 텍스처 그대로. Base #FFF2D0, Emission #FFB45C × −3 EV.
     - 색 주의: 이 셰이더는 파티클 버텍스 색을 선형 변환 없이 쓰고(감마 값이 선형으로 들어가 밝아진다), 발광은 버텍스 색·알파와 상관없이 더해진다. 게임은 ACES 톤매핑(+0.3 노출, 채도 −12)이라 밝은 값은 크림색 흰빛으로 모인다. 발광을 +2~3 EV로 두면 불꽃이 모두 흰색이 되어, 측정해 −3 EV로 낮췄다. 따뜻한 색은 Color over Lifetime이 낸다.
+    - `Dust`: 스파크와 같은 위치·축(원뿔 32°, 반지름 0.05, 0.02 m 앞)에서 같은 순간에 분출된다. 스파크보다 느리고(4~9) 오래 간다(0.5~0.9초).
+      - Limit Velocity: 한계 9에서 수명 12%에 5.4, 35%에 1.1로 떨어지는 곡선, Dampen 0.4, Drag 2. 0.2초에 약 1.3 m, 끝까지 약 1.8 m(스파크는 0.2초에 약 3.8 m).
+      - Size over Lifetime 0.3 → 0.9(20%) → 1.5(50%) → 1.8, Start Size 0.4~0.8, 회전 0~360°, 중력 −0.05~0, World.
+      - 색은 기존 주황 → 회색 그대로, 알파는 수명 50%까지 거의 유지하다 끝에서 0. Noise 0.3(수명 초반 0에서 커지는 곡선, 주파수 1.5).
+      - 렌더러 Sorting Fudge 5: 스파크보다 먼저 그려져 스파크가 위에 보인다.
+      - 머티리얼 `Effects/Materials/Impact Metal Dust.mat`: 팩의 `DustPuffParticle.mat` 복사본(원본은 흙·돌·나무 효과와 팩 데모가 쓴다). Particles/Lit, 알파 블렌드, 텍스처 그대로. 발광 0.32 회색 → 따뜻한 회색 (0.6, 0.56, 0.51), 그림자 받기 끔(포탑 그늘에서 검게 죽지 않게), 소프트 파티클 1 m → 0.3 m(땅 바로 위에서 덜 깎이게).
+      - 시트(2×2, Grid)의 먼지는 칸의 약 40%만 차지하고 뒤 프레임일수록 옅다. 그래서 크기는 요청 기준(0.15~0.35)의 약 2.5배로 잡고, 프레임 곡선은 수명 70%까지 앞의 진한 두 프레임에 머물다 끝에 옅은 프레임으로 넘어가게 했다.
 - `Surface Catalog.asset`
   - 돌(Stone): Broken Road, Cave African Rock…, Floor Tiles Underlayment, Forest European Broadleaf Detail Rock Rough 06·Rock Moss, Grassland African Ground Rock Rough 06·Gravel Fine 05, Gravel Road, Gravel, Mossy Riverbed, Road pbjh70, Roughcast Wall 레이어. 물리 재질 Rock, Gravel.
   - 나무(Wood): 물리 재질 Wood, 지형 나무.
@@ -538,10 +545,21 @@
 
 - `Assets/Characters/Prefab/PlayerCharacter.prefab`에는 `Player`(무기 `Assets/Weapons/Prefabs/K17.prefab`, 자석 3.5 m), `PlayerBody`(중첩된 Character 프리팹), `GameHud`, `PlayerDebugTools`, `GunSights`가 있다. `map_add_play_tester`는 이 프리팹(스폰 포인트가 들일 플레이어)과 Game World 프리팹을 GUID로 찾는다.
 - `Assets/Map Resources/Game World.prefab`: `GameWorld`(몬스터 종류 Robot Sphere, 집 배치 이름 `Foremans Cottage`).
+  - 자식 `Post Processing`: 게임 전용 전역 Volume(우선순위 10, 프로필 `Assets/Map Resources/Game Post Processing.asset`). Bloom만 담는다(Threshold 0.9, Intensity 3, Scatter 0.7). 맵 분위기 Volume(우선순위 1)보다 높아서 Play에서는 맵 프리셋의 Bloom 대신 이 값이 쓰인다. 톤매핑, 색 보정, 비네트는 그대로 맵 것이다.
+  - Threshold는 감마 값이다. 0.9는 선형 약 0.79이고, 빛 받은 땅과 하늘(Hillside 측정 최대 0.44)은 넘지 않는다. HDR emission을 쓰는 것(총알 몸체, 금속 스파크, 아이템·작물 발광)만 번진다.
+  - 씬에 Game World 프리팹이 없어 코드로 월드를 만들면(`GameWorld.Create`) 이 Volume도 없다.
 - `Assets/Map Resources/Cover Wall.prefab`: 엄폐 벽(`CoverWall`, 박스 콜라이더, `MapNavActor`). Hillside 맵 루트의 `Cover Walls` 아래에 4개가 있다.
 - `map_add_play_tester`(`MapPlayTestAuthoring.Place`)는 맵 아래에 `Player Spawn Point`를 놓거나 옮긴다. 프리팹이 비어 있으면 PlayerCharacter 프리팹을 넣는다. 씬에 놓인 플레이어는 지운다(되돌리기 가능). 씬에 Game World가 없으면 Game World 프리팹 인스턴스를 놓는다(`EnsureGameWorld`).
 - 모든 맵에 적용할 설정은 프리팹을, 한 맵만 다르게 할 설정은 인스턴스 오버라이드를 고친다.
 - Hillside: Game World는 프리팹 인스턴스다. 플레이어는 맵 루트 아래 `Player Spawn Point`(64, 8.85, 107)에서 들어온다. Foremans Cottage 앞마당(집 중심에서 남쪽 6 m)이고, 집 길 쪽(남쪽, yaw 180)을 본다.
+
+## 에디터 툴바
+
+- **Time Scale**(`Editor/TimeScaleToolbar.cs`): 메인 툴바의 재생 버튼 옆에 있는 슬라이더(0~4)와 프리셋 메뉴(×0, ×0.05, ×0.1, ×0.25, ×0.5, ×1, ×2, ×4).
+  - Play 중에는 `Time.timeScale`을 바로 바꾼다. 편집 중에는 값만 기억했다가(`SessionState`, 에디터를 끄면 ×1) Play를 시작할 때 적용한다. 그래서 프로젝트 설정(TimeManager)은 바뀌지 않는다.
+  - Play를 끝내면 Play 전의 배율로 되돌린다.
+  - 게임 틱(`GameWorld`, `Player`)은 `Time.deltaTime`을 쓰므로 함께 느려진다. 카메라 조작과 인벤토리 페이드는 `unscaledDeltaTime`이라 그대로다.
+  - Unity는 새 툴바 요소를 숨긴 채 등록한다. 툴바 빈 곳을 우클릭하거나 툴바 메뉴에서 `Planting Day/Time Scale`을 켜고 끈다.
 
 ## 늘리기
 
@@ -558,7 +576,7 @@
 
 - `GameWorldTests`: 관리자 순서와 `Get<T>`, 종료 정리, 같은 팀 통과, 풀이 비었을 때 몬스터 종류의 드롭으로 채운 잔해, 수집기별 자석, 포탑 처치 기록
 - `InventoryTests`: 스택부터 채우기·남는 수, 옮기기·합치기·맞바꾸기, 절반 옮기기와 맞바꾸기 거절, QuickMove·TakeAll의 부분 이동, 바뀔 때만 한 번 알림, 전리품 굴림(가중치·한도·칸 수)
-- `ImpactTests`: 효과표의 우선순위(표 항목 → 재질 기본 → 표 기본), 표가 없으면 재질 기본, 튕긴 맞음의 크기와 `Facing`, 마커가 물리 재질보다 앞서고 없으면 카탈로그 기본, 메모리 지형에서 강한 레이어와 땅 위 높은 점(나무), 실제 탄으로 땅·벽(재질 효과, 탄의 항목이 있으면 그것), 도탄은 `Glancing`, 몬스터는 탄의 표에서 자기 재질로 한 번(탄은 더하지 않음)·발차기는 재질 기본, 플레이어는 몸 재질, 효과표 없는 탄은 `sparkColor`, 월드의 `ImpactView`가 `HitBurst`·`Spark`로 그림, 다섯 효과 프리팹이 한 번만 터짐, 금속 불꽃이 Stretched Billboard·World·중력 0·원뿔이 법선 방향·끝에 크기 0·트레일/충돌/라이트 없음·팩 원본이 아닌 자기 머티리얼, 누가 무슨 재질인지(몬스터, 플레이어, Cover Wall, 탄의 표), 카탈로그가 Hillside 지형의 레이어를 모두 앎
+- `ImpactTests`: 효과표의 우선순위(표 항목 → 재질 기본 → 표 기본), 표가 없으면 재질 기본, 튕긴 맞음의 크기와 `Facing`, 마커가 물리 재질보다 앞서고 없으면 카탈로그 기본, 메모리 지형에서 강한 레이어와 땅 위 높은 점(나무), 실제 탄으로 땅·벽(재질 효과, 탄의 항목이 있으면 그것), 도탄은 `Glancing`, 몬스터는 탄의 표에서 자기 재질로 한 번(탄은 더하지 않음)·발차기는 재질 기본, 플레이어는 몸 재질, 효과표 없는 탄은 `sparkColor`, 월드의 `ImpactView`가 `HitBurst`·`Spark`로 그림, 다섯 효과 프리팹이 한 번만 터짐, 금속 불꽃이 Stretched Billboard·World·중력 0·원뿔이 법선 방향·끝에 크기 0·트레일/충돌/라이트 없음·팩 원본이 아닌 자기 머티리얼, 금속 먼지가 스파크와 같은 점·축에서 같은 순간 나오고 더 느리고 오래 가며 감속(Limit+Drag)·끝에 투명·스파크 뒤에 그려짐, 누가 무슨 재질인지(몬스터, 플레이어, Cover Wall, 탄의 표), 카탈로그가 Hillside 지형의 레이어를 모두 앎
 - `PlayerSilhouetteTests`: `Layers.Set`이 꺼진 자식까지 덮음, 플레이어 프리팹의 렌더러가 모두 `Player` 레이어, 셰이더가 Mask·Silhouette 두 패스, PC·Mobile 렌더러에 마스크 → 실루엣 순서로 `Player` 레이어만 그리는 기능
 - `LootTests`: 처치하면 풀의 아이템을 든 잔해가 남음(움직이지 않고 대상 아님), 다 꺼내면 사라지고 몸이 되살림 대기, 수명, 최대 잔해 수, 되살리면 잔해 끝, 땅 거리로 가장 가까운 잔해
 - `GroundProbeTests`: 메모리에 만든 지형에서 경사, 가장 강한 레이어와 비중, 지형 밖, 지형 없는 맵

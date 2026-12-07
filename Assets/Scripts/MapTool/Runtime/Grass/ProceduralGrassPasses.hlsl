@@ -30,6 +30,9 @@ CBUFFER_START(UnityPerMaterial)
     float _ShockRecoveryHz;
     float _ShockFadeStart;
     float _PushBend;
+    float _TopViewLean;
+    float _TopViewFrom;
+    float _TopViewFull;
 CBUFFER_END
 
 #include "ProceduralGrassDeform.hlsl"

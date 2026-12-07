@@ -404,6 +404,32 @@ namespace PWTA.Game
         }
 
         [Test]
+        public void MetalDustBurstsWithTheSparksButSlowerLongerAndBehindThem()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<ParticleSystem>($"{Root}/Effects/Impact Metal.prefab");
+            var sparks = prefab.transform.Find("Sparks").GetComponent<ParticleSystem>();
+            var dust = prefab.transform.Find("Dust").GetComponent<ParticleSystem>();
+            Assert.That(dust.transform.localPosition, Is.EqualTo(sparks.transform.localPosition), "from the same point");
+            Assert.That(Vector3.Angle(dust.transform.forward, sparks.transform.forward), Is.LessThan(1), "along the same axis");
+            Assert.That(dust.shape.shapeType, Is.EqualTo(ParticleSystemShapeType.Cone));
+            Assert.That(dust.shape.randomDirectionAmount + dust.shape.sphericalDirectionAmount, Is.Zero, "straight out of the cone");
+            Assert.That(dust.main.simulationSpace, Is.EqualTo(ParticleSystemSimulationSpace.World));
+            Assert.That(dust.emission.GetBurst(0).time, Is.Zero, "out at the same moment as the sparks");
+            Assert.That(dust.main.startSpeed.constantMax, Is.LessThan(sparks.main.startSpeed.constantMin), "slower than the sparks");
+            Assert.That(dust.main.startLifetime.constantMin, Is.GreaterThan(sparks.main.startLifetime.constantMax), "outlasts them");
+            Assert.That(dust.limitVelocityOverLifetime.enabled && dust.limitVelocityOverLifetime.drag.constantMax > 0, Is.True, "slows hard");
+            Assert.That(dust.colorOverLifetime.color.Evaluate(1).a, Is.Zero, "thinned out to nothing at the end");
+            Assert.That(dust.GetComponent<ParticleSystemRenderer>().sortingFudge,
+                Is.GreaterThan(sparks.GetComponent<ParticleSystemRenderer>().sortingFudge), "drawn first, the sparks over it");
+            Assert.That(dust.collision.enabled || dust.lights.enabled, Is.False);
+            Assert.That(dust.GetComponent<ParticleSystemRenderer>().sharedMaterial, Is.Not.SameAs(AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/UnityTechnologies/ParticlePack/EffectExamples/Weapon Effects/Materials/DustPuffParticle.mat")),
+                "its own copy: the other surfaces' dust keeps the pack's");
+            var frames = dust.textureSheetAnimation.frameOverTime;
+            Assert.That(frames.Evaluate(0.5f), Is.LessThan(0.5f), "the sheet's denser first frames hold through most of the life");
+        }
+
+        [Test]
         public void WhoIsMadeOfWhat()
         {
             SurfaceDefinition Of(string kind) => AssetDatabase.LoadAssetAtPath<SurfaceDefinition>($"{Root}/Surfaces/{kind}.asset");

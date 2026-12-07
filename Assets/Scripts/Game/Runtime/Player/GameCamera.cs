@@ -74,7 +74,7 @@ namespace PWTA.Game
         /// <summary>
         /// The main camera (made when the scene has none) orbiting <paramref name="followed"/>, looking along
         /// <paramref name="startYaw"/>, kept above <paramref name="worldGround"/> when given, with URP post-processing on
-        /// so the map's volume (tonemapping, bloom on emissive rounds) shows in play.
+        /// so the map's volume (tonemapping, colour) and the Game World's (bloom on emissive rounds and sparks) show in play.
         /// </summary>
         public static GameCamera Follow(Transform followed, float startYaw, WorldGround worldGround = null)
         {

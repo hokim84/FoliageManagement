@@ -31,12 +31,16 @@ Material:
     - _NormalUpBlend: 0.55
     - _PatchScale: 7
     - _PatchTint: 0.353
+    - _PushBend: 0.9
     - _RootDarkening: 0.386
     - _ShockBend: 1.1
     - _ShockFadeStart: 0.6
     - _ShockRebound: 0.2
     - _ShockRecoveryHz: 1.4
     - _Smoothness: 0.28
+    - _TopViewFrom: 35
+    - _TopViewFull: 75
+    - _TopViewLean: 0.9
     - _Translucency: 0.45
     - _WindGustScale: 6
     - _WindGustSpeed: 2.5

@@ -8,7 +8,8 @@ namespace PWTA.MapTool
     /// The foliage effects of one scene: its shock waves (<see cref="Shockwaves"/>, and the procedural grass's
     /// <see cref="GrassWaves"/>) and the pushes of its <see cref="FoliageInteractor"/>s (<see cref="Interaction"/>, which
     /// the procedural grass follows too). Before each camera renders, the effects of the active
-    /// scene set the shader globals the BotD wind code reads; effects of other loaded scenes wait.
+    /// scene set the shader globals the BotD wind code reads, and how far that camera looks down (<see cref="GrassView"/>);
+    /// effects of other loaded scenes wait.
     /// <para>
     /// Find a scene's effects with <see cref="For(Scene)"/>, once, where an object joins its scene (an interactor's
     /// OnEnable, the game world's start). A scene without one gets a hidden one that is not saved.
@@ -70,6 +71,7 @@ namespace PWTA.MapTool
                 FoliageShockwaves.UploadNone();
                 FoliageInteraction.UploadNone();
                 GrassShockwaves.UploadNone();
+                GrassView.UploadNone();
             }
         }
 
@@ -85,6 +87,7 @@ namespace PWTA.MapTool
                 return;
             Shockwaves.Upload();
             Interaction.Upload(camera.transform.position);
+            GrassView.Upload(camera);
         }
     }
 }
