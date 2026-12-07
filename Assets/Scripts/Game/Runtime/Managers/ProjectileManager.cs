@@ -9,9 +9,9 @@ namespace PWTA.Game
     /// <summary>
     /// Rounds in flight: <see cref="Fire(Gun, Vector3, Vector3)"/> launches a <see cref="Bullet"/> of the gun's bullet prefab
     /// (<see cref="BulletModel"/>; a default bullet without one) and starts the gun's foliage wave. Each tick every bullet
-    /// flies itself; the manager counts what they hit (<see cref="Damaged"/>), answers misses (sparks, startled monsters, an
-    /// impact wave on the foliage, <see cref="Missed"/>), keeps spent rounds until their trails fade and pools them, one pool
-    /// of prefab copies per bullet prefab.
+    /// flies itself and shows its own impacts on what is not a target (a target shows its own); the manager counts what they
+    /// hit (<see cref="Damaged"/>), answers misses (startled monsters, an impact wave on the foliage, <see cref="Missed"/>),
+    /// keeps spent rounds until their trails fade and pools them, one pool of prefab copies per bullet prefab.
     /// </summary>
     public sealed class ProjectileManager : GameManager
     {
@@ -26,7 +26,8 @@ namespace PWTA.Game
         private readonly Dictionary<BulletModel, Stack<Bullet>> pools = new Dictionary<BulletModel, Stack<Bullet>>();
         // Spent bullets whose trail is still fading out behind the impact.
         private readonly List<Bullet> fading = new List<Bullet>();
-        private readonly Dictionary<BulletModel, Material> sparks = new Dictionary<BulletModel, Material>();
+        // Per bullet prefab, the impact set of its rounds without one: its spark colour on everything.
+        private readonly Dictionary<BulletModel, ImpactSet> sparks = new Dictionary<BulletModel, ImpactSet>();
         private Transform root;
         private BulletModel defaultBullet;
 
@@ -121,10 +122,9 @@ namespace PWTA.Game
             return count;
         }
 
-        /// <summary>A bullet hit <paramref name="target"/>: a spark, the damage, the count and <see cref="Hit"/>.</summary>
+        /// <summary>A bullet hit <paramref name="target"/>: the damage (the target shows the hit), the count and <see cref="Hit"/>.</summary>
         internal void Damaged(Bullet bullet, IDamageable target, in DamageInfo damage)
         {
-            World.Effects.Spark(damage.Point, 0.6f, bullet.Spark);
             Hits++;
             target.TakeDamage(damage);
             Hit?.Invoke(target, damage);
@@ -133,17 +133,17 @@ namespace PWTA.Game
         /// <summary>A bullet stopped on ground, a wall or a turret: monsters close by run, and the foliage around it ripples.</summary>
         internal void Missed(Bullet bullet, Vector3 point, Vector3 shooterPosition)
         {
-            World.Effects.Spark(point, 0.4f, bullet.Spark);
             World.Monsters.Startle(point, bullet.Projectile.StartleRadius, shooterPosition);
             World.Effects.ImpactWave(point + Vector3.up * 0.3f, bullet.Projectile.ImpactShock);
         }
 
-        /// <summary>A bullet bounced off ground or an enemy at an acute angle.</summary>
-        internal void Ricocheted(Bullet bullet, Vector3 point, Vector3 reflectedDirection)
-        {
-            Ricochets++;
-            World.Effects.Spark(point, 0.55f, bullet.Spark);
-        }
+        /// <summary>A bullet bounced off ground or an enemy at an acute angle (it shows the glancing hit itself).</summary>
+        internal void Ricocheted(Bullet bullet, Vector3 point, Vector3 reflectedDirection) => Ricochets++;
+
+        /// <summary>What the ground and props are made of, for a bullet's impacts.</summary>
+        internal ISurfaceProbe Surfaces => World.Surfaces;
+        /// <summary>Where a bullet's impacts draw.</summary>
+        internal IImpactView ImpactView => World.Effects.Impacts;
 
         private Stack<Bullet> PoolOf(BulletModel template)
         {
@@ -152,7 +152,7 @@ namespace PWTA.Game
             return pool;
         }
 
-        // A copy of the prefab under the root, hidden until launched, and its sparks' material (made once per prefab).
+        // A copy of the prefab under the root, hidden until launched, and its spark set (made once per prefab).
         private Bullet NewBullet(BulletModel template)
         {
             BulletModel copy = Object.Instantiate(template, Root);
@@ -162,8 +162,8 @@ namespace PWTA.Game
             foreach (var collider in copy.GetComponentsInChildren<Collider>(true))
                 collider.enabled = false;
             BulletCopies++;
-            if (!sparks.TryGetValue(template, out Material spark))
-                sparks.Add(template, spark = World.Effects.Keep(EffectManager.Additive(template.SparkColor)));
+            if (!sparks.TryGetValue(template, out ImpactSet spark))
+                sparks.Add(template, spark = ImpactSet.Create(template.name + " Sparks", FlashImpact.Create(template.name + " Spark", template.SparkColor)));
             return new Bullet(this, template, copy, spark);
         }
 
@@ -183,6 +183,11 @@ namespace PWTA.Game
             bullets.Clear();
             fading.Clear();
             pools.Clear();
+            foreach (ImpactSet spark in sparks.Values)
+            {
+                GameWorld.Remove(spark.Fallback);
+                GameWorld.Remove(spark);
+            }
             sparks.Clear();
             defaultBullet = null;
             if (root != null)

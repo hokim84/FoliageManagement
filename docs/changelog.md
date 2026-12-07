@@ -2,6 +2,105 @@
 
 새 항목이 위에 옵니다. 현재 동작은 [map-tool-spec.md](map-tool-spec.md)에 정리되어 있고, 이 문서는 바뀐 내용과 당시의 측정·검증 기록을 남깁니다.
 
+## 2026-12-07 금속 피격 불꽃 개선
+
+- `Impact Metal.prefab`의 `Sparks`를 굵은 트레일에서 가늘고 길게 직선으로 뻗는 Stretched Billboard 불꽃으로 바꿨다. 값은 game-framework.md "피격 효과 › 에셋".
+  - 전 → 후
+    - 그리기: 트레일(폭 0.5~0.1, 렌더러 머티리얼은 엉뚱한 소나무 billboards.mat이었으나 모드 None이라 안 쓰임) → Stretched Billboard(Speed Scale 0.025, Length Scale 3, Camera Scale 0, 최소 화면 크기 0.006)
+    - 수명 0.15~0.35초 → 0.15~0.3초, 속도 8~15 → 10~18, 크기 0.3 → 0.1~0.16, 원뿔 5° → 25°(반지름 0.02), 버스트 15~20 → 15~25
+    - Size over Lifetime 0 → 2배로 커짐 → 45%까지 1, 끝에서 0. Color over Lifetime 끔 → 흰 노랑 → 주황 → 어두운 주황, 끝에서 투명
+    - 위치: 루트 앞 0.38 m → 0.02 m(맞은 점에서 나온다)
+  - 0.22초에 약 4.3 m, 0.15초에 약 2.8 m까지 뻗는다(전에는 트레일이 0.2~0.3초).
+- 머티리얼: 팩의 `MetalSparks.mat`은 팩 데모 MetalImpacts도 쓰므로 고치지 않고 `Impacts/Effects/Materials/Impact Metal Sparks.mat`으로 복사해 고쳤다. Base (2, 1.25, 0.07) → #FFF2D0, Emission (95.9, 57.2, 22.1) → #FFB45C × −3 EV.
+  - 요청 기준(+2~3 EV)은 측정해 보니 흰색으로 날아갔다. 이 셰이더는 버텍스 색을 선형 변환 없이 쓰고 발광을 버텍스 색과 상관없이 더하며, 게임은 ACES 톤매핑이다. −3 EV에서 초반은 흰 노랑, 후반은 주황으로 보인다.
+  - 런타임에 이 머티리얼을 덮어쓰는 코드(MaterialPropertyBlock 등)는 없다.
+- `Impact.Facing`: 맞은 방향의 반대 → 맞은 면의 법선(없으면 맞은 방향의 반대, 그다음 위). 모든 재질 효과가 표면에서 바깥으로 뿜는다.
+- 직접 다시 넣은 `Dust`, `Decal`은 반복과 playOnAwake를 끄고 Hierarchy 크기로 바꿨다. 반복이 켜져 있으면 풀이 인스턴스를 돌려받지 못하고, 옛 자리에서 2초마다 다시 터진다.
+- 프리팹 루트 스케일 10 → 1. 풀이 인스턴스의 스케일을 덮어써서 게임에서는 원래 쓰이지 않던 값이다.
+- 순간 섬광은 더하지 않았다. 게임 카메라(11.6 m)와 그 두 배 거리에서 스파크만으로 맞은 자리가 보인다.
+- 테스트: `MetalSparksAreThinStreaksOutOfTheSurface`. "Decal 없음" 검사는 뺐다. 169개 통과.
+
+## 2026-12-07 피격 효과: 탄 종류 × 맞은 재질
+
+- 맞은 자리의 모습을 탄 종류와 맞은 재질(흙, 돌, 나무, 금속, 살)로 정하게 했다. 자세한 구조는 game-framework.md "피격 효과".
+  - 새 개념(`Runtime/Impacts/`)
+    - 재질 `SurfaceDefinition`
+    - 효과 `ImpactEffect`(`ParticleImpact`, `FlashImpact`, `ImpactEffectList`)
+    - 탄의 재질별 효과표 `ImpactSet`
+    - 땅과 배치물의 재질을 알려 주는 `ISurfaceProbe`/`WorldSurfaces`(규칙: 마커 → 물리 재질 → 길 → 지형 레이어·지형 나무 → 기본)와 `SurfaceCatalog`, `SurfaceMarker`
+  - 대상에 맞으면: 탄이 `DamageInfo.Impacts`(자기 효과표)와 `Normal`을 넘기고, 대상이 자기 재질로 고른다. `Monster`는 정의의 `surface`, 플레이어 히트박스는 `Player.bodySurface`.
+  - 그 밖의 것에 맞으면: 탄이 스스로 재질을 판단해 자기 효과표의 효과를 낸다. 도탄은 `Glancing`이다.
+  - 바뀐 API
+    - `MonsterDefinition.hitEffect`(파티클)는 `surface`(재질)로 바뀌었다.
+    - `IDamageable.ShowsOwnHits`와 `Ricocheted`의 `flash` 인자를 없앴다. 대상은 언제나 자기 피격을 직접 보여 준다.
+    - `ProjectileManager`는 불꽃을 그리지 않는다.
+    - `ProjectileDefinition`에 `impacts`가 생겼다. 비면 총알 프리팹의 `sparkColor` 구 불꽃으로, 전과 같다.
+    - `GroundProbe.DominantLayer`를 떼어냈다.
+    - `EffectManager.HitBurst`에 크기 인자가 생겼고, `EffectManager.Impacts`(`IImpactView`)가 새로 생겼다.
+    - `EffectSettings.surfaces`가 생겼다.
+- 에셋(`Assets/Map Resources/Impacts/`)
+  - 재질 다섯 개와 효과 프리팹 다섯 개: ParticlePack Sand, Stone, Wood, Flesh, Metal Impacts의 HitEffect를 한 번만 터지게 만들었다. 팩 원본은 그대로다.
+  - `Monster Hit Metal.prefab`은 `Impacts/Effects/Impact Metal.prefab`으로 옮겼다(GUID 그대로).
+  - Surface Catalog: 모든 지형 레이어, 물리 재질 Rock, Gravel, Wood, 지형 나무.
+  - 탄 효과표: Rifle Rounds, Heavy Rounds. 포탑 탄은 금속에 맞으면 불꽃이 더해진다.
+  - 연결
+    - Rifle Bullet, Heavy Bullet → 효과표
+    - 로봇 → Metal, 플레이어 → Flesh
+    - Game World → 카탈로그
+  - 마커: Cover Wall(돌), Foremans Cottage(나무), 콜라이더가 있는 소나무 프리팹 17개(나무), Hillside의 House Turret(금속, 씬 저장). 소나무 프리팹은 다시 저장하면서 Unity 직렬화 형식 갱신 줄이 함께 바뀌었다.
+- `Impact Metal`(전 Monster Hit Metal)에는 사용자가 지운 `Dust` 대신 빈 서브 이미터 칸이 남아 있었다. 빈 칸만 지우고 `Sparks`는 그대로 두었다.
+- 확인
+  - `PWTA.Game.Tests` 168개 통과. 새 `ImpactTests` 13개가 `MonsterHitEffectTests`를 대신한다.
+  - Hillside Play
+    - 재질 판별 결과
+      - 풀밭 지형: Soil
+      - 길: Stone
+      - Cover Wall: Stone
+      - 오두막 벽: Wood
+      - 포탑 받침: Metal
+      - 로봇: Metal
+    - 각 효과를 맞은 점에서 재생해 옆에서 찍었다.
+      - 벽에서는 돌 조각, 오두막에서는 나무 조각, 포탑과 로봇에서는 불꽃이 쏜 쪽으로 튀었다.
+      - 흙 먼지는 위에서 찍은 화면에서 잘 구분되지 않았다.
+    - 콘솔 오류 없음.
+
+## 2026-12-07 몬스터 피격 시 구 모양 불꽃 제거
+
+- 자기 피격 이펙트가 있는 몬스터(Robot Sphere, Test Shape)를 맞힌 탄은 구 모양 불꽃을 그리지 않는다. 그 몬스터에서 튕긴 도탄도 마찬가지다.
+  - `IDamageable.ShowsOwnHits`(기본 구현 false)를 더했다. `Monster`는 정의에 `hitEffect`가 있으면 true다. `ProjectileManager.Damaged`와 `Bullet.TryRicochet`→`Ricocheted(…, flash)`가 이를 보고 불꽃을 건너뛴다.
+  - 땅·벽에 맞거나 튕긴 탄, 플레이어 히트박스에 맞은 탄의 불꽃은 그대로다.
+- 확인: `PWTA.Game.Tests` 160개 통과. 새 테스트 `ARoundAddsNoFlashOnAMonsterThatShowsItsOwnHit`: 실제 탄으로 이펙트 있는 몬스터를 맞히면 불꽃 0개·피격 이펙트 1번, 이펙트 없는 몬스터는 불꽃 1개.
+
+## 2026-12-07 몬스터 피격 이펙트 (MetalImpacts HitEffect)
+
+- 몬스터가 총알이나 발차기에 맞으면 맞은 점에서 금속 피격 이펙트(먼지와 불꽃)가 쏜 쪽으로 튄다.
+  - `MonsterDefinition.hitEffect`(새 "Hit" 항목)에 파티클 프리팹을 둔다. Robot Sphere와 Test Shape에 `Monster Hit Metal`을 연결했다.
+  - `Monster.TakeDamage`가 살아 있을 때 `EffectManager.HitBurst`로 재생한다. 인스턴스는 `ParticleBursts`가 프리팹별 풀로 다시 쓴다(동시 최대 24개).
+  - `Monster Hit Metal.prefab`은 ParticlePack `MetalImpacts`의 `HitEffect`를 복사해 만들었다(원본 그대로). 반복을 끄고, 루트가 서브 이미터를 깨우는 파티클 1개만 내게 했다. 루트의 0.75 m 반구 방출 모양을 꺼서 맞은 점에서 터지게 했고, 총알 자국 `Decal`은 뺐다.
+- PC 렌더러에서 꺼 두신 실루엣 기능 두 개는 그대로 두었다. 실루엣 테스트는 기능이 켜져 있는지는 보지 않고 설정만 확인하도록 바꿨다.
+- 확인
+  - `PWTA.Game.Tests` 159개 통과. 새 `MonsterHitEffectTests` 4개.
+  - Hillside Play
+    - 다른 몬스터와 떨어진 로봇을 옆에서 찍으니, 공 왼쪽에 맞은 탄에서 먼지가 맞은 점에 피고 불꽃이 쏜 쪽(왼쪽)으로 날아갔다(시뮬레이션 0.03초, 0.1초 시점).
+    - 포탑 연사 중 피격 이펙트 70회에 인스턴스는 6개로 유지됐다.
+    - 콘솔 오류 없음.
+
+## 2026-12-07 가려진 플레이어 실루엣
+
+- 플레이어가 지붕·벽·나무 뒤에 가려지면 가려진 부분이 하늘색 실루엣(가장자리가 진함)으로 보인다.
+  - URP Render Objects 기능 두 개(`Player Silhouette Mask`, `Player Silhouette`)를 PC·Mobile 렌더러에 더했다. 새 `Player` 레이어(6번)만 그린다.
+  - 셰이더 `Planting Day/Player Silhouette`: 마스크 패스가 보이는 픽셀에 스텐실을 표시해 자기 팔·총에 가린 몸은 제외하고, 실루엣 패스는 0.4 m 넘게 앞에 있는 물체에 가린 곳만 칠한다(발치의 풀 제외).
+  - `PlayerCharacter.prefab`을 `Player` 레이어로 옮겼다. 모델·배낭·든 총은 Play 중에 만들어질 때 몸의 레이어를 물려받는다(`Layers.Set`). 프리팹을 다시 저장하면서 코드에만 있던 발차기 설정 기본값이 프리팹에 함께 기록됐다(값은 같음).
+  - 테스트 어셈블리에 URP 런타임 참조를 더했다.
+- Play를 끝낼 때 열려 있던 전리품 창이 이미 사라진 드래그 아이콘을 숨기려다 나던 `MissingReferenceException`을 고쳤다(`DragGhost.Hide`).
+- 확인
+  - `PWTA.Game.Tests` 155개 통과. 새 `PlayerSilhouetteTests` 5개.
+  - Hillside Play
+    - 스폰 지점에서 집 지붕 뒤에 가린 플레이어가 몸·배낭·총까지 실루엣으로 보였다.
+    - 몸의 절반만 가린 상자 뒤에서는 가린 쪽만 실루엣이고 보이는 쪽은 평소대로였다.
+    - 풀밭에 서 있을 때 다리에 실루엣이 생기지 않았다.
+    - 콘솔 오류 없음.
+
 ## 2026-12-07 사격 반동 카메라 떨림
 
 - 흔들림 각도를 최대 1°로 제한했다(이전 기본 회전 2.5°, 기울기 1.5°). 상하·좌우 회전은 둘을 합친 크기로 제한해 대각선에서도 1°를 넘지 않고, 기울기도 1° 이하다. 테스트 `AFullShakeNeverTurnsTheViewMoreThanADegree`를 더했다.

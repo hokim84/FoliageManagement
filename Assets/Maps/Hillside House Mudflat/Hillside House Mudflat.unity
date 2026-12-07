@@ -6022,9 +6022,9 @@ MonoBehaviour:
   - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
     weight: 0
   size: {x: 6, y: 6}
-  initialCount: 2
-  interval: 5
-  maxAlive: 4
+  initialCount: 1
+  interval: 20
+  maxAlive: 2
   totalLimit: 0
   activationRadius: 0
 --- !u!4 &269073903
@@ -10164,9 +10164,9 @@ MonoBehaviour:
   - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
     weight: 0
   size: {x: 6, y: 6}
-  initialCount: 2
-  interval: 5
-  maxAlive: 4
+  initialCount: 1
+  interval: 10
+  maxAlive: 3
   totalLimit: 0
   activationRadius: 0
 --- !u!4 &445304877
@@ -21069,9 +21069,9 @@ MonoBehaviour:
   - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
     weight: 0
   size: {x: 6, y: 6}
-  initialCount: 2
-  interval: 5
-  maxAlive: 4
+  initialCount: 1
+  interval: 20
+  maxAlive: 1
   totalLimit: 0
   activationRadius: 0
 --- !u!4 &1037501759
@@ -23926,6 +23926,7 @@ GameObject:
   - component: {fileID: 1187410551}
   - component: {fileID: 1187410553}
   - component: {fileID: 1187410552}
+  - component: {fileID: 1187410554}
   m_Layer: 0
   m_Name: House Turret
   m_TagString: Untagged
@@ -23991,6 +23992,19 @@ MonoBehaviour:
   pitchLimits: {x: -35, y: 45}
   aimTolerance: 20
   idleSweepSpeed: 10
+--- !u!114 &1187410554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1187410550}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ada9481ccef59d4c88537993098c1d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.SurfaceMarker
+  surface: {fileID: 11400000, guid: 083ed1cada3f9084d9d0e1e5b38cdfd6, type: 2}
 --- !u!1001 &1187647012
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -42247,9 +42261,9 @@ MonoBehaviour:
   - kind: {fileID: 11400000, guid: 126bcf851e1fd6a4ebe6e9b6f0217406, type: 2}
     weight: 0
   size: {x: 6, y: 6}
-  initialCount: 2
-  interval: 5
-  maxAlive: 4
+  initialCount: 1
+  interval: 20
+  maxAlive: 1
   totalLimit: 0
   activationRadius: 0
 --- !u!4 &2094251583

@@ -11,11 +11,14 @@ namespace PWTA.Game
         Monster,
     }
 
-    /// <summary>One hit: how much, which way, where, and who dealt it (the shooter's root, null for nobody). A value.</summary>
+    /// <summary>
+    /// One hit: how much, which way, where, who dealt it (the shooter's root, null for nobody) and what it looks like
+    /// (<see cref="Impacts"/>, the hitter's set: the target picks from it by its own surface). A value.
+    /// </summary>
     public readonly struct DamageInfo
     {
         public DamageInfo(float amount, Team sourceTeam, Vector3 direction = default, Vector3 point = default,
-            Vector3 sourcePosition = default, Transform source = null)
+            Vector3 sourcePosition = default, Transform source = null, Vector3 normal = default, ImpactSet impacts = null)
         {
             Amount = amount;
             SourceTeam = sourceTeam;
@@ -23,6 +26,8 @@ namespace PWTA.Game
             Point = point;
             SourcePosition = sourcePosition;
             Source = source;
+            Normal = normal;
+            Impacts = impacts;
         }
 
         public float Amount { get; }
@@ -34,14 +39,24 @@ namespace PWTA.Game
         public Vector3 SourcePosition { get; }
         /// <summary>The shooter's root (kills are credited to it), or null.</summary>
         public Transform Source { get; }
+        /// <summary>The hit surface's normal (zero when unknown, e.g. a kick).</summary>
+        public Vector3 Normal { get; }
+        /// <summary>What the hitter looks like on each surface (a round's <see cref="ProjectileDefinition.Impacts"/>), or null.</summary>
+        public ImpactSet Impacts { get; }
+        /// <summary>The hit as an effect sees it.</summary>
+        public Impact Impact => new Impact(Point, Normal, Direction);
     }
 
-    /// <summary>Anything a round can hurt. Found from a collider with <c>GetComponentInParent&lt;IDamageable&gt;()</c>.</summary>
+    /// <summary>Anything a round can hurt; it shows its own hits. Found from a collider with <c>GetComponentInParent&lt;IDamageable&gt;()</c>.</summary>
     public interface IDamageable
     {
         Team Team { get; }
         bool Alive { get; }
         Vector3 Center { get; }
+        /// <summary>
+        /// Takes the hit and shows it: the hitter's <see cref="DamageInfo.Impacts"/> on its own surface
+        /// (<see cref="ImpactSet.Show"/>), or a look of its own. The round adds none.
+        /// </summary>
         void TakeDamage(in DamageInfo damage);
     }
 

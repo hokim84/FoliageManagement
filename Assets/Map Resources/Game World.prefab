@@ -87,6 +87,7 @@ MonoBehaviour:
       hold: 0
       angle: 0
     muzzleDistortion: {fileID: 2100000, guid: 5be4160fc25453743ad1d36ed9b943c7, type: 2}
+    surfaces: {fileID: 11400000, guid: ccfc6354b55abce4f9ed0c62d35c0f9d, type: 2}
   graphicsOptions:
     grass:
       density: 1

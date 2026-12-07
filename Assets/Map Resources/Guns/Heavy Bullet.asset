@@ -19,6 +19,7 @@ MonoBehaviour:
   range: 80
   impactShock: 0.45
   startleRadius: 4
+  impacts: {fileID: 11400000, guid: c91cf3468e5acac4c9374130f7372782, type: 2}
   maxRicochets: 2
   ricochetMaxAngle: 50
   ricochetMaxChance: 0.425

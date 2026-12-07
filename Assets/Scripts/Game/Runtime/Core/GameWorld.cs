@@ -88,11 +88,15 @@ namespace PWTA.Game
         [SerializeField, Tooltip("Material of the muzzle shock (shader Planting Day/Muzzle Distortion). Empty: shots show none. "
             + "It needs the pipeline's Opaque Texture.")]
         private Material muzzleDistortion;
+        [SerializeField, Tooltip("What the ground and props are made of, for impact effects (terrain layers, physics "
+            + "materials, terrain trees). Empty: only Surface Markers tell.")]
+        private SurfaceCatalog surfaces;
 
         public float MinWaveInterval { get => minWaveInterval; internal set => minWaveInterval = value; }
         public PWTA.MapTool.GrassShockSettings GrassShock => grassShock;
         public PWTA.MapTool.GrassShockSettings ImpactGrassShock => impactGrassShock;
         public Material MuzzleDistortion { get => muzzleDistortion; internal set => muzzleDistortion = value; }
+        public SurfaceCatalog Surfaces { get => surfaces; internal set => surfaces = value; }
     }
 
     /// <summary>
@@ -157,6 +161,7 @@ namespace PWTA.Game
 
         private readonly List<GameManager> managers = new List<GameManager>();
         private WorldGround ground;
+        private WorldSurfaces surfaces;
         private bool initialised, shutDown;
 
         public MonsterSettings MonsterSettings => monsterSettings;
@@ -190,6 +195,9 @@ namespace PWTA.Game
         public float Now { get; private set; }
         /// <summary>The map's ground (found in the scene on first use unless given to <see cref="Create"/>).</summary>
         public WorldGround Ground => ground ??= WorldGround.FromScene();
+        /// <summary>What the ground and props are made of (<see cref="EffectSettings.Surfaces"/>; follows a changed catalog).</summary>
+        public ISurfaceProbe Surfaces =>
+            surfaces != null && surfaces.Catalog == effectSettings.Surfaces ? surfaces : surfaces = new WorldSurfaces(effectSettings.Surfaces);
         public bool IsShutDown => shutDown;
 
         /// <summary>The manager of type <typeparamref name="T"/> (null when there is none).</summary>

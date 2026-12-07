@@ -102,6 +102,7 @@ GameObject:
   - component: {fileID: 4745455078552694}
   - component: {fileID: 136367687382090120}
   - component: {fileID: 205299538578439618}
+  - component: {fileID: 6431380840631678635}
   m_Layer: 17
   m_Name: pine_006_01_baked_hierarchy
   m_TagString: Untagged
@@ -173,6 +174,19 @@ LODGroup:
     - renderer: {fileID: 23153396075063482}
   m_Enabled: 1
   m_GlobalIlluminationLOD: 0
+--- !u!114 &6431380840631678635
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1746875035178616}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ada9481ccef59d4c88537993098c1d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.SurfaceMarker
+  surface: {fileID: 11400000, guid: a5257e9ac1426b54f9a48f5c76ca24c4, type: 2}
 --- !u!1 &1768566200077660
 GameObject:
   m_ObjectHideFlags: 0

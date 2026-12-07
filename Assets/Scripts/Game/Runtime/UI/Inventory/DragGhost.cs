@@ -45,6 +45,11 @@ namespace PWTA.Game
                 rect.anchoredPosition = local + canvas.rect.size * canvas.pivot;
         }
 
-        public void Hide() => rect.gameObject.SetActive(false);
+        public void Hide()
+        {
+            // Leaving Play can close the loot window after the UI is already gone.
+            if (rect != null)
+                rect.gameObject.SetActive(false);
+        }
     }
 }

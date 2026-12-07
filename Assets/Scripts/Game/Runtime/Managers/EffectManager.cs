@@ -20,6 +20,8 @@ namespace PWTA.Game
         private readonly List<Flash> sparks = new List<Flash>();
         private readonly List<Material> materials = new List<Material>();
         private MuzzleShocks muzzleShocks;
+        private ParticleBursts hitBursts;
+        private IImpactView impacts;
         private Material litTemplate, deathSpark, kickSpark, poofSpark, wreckMarker;
         private Transform root;
         private float lastImpactWave = float.NegativeInfinity;
@@ -52,6 +54,12 @@ namespace PWTA.Game
         public int DistortionCount => muzzleShocks?.Live ?? 0;
         /// <summary>Muzzle shock objects made so far (the pool reuses them).</summary>
         public int DistortionViews => muzzleShocks?.Made ?? 0;
+        /// <summary>Hit effects started (<see cref="HitBurst"/>; counted in Edit Mode too, where none plays).</summary>
+        public int HitBursts { get; private set; }
+        /// <summary>Hit effects playing now.</summary>
+        public int HitBurstCount => hitBursts?.Live ?? 0;
+        /// <summary>Hit effect instances made so far (the pool reuses them).</summary>
+        public int HitBurstViews => hitBursts?.Made ?? 0;
 
         private FoliageEffects Foliage => foliage != null ? foliage : foliage = FoliageEffects.For(World.gameObject.scene);
         /// <summary>Bits a killed monster breaks off as it falls to a wreck.</summary>
@@ -224,6 +232,23 @@ namespace PWTA.Game
             return true;
         }
 
+        /// <summary>
+        /// Plays <paramref name="prefab"/> (a <see cref="ParticleImpact"/>'s particle effect), <paramref name="scale"/> times its size,
+        /// once at <paramref name="point"/>, its forward along <paramref name="facing"/>. Played in Play only; false without a prefab.
+        /// </summary>
+        public bool HitBurst(ParticleSystem prefab, Vector3 point, Vector3 facing, float scale = 1)
+        {
+            if (prefab == null)
+                return false;
+            HitBursts++;
+            if (Application.isPlaying)
+                (hitBursts ??= new ParticleBursts(Root)).Start(prefab, point, facing, scale);
+            return true;
+        }
+
+        /// <summary>Where impact effects draw (<see cref="ImpactEffect"/>); setup code and tests may put their own.</summary>
+        public IImpactView Impacts { get => impacts ??= new ImpactView(this); internal set => impacts = value; }
+
         // The distortion reads the opaque picture; without it the quad would show a blank.
         private static bool SceneColorAvailable()
         {
@@ -236,6 +261,7 @@ namespace PWTA.Game
             Run(debris, dt);
             Run(sparks, dt);
             muzzleShocks?.Tick(dt);
+            hitBursts?.Tick(dt);
         }
 
         // Ticks every effect of the list and removes those that are over.
@@ -256,6 +282,9 @@ namespace PWTA.Game
             sparks.Clear();
             muzzleShocks?.Dispose();
             muzzleShocks = null;
+            hitBursts?.Dispose();
+            hitBursts = null;
+            impacts = null;
             if (root != null)
                 GameWorld.Remove(root.gameObject);
             foreach (var material in materials)

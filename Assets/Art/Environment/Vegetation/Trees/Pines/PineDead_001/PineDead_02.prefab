@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4648227025461010}
   - component: {fileID: 205797044150343784}
   - component: {fileID: 136905700724464036}
+  - component: {fileID: 1378240549568496824}
   m_Layer: 16
   m_Name: PineDead_02
   m_TagString: Untagged
@@ -82,6 +83,19 @@ CapsuleCollider:
   m_Height: 4.51
   m_Direction: 1
   m_Center: {x: 0, y: 1.55, z: 0}
+--- !u!114 &1378240549568496824
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1231130114151648}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ada9481ccef59d4c88537993098c1d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.SurfaceMarker
+  surface: {fileID: 11400000, guid: a5257e9ac1426b54f9a48f5c76ca24c4, type: 2}
 --- !u!1 &1419837897420014
 GameObject:
   m_ObjectHideFlags: 0

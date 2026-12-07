@@ -15,10 +15,12 @@ MonoBehaviour:
   health: 4
   wanderSpeed: 2.4
   fleeSpeed: 5.5
+  behaviorPrefab: {fileID: 0}
   shapes: 03000000000000000200000001000000i
   size: {x: 0.8, y: 1.2}
   tintSaturation: 0.65
   tintValue: 0.9
+  surface: {fileID: 11400000, guid: 083ed1cada3f9084d9d0e1e5b38cdfd6, type: 2}
   drops:
   - {fileID: 11400000, guid: 2e9070206832c7c458bc012b644b2936, type: 2}
   - {fileID: 11400000, guid: 1cd950ab7d46b2c41b8aee367ee4926a, type: 2}

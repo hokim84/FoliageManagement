@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 39536a3d6d5220f4d995e7b14ec65594, type: 3}
   m_Name: Robot Sphere
   m_EditorClassIdentifier: PWTA.Game::PWTA.Game.MonsterDefinition
-  health: 4
+  health: 20
   wanderSpeed: 2.4
   fleeSpeed: 5.5
   behaviorPrefab: {fileID: 6933150837359855747, guid: 22d4320046515494b874c9a2befb5d2b, type: 3}
@@ -20,6 +20,7 @@ MonoBehaviour:
   size: {x: 0.8, y: 1.2}
   tintSaturation: 0.65
   tintValue: 0.9
+  surface: {fileID: 11400000, guid: 083ed1cada3f9084d9d0e1e5b38cdfd6, type: 2}
   drops:
   - {fileID: 11400000, guid: 2e9070206832c7c458bc012b644b2936, type: 2}
   - {fileID: 11400000, guid: 1cd950ab7d46b2c41b8aee367ee4926a, type: 2}

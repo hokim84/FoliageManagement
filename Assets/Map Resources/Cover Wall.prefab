@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 1279535338688701525}
   - component: {fileID: 8465336160209651501}
   - component: {fileID: 8276135284561040627}
+  - component: {fileID: 2560186792382772764}
   m_Layer: 0
   m_Name: Cover Wall
   m_TagString: Untagged
@@ -86,6 +87,19 @@ MonoBehaviour:
   center: {x: 0, y: 0}
   size: {x: 3, y: 0.35}
   height: 1
+--- !u!114 &2560186792382772764
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 179773401252659696}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ada9481ccef59d4c88537993098c1d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.SurfaceMarker
+  surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
 --- !u!1 &7484296217201972664
 GameObject:
   m_ObjectHideFlags: 0

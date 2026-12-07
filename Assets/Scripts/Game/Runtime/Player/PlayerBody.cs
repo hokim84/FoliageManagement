@@ -152,6 +152,8 @@ namespace PWTA.Game
                 Part(PrimitiveType.Capsule, visual, new Vector3(0, 0.9f, 0), new Vector3(0.6f, 0.9f, 0.6f), coat);
                 Part(PrimitiveType.Cube, visual, new Vector3(0, 1.5f, 0.24f), new Vector3(0.36f, 0.14f, 0.16f), dark);
             }
+            // The model and what it carries take the body's layer (the player's silhouette is drawn by it).
+            Layers.Set(visual.gameObject, gameObject.layer);
         }
 
         /// <summary>
@@ -171,6 +173,7 @@ namespace PWTA.Game
                 return null;
             held = Instantiate(weapon);
             held.name = weapon.name;
+            Layers.Set(held.gameObject, gameObject.layer);
             RemoveColliders(held.gameObject);
             armAim.Hold(held);
             held.gameObject.SetActive(weaponVisible);

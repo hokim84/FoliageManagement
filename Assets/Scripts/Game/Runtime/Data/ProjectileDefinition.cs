@@ -27,6 +27,9 @@ namespace PWTA.Game
         private float impactShock = 0.45f;
         [SerializeField, Min(0), Tooltip("A round landing this close to an enemy makes it run.")]
         private float startleRadius = 4;
+        [SerializeField, Tooltip("What a hit looks like on each surface (ground, props, targets). Empty: the bullet prefab's "
+            + "spark colour everywhere.")]
+        private ImpactSet impacts;
 
         [Header("Ricochet (acute grazing hits bounce off ground and enemies)")]
         [SerializeField, Min(0), Tooltip("Maximum times a round can ricochet (0 disables ricochet).")]
@@ -51,6 +54,8 @@ namespace PWTA.Game
         public float Range { get => range; internal set => range = value; }
         public float ImpactShock { get => impactShock; internal set => impactShock = value; }
         public float StartleRadius { get => startleRadius; internal set => startleRadius = value; }
+        /// <summary>What a hit looks like on each surface, or null (the bullet prefab's spark).</summary>
+        public ImpactSet Impacts { get => impacts; internal set => impacts = value; }
         public int MaxRicochets { get => maxRicochets; internal set => maxRicochets = Mathf.Max(0, value); }
         public float RicochetMaxAngle { get => ricochetMaxAngle; internal set => ricochetMaxAngle = Mathf.Clamp(value, 0, 89); }
         public float RicochetMaxChance { get => ricochetMaxChance; internal set => ricochetMaxChance = Mathf.Clamp01(value); }

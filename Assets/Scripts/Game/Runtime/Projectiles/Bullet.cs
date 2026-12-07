@@ -6,13 +6,15 @@ namespace PWTA.Game
     /// <summary>
     /// One round. It flies straight, raycasting each step nearest first: an <see cref="IDamageable"/> of a hostile team
     /// takes damage and the round passes through while it has penetration left; the shooter's own colliders and its own
-    /// team are passed without harm; anything else (ground, walls, turrets) stops it. It tells its
-    /// <see cref="ProjectileManager"/> about each hit and miss. It shows itself with a copy of its bullet prefab
+    /// team are passed without harm; anything else (ground, walls, turrets) stops it. A target shows the hit itself from the
+    /// round's <see cref="Impacts"/>; on anything else the round tells the surface (<see cref="ISurfaceProbe"/>) and shows
+    /// its impact there. It tells its <see cref="ProjectileManager"/> about each hit and miss. It shows itself with a copy of its bullet prefab
     /// (<see cref="BulletModel"/>); a spent round hides its body but keeps its trail until it has faded.
     /// </summary>
     public sealed class Bullet
     {
         private readonly ProjectileManager owner;
+        private readonly ImpactSet sparks;
         private readonly Transform view;
         private readonly Renderer body;
         private readonly TrailRenderer trail;
@@ -29,13 +31,13 @@ namespace PWTA.Game
 
         /// <param name="template">The bullet prefab (or the default bullet) <paramref name="copy"/> was made from.</param>
         /// <param name="copy">This round's own copy of the prefab, which it moves and shows.</param>
-        /// <param name="spark">The material of the sparks where it hits.</param>
-        public Bullet(ProjectileManager owner, BulletModel template, BulletModel copy, Material spark)
+        /// <param name="sparks">Its impacts when its round names none (the prefab's spark colour on everything).</param>
+        public Bullet(ProjectileManager owner, BulletModel template, BulletModel copy, ImpactSet sparks)
         {
             this.owner = owner;
             Template = template;
             Projectile = template.Definition;
-            Spark = spark;
+            this.sparks = sparks;
             view = copy.transform;
             body = copy.Body;
             trail = copy.Trail;
@@ -45,7 +47,8 @@ namespace PWTA.Game
         /// <summary>The bullet prefab it was made from (its pool).</summary>
         public BulletModel Template { get; }
         public ProjectileDefinition Projectile { get; }
-        public Material Spark { get; }
+        /// <summary>What its hits look like on each surface: its round's set, else the prefab's spark.</summary>
+        public ImpactSet Impacts => Projectile.Impacts != null ? Projectile.Impacts : sparks;
         public Vector3 Position => position;
 
         /// <summary>
@@ -145,7 +148,9 @@ namespace PWTA.Game
                     if (hit.collider.isTrigger)
                         continue;
                     owner.Missed(this, hit.point, shooterPosition);
-                    if (TryRicochet(direction, hit))
+                    bool glanced = TryRicochet(direction, hit);
+                    ShowImpact(hit, direction, glanced);
+                    if (glanced)
                     {
                         usedDistance = hit.distance;
                         return StepOutcome.Ricocheted;
@@ -156,9 +161,10 @@ namespace PWTA.Game
                 if (!target.Alive || struck.Contains(target) || !Teams.Hostile(team, target.Team))
                     continue;
                 struck.Add(target);
-                owner.Damaged(this, target, new DamageInfo(damage, team, velocity, hit.point, shooterPosition, shooter));
+                owner.Damaged(this, target, new DamageInfo(damage, team, velocity, hit.point, shooterPosition, shooter, hit.normal, Impacts));
                 if (pierceLeft <= 0)
                 {
+                    // Glancing off a target: it has shown the hit already.
                     if (TryRicochet(direction, hit))
                     {
                         usedDistance = hit.distance;
@@ -172,6 +178,10 @@ namespace PWTA.Game
             }
             return StepOutcome.Clear;
         }
+
+        // The ground, a wall, a prop or a turret: the round tells what it is made of and shows its own look on it.
+        private void ShowImpact(in RaycastHit hit, Vector3 direction, bool glanced) =>
+            ImpactSet.Show(Impacts, owner.Surfaces.SurfaceAt(hit), owner.ImpactView, new Impact(hit.point, hit.normal, direction, glanced));
 
         private bool TryRicochet(Vector3 direction, in RaycastHit hit)
         {

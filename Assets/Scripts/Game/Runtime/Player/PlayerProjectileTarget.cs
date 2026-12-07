@@ -34,9 +34,11 @@ namespace PWTA.Game
             capsule.center = Vector3.up * (crouched ? CrouchedCenter : StandingCenter);
         }
 
+        /// <summary>Shows the hit on the body's surface (<see cref="Player.BodySurface"/>); health is not modelled yet.</summary>
         public void TakeDamage(in DamageInfo damage)
         {
-            // ProjectileManager handles the impact effect for this hitbox.
+            if (player != null && player.World != null)
+                ImpactSet.Show(damage.Impacts, player.BodySurface, player.World.Effects.Impacts, damage.Impact);
         }
     }
 }

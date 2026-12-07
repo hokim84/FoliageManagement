@@ -169,6 +169,7 @@ namespace PWTA.Game
         {
             if (!Alive)
                 return;
+            ShowHit(damage);
             Health = Mathf.Max(0, Health - Mathf.Max(0, damage.Amount));
             if (Health < 1e-4f)
                 Health = 0;
@@ -183,6 +184,17 @@ namespace PWTA.Game
                 if (World != null)
                     World.Monsters.Died(this, damage.Source);
             }
+        }
+
+        // The hitter's look on its kind's surface, where it was hit (out of the body if the hit has neither direction nor normal).
+        private void ShowHit(in DamageInfo damage)
+        {
+            if (World == null)
+                return;
+            Impact impact = damage.Direction.sqrMagnitude > 1e-8f || damage.Normal.sqrMagnitude > 1e-8f
+                ? damage.Impact
+                : new Impact(damage.Point, damage.Point - Center, Vector3.zero);
+            ImpactSet.Show(damage.Impacts, Definition != null ? Definition.Surface : null, World.Effects.Impacts, impact);
         }
 
         /// <summary>Dead: it falls broken where it is and stops (the wreck's look; the loot is the wreck's).</summary>

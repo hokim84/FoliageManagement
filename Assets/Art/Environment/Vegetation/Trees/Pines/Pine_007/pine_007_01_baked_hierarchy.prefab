@@ -377,6 +377,7 @@ GameObject:
   - component: {fileID: 4686729186105674}
   - component: {fileID: 205398000581233812}
   - component: {fileID: 136601895818377904}
+  - component: {fileID: 5160269095563255800}
   m_Layer: 0
   m_Name: pine_007_01_baked_hierarchy
   m_TagString: Untagged
@@ -458,3 +459,16 @@ CapsuleCollider:
   m_Height: 5.63
   m_Direction: 1
   m_Center: {x: 0, y: 1.63, z: 0}
+--- !u!114 &5160269095563255800
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1854348182022922}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ada9481ccef59d4c88537993098c1d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.SurfaceMarker
+  surface: {fileID: 11400000, guid: a5257e9ac1426b54f9a48f5c76ca24c4, type: 2}

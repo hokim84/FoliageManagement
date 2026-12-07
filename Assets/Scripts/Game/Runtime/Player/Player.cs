@@ -49,6 +49,9 @@ namespace PWTA.Game
         [Header("Items (monsters' drops are pulled in when close)")]
         [SerializeField, Min(0), Tooltip("Meters; items this close to the character fly to it.")]
         private float magnetRadius = 3.5f;
+        [Header("Hit")]
+        [SerializeField, Tooltip("What the body is made of: a round that hits it shows its look on this surface. Empty: the round's default look.")]
+        private SurfaceDefinition bodySurface;
         [Header("Cover (crouches behind low walls)")]
         [SerializeField] private CoverSettings coverSettings = new CoverSettings();
         [Header("Aim sway (the crosshair shakes; shots go where it is)")]
@@ -134,6 +137,8 @@ namespace PWTA.Game
         public float Heading => movement != null ? movement.Heading : transform.eulerAngles.y;
         /// <summary>The shake on the aim (null before Awake).</summary>
         public AimSway Sway => sway;
+        /// <summary>What the body is made of (a round's hit shows on it), or null.</summary>
+        public SurfaceDefinition BodySurface { get => bodySurface; internal set => bodySurface = value; }
         /// <summary>The mouse cursor (pixels) last frame, when it was over the game; <see cref="AimScreen"/> is where it aimed.</summary>
         public Vector2? CursorScreen { get; private set; }
         /// <summary>The shaken cursor (pixels) the player aimed and shot at last frame.</summary>

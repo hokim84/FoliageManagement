@@ -56,24 +56,48 @@ namespace PWTA.Game
         public GroundSample Sample(Vector3 point)
         {
             TerrainData data = terrain.terrainData;
-            Vector3 local = point - terrain.GetPosition();
-            float u = Mathf.Clamp01(local.x / data.size.x), v = Mathf.Clamp01(local.z / data.size.z);
+            Vector2 uv = UV(terrain, point);
             string surface = null;
-            float weight = 0;
-            if (data.alphamapLayers > 0)
+            int best = StrongestLayer(terrain, point, out float weight);
+            if (best >= 0)
             {
-                int ax = Mathf.Min((int)(u * data.alphamapWidth), data.alphamapWidth - 1);
-                int az = Mathf.Min((int)(v * data.alphamapHeight), data.alphamapHeight - 1);
-                float[,,] weights = data.GetAlphamaps(ax, az, 1, 1);
-                int best = 0;
-                for (int i = 1; i < data.alphamapLayers; i++)
-                    if (weights[0, 0, i] > weights[0, 0, best])
-                        best = i;
                 TerrainLayer layer = data.terrainLayers.Length > best ? data.terrainLayers[best] : null;
                 surface = layer != null ? layer.name : $"layer {best}";
-                weight = weights[0, 0, best];
             }
-            return new GroundSample(data.GetSteepness(u, v), surface, weight, RoadAt(new Vector2(point.x, point.z)));
+            return new GroundSample(data.GetSteepness(uv.x, uv.y), surface, weight, RoadAt(new Vector2(point.x, point.z)));
+        }
+
+        /// <summary>The terrain layer that covers <paramref name="point"/> most (clamped to the edge), or null.</summary>
+        public static TerrainLayer DominantLayer(Terrain terrain, Vector3 point, out float weight)
+        {
+            int best = StrongestLayer(terrain, point, out weight);
+            TerrainLayer[] layers = best >= 0 ? terrain.terrainData.terrainLayers : null;
+            return layers != null && layers.Length > best ? layers[best] : null;
+        }
+
+        // Index of the strongest alphamap layer at the point and its weight (-1, 0 without layers).
+        private static int StrongestLayer(Terrain terrain, Vector3 point, out float weight)
+        {
+            weight = 0;
+            TerrainData data = terrain != null ? terrain.terrainData : null;
+            if (data == null || data.alphamapLayers <= 0)
+                return -1;
+            Vector2 uv = UV(terrain, point);
+            int ax = Mathf.Min((int)(uv.x * data.alphamapWidth), data.alphamapWidth - 1);
+            int az = Mathf.Min((int)(uv.y * data.alphamapHeight), data.alphamapHeight - 1);
+            float[,,] weights = data.GetAlphamaps(ax, az, 1, 1);
+            int best = 0;
+            for (int i = 1; i < data.alphamapLayers; i++)
+                if (weights[0, 0, i] > weights[0, 0, best])
+                    best = i;
+            weight = weights[0, 0, best];
+            return best;
+        }
+
+        private static Vector2 UV(Terrain terrain, Vector3 point)
+        {
+            Vector3 size = terrain.terrainData.size, local = point - terrain.GetPosition();
+            return new Vector2(Mathf.Clamp01(local.x / size.x), Mathf.Clamp01(local.z / size.z));
         }
 
         private string RoadAt(Vector2 xz)

@@ -16,7 +16,7 @@
 
 - 의존 방향은 한쪽뿐이다: MapTool.Editor → Game → MapTool.Runtime.
 - 런타임 폴더
-  - `Core/`: `GameWorld`, `GameManager`, `WorldGround`, `GroundProbe`(지점의 경사·표면·길), `GameEntity`, 팀·데미지(`Combat.cs`)
+  - `Core/`: `GameWorld`, `GameManager`, `WorldGround`, `GroundProbe`(지점의 경사·표면·길), `Layers`(그리기용 레이어 이름과 일괄 지정), `GameEntity`, 팀·데미지(`Combat.cs`)
   - `Managers/`: 관리자 11개
   - `Entities/`: `Monster`, `MonsterWreck`(죽은 몬스터의 잔해·전리품), `MonsterBehavior`·`RobotSphereEnemy`, `Turret`
   - `Cover/`: `ICover`, `CoverWall`(낮은 벽), `CoverBox`·`CoverSpot`(벽 외곽과 가장 가까운 면)
@@ -24,7 +24,8 @@
   - `Items/`: `Item`(땅에 떨어진 아이템 하나)
   - `Inventory/`: `Inventory`(칸 묶음), `ItemStack`, `IItemReceiver`·`ILootable`(`InventoryContracts.cs`), `LootRoll`(무작위 전리품)
   - `UI/Inventory/`: `InventoryScreen`(인벤토리 창 전체), `InventoryPanelView`, `ItemSlotView`·`ISlotListener`, `InventoryInteraction`(조작 규칙), `DragGhost`, `ItemTooltipView`, `UiKit`(코드로 UI 부품 만들기), `ItemIconPainter`(아이콘 없는 아이템의 대체 아이콘), `InventoryStyle`
-  - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃), `MuzzleDistortion`(총구 폭발 굴절 하나)·`MuzzleShocks`(효과와 쿼드 풀)·`MuzzleDistortion.shader`
+  - `Effects/`: `IEffect`, `Debris`(처치 조각), `Flash`(불꽃), `MuzzleDistortion`(총구 폭발 굴절 하나)·`MuzzleShocks`(효과와 쿼드 풀)·`MuzzleDistortion.shader`, `ParticleBurst`·`ParticleBursts`(파티클 프리팹 한 번 재생과 인스턴스 풀)
+  - `Impacts/`: 피격 효과(아래 "피격 효과"). `SurfaceDefinition`(재질), `ImpactEffect`(효과의 추상 클래스)·`Impact`(한 번의 맞음)·`IImpactView`(그리는 창구), `ParticleImpact`·`FlashImpact`·`ImpactEffectList`(효과 종류), `ImpactSet`(탄 종류의 재질별 효과표), `SurfaceCatalog`(지형 레이어·물리 재질 → 재질), `SurfaceMarker`(배치물의 재질), `SurfaceRules.cs`(`ISurfaceProbe`, `ISurfaceRule`과 규칙 4개, `WorldSurfaces`), `ImpactView`(월드의 `IImpactView`)
   - `Player/`: `Player`, `PlayerInput`, `IPlayerCommandHandler`, `GridMotor`, `RouteFollower`, `PlayerMovement`, `IGroundTraveler`·`IStride`·`ScriptedStride`(`Strides.cs`), `RootMotionStride`·`RootMotionAim`, `PlayerAim`, `PlayerCover`·`CoverSettings`, `StatusLine`, `PlayerBody`, `PlayerWeapon`, `GameCamera`, `CameraFraming`, `CameraShake`·`CameraShakeTuning`·`ICameraShake`(`CameraShake.cs`), `RecoilShakeListener`(근처 사격으로 카메라 흔들기), `GameHud`, `GunSights`, `AimSway`·`AimSwaySettings`, `Crosshair`, `PlayerDebugTools`, `PlayerInventory`(배낭), `PlayerLooting`(잔해 열기), `ApproachOrder`(걸어가서 행동), `IClickClaimer`·`IHudArea`(`IPlayerCommandHandler.cs`)
   - `Spawning/`: `PlayerSpawnPoint`(Play 시작 때 플레이어가 들어오는 곳), `MonsterSpawnPoint`(맵에 놓는 스폰 포인트), `IMonsterSpawner`, `SpawnSchedule`(빈도 규칙), `SpawnArea`(회전된 사각 영역), `SpawnKind`(종류와 가중치)
   - `Weapons/`: `HeldGun`(무기 프리팹의 루트: 총 스펙·총알 프리팹 참조, 총구·섬광, 왼손 그립)
@@ -58,7 +59,7 @@
   - `monsterSettings`: `kinds`(종류를 정하지 않은 스폰 포인트가 고르는 MonsterDefinition 목록, 비면 기본 Test Shape), `homePlacement`(로봇이 향하는 집 배치 이름)
   - `itemSettings`: `pickupDelay` 0.5초, `magnetAcceleration` 30, `magnetMaxSpeed` 18
   - `lootSettings`: `pool`(잔해 전리품을 고르는 아이템 목록, 가중치는 각 아이템의 `dropWeight`. 비면 그 몬스터 종류의 `drops`), `slots` 8(전리품 칸 수), `stacks` 2~6(스택 수), `maxPerStack` 5(한 스택 최대 개수), `wreckLifetime` 180초(아무도 비우지 않은 잔해가 남는 시간, 0이면 비울 때까지), `maxWrecks` 20(동시에 서 있는 잔해 수. 넘으면 가장 오래된 것이 사라진다), `reach` 2.2 m(걷지 않고 열 수 있는 거리)
-  - `effectSettings`: `minWaveInterval` 0.25초, `grassShock`(처치와 디버그 F 키가 보내는 절차적 잔디 충격파: 세기 1, 8 m/s, 폭 1.5 m, 반경 12 m), `impactGrassShock`(총알이 떨어진 곳의 작은 잔디 충격파: 세기 0.5, 10 m/s, 폭 0.8 m, 반경 4 m. 세기 0이면 끔), `muzzleDistortion`(총구 충격파 머티리얼 `Assets/Map Resources/Effects/Muzzle Distortion.mat`. 비면 그리지 않음)
+  - `effectSettings`: `minWaveInterval` 0.25초, `grassShock`(처치와 디버그 F 키가 보내는 절차적 잔디 충격파: 세기 1, 8 m/s, 폭 1.5 m, 반경 12 m), `impactGrassShock`(총알이 떨어진 곳의 작은 잔디 충격파: 세기 0.5, 10 m/s, 폭 0.8 m, 반경 4 m. 세기 0이면 끔), `muzzleDistortion`(총구 충격파 머티리얼 `Assets/Map Resources/Effects/Muzzle Distortion.mat`. 비면 그리지 않음), `surfaces`(땅과 배치물의 재질 카탈로그 `Assets/Map Resources/Impacts/Surface Catalog.asset`. 비면 `SurfaceMarker`만 알려 준다)
   - `graphicsOptions`: `grass`(시작 잔디 품질 `GrassQuality`. 밀도 비율, 거리, 잔디 그림자. 기본 High = 1, 80 m, 그림자 켬)
 - **테스트용**: `GameWorld.Create(ground, name)`는 초기화된 월드를 바로 만든다(땅을 안 주면 평지). 테스트는 `world.Tick(dt)`을 직접 부르고, 몬스터는 `Monsters.SpawnAt`(테스트 도우미 `TestMonsters.Spawn`)으로 만든다.
 - **월드가 없는 씬**: 플레이어가 경고를 남기고 기본 월드를 만든다. 몬스터 종류와 드롭은 기본값이다.
@@ -80,7 +81,7 @@
 | `SpawnManager` | 씬의 `MonsterSpawnPoint` 목록. Play에서 시작할 때 씬의 포인트를 넣고, 뒤에 시작한 포인트는 스스로 들어온다(`Join`). 매 틱 각 포인트의 `Tick`을 부른다. 몬스터를 내는 유일한 곳이다. |
 | `GraphicsOptionsManager` | 실행 중에 바꾸는 그래픽 옵션(옵션 메뉴가 부를 곳). 지금은 지형 잔디: `SetGrass(GrassQuality)`가 월드 씬의 지형에 바로 적용한다(`GrassQualityControl`). Play에서는 `graphicsOptions.grass`로 시작한다. 씬이 아직 로드 중이면(월드 Awake 시점) 기다렸다가 첫 틱에 적용한다. 종료할 때 지형과 공유 잔디 머티리얼을 원래 값으로 되돌린다. 에디터 모드 월드는 지형을 건드리지 않는다. `Grass`, `GrassPending`, `GrassTerrains` |
 | `CoverManager` | 엄폐물(`ICover`) 목록. 벽이 스스로 들어오고 나간다(`CoverWall.Join`, 파괴). `TryFindNearest(발, 거리)`가 가장 가까운 벽면(`CoverSpot`)을 준다. 틱은 없다. |
-| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves`, 절차적 잔디 충격파 `GrassShock(위치, 설정?, 출처?)`(설정 생략 시 `EffectSettings.GrassShock`. `FoliageEffects.GrassWaves`로 보낸다, Play에서만. 동시에 8개가 함께 퍼진다): 처치, `ImpactWave`(함께 `impactGrassShock`), 총 발사(`ProjectileManager.Fire`가 총의 `fireGrassShock`을 쏜 쪽을 출처로 보낸다. 유지 시간 안의 다음 발사는 같은 파동을 이어 간다), `GrassShocks`, 총구 충격파 `MuzzleShock(총구, 방향, 설정)`(`ProjectileManager.Fire`가 총의 `fireDistortion`으로 부른다. Play에서만 그리고 셈은 언제나 한다. 쿼드는 풀에서 다시 쓴다. `Distortions`·`DistortionCount`·`DistortionViews`) |
+| `EffectManager` | 공용 머티리얼(`LitTemplate`, `Emissive`, `Additive`, `Keep`), 불꽃(`Flash`)과 처치 조각(`Debris`) 만들기와 틱(`IEffect`), 식생 충격파(`FireWave`, 간격 제한 `ImpactWave`. 월드 씬의 `FoliageEffects.Shockwaves`로 보낸다), `FoliageWaves`, 절차적 잔디 충격파 `GrassShock(위치, 설정?, 출처?)`(설정 생략 시 `EffectSettings.GrassShock`. `FoliageEffects.GrassWaves`로 보낸다, Play에서만. 동시에 8개가 함께 퍼진다): 처치, `ImpactWave`(함께 `impactGrassShock`), 총 발사(`ProjectileManager.Fire`가 총의 `fireGrassShock`을 쏜 쪽을 출처로 보낸다. 유지 시간 안의 다음 발사는 같은 파동을 이어 간다), `GrassShocks`, 총구 충격파 `MuzzleShock(총구, 방향, 설정)`(`ProjectileManager.Fire`가 총의 `fireDistortion`으로 부른다. Play에서만 그리고 셈은 언제나 한다. 쿼드는 풀에서 다시 쓴다. `Distortions`·`DistortionCount`·`DistortionViews`), 피격 이펙트 `HitBurst(프리팹, 위치, 방향, 크기)`(파티클 프리팹을 한 번 재생. `ParticleImpact`가 부른다. Play에서만 재생하고 셈은 언제나 한다. 프리팹별 풀, 동시 최대 24개이고 넘으면 가장 오래된 것을 다시 쓴다. `HitBursts`·`HitBurstCount`·`HitBurstViews`), 피격 효과가 그리는 창구 `Impacts`(`ImpactView`: 파티클은 `HitBurst`, 구 불꽃은 색마다 머티리얼 하나로 `Spark`. 테스트는 기록용으로 바꿔 끼운다) |
 
 ## 엔티티와 팀
 
@@ -220,6 +221,23 @@
   - `Planting Day → Update Main Character Locomotion Clips`는 구르기·사망·엄폐 클립과 관련 상태·전환을 기존 컨트롤러에 갱신한다. 레이어 가중치는 바꾸지 않는다. 이미 설정된 클립은 프레임 범위(예: 구르기 끝 프레임 55)를 유지하고, 새 클립만 전체 길이로 가져온다.
 - 총구: 손에 든 무기의 `Muzzle`. 무기 모델이 없으면(캡슐, 비휴머노이드) 몸체 위 1.4 m·앞 0.7 m(모델), 1.1 m·0.45 m(캡슐)로 어림한다.
 
+### 가려졌을 때 실루엣
+
+플레이어가 지붕·벽·나무 같은 물체에 가려지면, 가려진 부분만 하늘색 실루엣으로 보인다. 코드 없이 렌더러 설정으로 그린다.
+
+- 레이어: 플레이어는 `Player` 레이어(6번, `Layers.PlayerName`)에 있다.
+  - `PlayerCharacter.prefab`의 모든 오브젝트가 이 레이어다.
+  - Play 중에 만들어지는 부품도 몸의 레이어를 물려받는다. `PlayerBody.Build`가 모델·배낭·캡슐 몸을, `PlayerBody.Hold`가 손에 든 총을 `Layers.Set`으로 같은 레이어에 둔다.
+  - 반투명 줄(조준선, 재장전 링)은 레이어와 관계없이 불투명 큐만 그리므로 실루엣이 생기지 않는다.
+- 렌더러 기능: `PC_Renderer`와 `Mobile_Renderer`에 URP Render Objects 기능 두 개가 이 순서로 있다. 둘 다 불투명 다음(AfterRenderingOpaques)에 `Player` 레이어의 불투명 물체만, `Player Silhouette.mat`(`Assets/Map Resources/Effects/`)으로 덮어 그린다.
+  - `Player Silhouette Mask`(패스 0): 색은 쓰지 않고, 플레이어가 보이는 픽셀에 스텐실 비트 4를 표시한다. 자기 팔이나 총이 몸 앞에 있을 때 그 뒤의 몸이 실루엣이 되지 않게 한다.
+  - `Player Silhouette`(패스 1): 앞에 물체가 있고(ZTest Greater) 스텐실이 표시되지 않은 픽셀에 실루엣을 그린다. 그린 픽셀에도 표시를 남겨, 가려진 부분이 겹쳐도 한 번만 칠한다.
+- 셰이더 `Planting Day/Player Silhouette`(`Runtime/Player/PlayerSilhouette.shader`)
+  - `_MinGap`(기본 0.4 m): 정점을 자기 시선을 따라 카메라 쪽으로 이만큼 당겨서 깊이를 비교한다. 화면 위치는 그대로이고, 플레이어보다 이 거리 넘게 앞에 있는 물체만 가린 것으로 친다. 발치의 풀이나 땅에는 실루엣이 생기지 않는다. 깊이 텍스처를 읽지 않는다.
+  - 색 `_Color`(알파가 세기), 안쪽 채움 `_Fill`(0.3), 가장자리 밝기의 날카로움 `_RimPower`(2). 가장자리일수록 진하다.
+- 비용: 플레이어 메시를 두 번 더 그린다(색 없는 마스크 1번, 반투명 실루엣 1번). CPU 계산은 없고, 지형·건물 셰이더는 바뀌지 않는다.
+- 끄려면 렌더러 에셋에서 두 기능을 끈다. 몬스터도 보이게 하려면 그 프리팹을 같은 레이어에 두거나, 기능의 레이어 마스크에 다른 레이어를 더한다.
+
 ## 사격
 
 - 왼쪽 클릭(누르고 있으면 총의 연사 속도대로)으로 커서 쪽에 쏜다.
@@ -278,16 +296,82 @@
     - `definition`: 탄 스펙(`ProjectileDefinition`). 비우면 기본 탄(데미지 1, 관통 0, 45 m/s, 70 m).
     - `body`: 몸체 렌더러. 착탄하면 숨는다.
     - `trail`: `TrailRenderer`. 머티리얼, 폭, `Time`(궤적이 남는 시간, 궤적 길이는 속도 × Time)을 프리팹에서 정한다. 착탄 뒤 `Time`만큼 남았다가 풀로 돌아간다.
-    - `sparkColor`: 맞힌 자리 불꽃의 HDR 색.
+    - `sparkColor`: 탄 스펙에 효과표(`impacts`)가 없을 때 맞힌 자리 구 불꽃의 HDR 색.
     - 기본 프리팹: Rifle Bullet(몸체 0.035 × 0.6 m, 트레일 0.028 m·0.06초, 주황), Heavy Bullet(몸체 0.046 × 0.78 m, 트레일 0.052 m·0.06초, 진한 주황). 몸체는 Lit에 HDR emission(`… Body.mat`), 트레일은 가산 혼합 URP Particles/Unlit(`… Trail.mat`)이다. `BulletModel.Create`로 같은 모양을 코드로 만들 수 있다.
-  - `ProjectileDefinition`(메뉴 Planting Day/Projectile): `damage`, `penetration`, `penetrationDamageKeep`, `speed`, `range`, 착탄 충격파 `impactShock`, 근처 몬스터를 놀라게 하는 `startleRadius`. 겉모습은 갖지 않는다.
+  - `ProjectileDefinition`(메뉴 Planting Day/Projectile): `damage`, `penetration`, `penetrationDamageKeep`, `speed`, `range`, 착탄 충격파 `impactShock`, 근처 몬스터를 놀라게 하는 `startleRadius`, 맞은 자리의 모습 `impacts`(`ImpactSet`, 아래 "피격 효과". 비면 총알 프리팹의 `sparkColor` 구 불꽃). 몸체와 트레일은 총알 프리팹이 갖는다.
   - 런타임: 사수는 `IGunHolder`(`transform`)를 구현하고, `Gun`(총 스펙과 총알 프리팹, `new Gun(definition, holder, bullet)`)을 들고 매 프레임 `Tick`, 쏠 때 `TryFire(world, muzzle, aim)`을 부른다. `Gun`이 연사 간격, 탄창과 장전을 처리하고 `world.Projectiles.Fire`에 총알을 넘긴다. `Ammo`, `Reloading`, `ReloadProgress`로 상태를 읽는다.
   - 기본 에셋: Rifle(500 rpm, 충격파 5·2 m·45 m/s, 조준 반동 0.015, 퍼짐 0, 4 kg, 탄창 30발·장전 2.2초), Turret MG(탄창 없음, 1000 rpm, 충격파 5·10 m·45 m/s·감쇠 0.5·유지 0.45초, 퍼짐 3°(20 m에서 약 1 m, 50 m에서 약 2.6 m), 15 kg). Robot Blaster는 퍼짐 0. 탄 스펙: Rifle Bullet(데미지 1, 45 m/s, 70 m), Heavy Bullet(데미지 2·관통 1·감쇠 0.6·60 m/s·80 m). 연결: K17·Rifle 무기 프리팹과 로봇은 Rifle Bullet, Hillside의 House Turret은 Heavy Bullet.
 - **비행**: 총알(`Bullet`)은 매 틱 스스로 이동 구간을 레이캐스트해 가까운 것부터 본다. 맞힘과 빗나감은 `ProjectileManager`에 알린다.
   - 사수 자신의 콜라이더, 이미 맞힌 대상, 같은 팀은 건너뛴다.
   - 다른 팀의 살아 있는 `IDamageable`은 데미지를 받는다. 관통이 남아 있으면 데미지가 줄어든 채로 지나간다.
   - 그 밖의 것(지형·건물·포탑)에서는 관통과 상관없이 멈추고, `startleRadius` 안의 몬스터를 1.5초 달아나게 하며, 작은 착탄 충격파를 낸다(0.25초에 한 번).
-- **겉모습**: 한 발마다 총알 프리팹의 복사본이 날아간다. 복사본은 `Projectiles` 루트 아래에 프리팹별 풀로 다시 쓴다. 기본 프리팹의 몸체는 HDR emission이라 블룸이 걸린다. 불꽃 머티리얼은 프리팹마다 한 번 만든다. 프리팹이 없을 때의 기본 총알(`ProjectileManager.DefaultBullet`)은 월드가 코드로 한 번 만든다. 카메라는 포스트 프로세싱을 켠다.
+  - 맞은 자리의 모습은 아래 "피격 효과"를 따른다. 대상은 자기 피격을 직접 보여 주고, 그 밖의 것에는 탄이 재질을 판단해 보여 준다.
+- **겉모습**: 한 발마다 총알 프리팹의 복사본이 날아간다. 복사본은 `Projectiles` 루트 아래에 프리팹별 풀로 다시 쓴다. 기본 프리팹의 몸체는 HDR emission이라 블룸이 걸린다. 효과표가 없는 탄의 불꽃 효과표(`sparkColor` 하나)는 프리팹마다 한 번 만든다. 프리팹이 없을 때의 기본 총알(`ProjectileManager.DefaultBullet`)은 월드가 코드로 한 번 만든다. 카메라는 포스트 프로세싱을 켠다.
+
+## 피격 효과
+
+맞은 자리의 모습은 **탄 종류 × 맞은 재질**로 정한다. 둘은 재질(`SurfaceDefinition`)에서 만난다.
+
+- **재질** `SurfaceDefinition`(메뉴 Planting Day/Surface): 흙, 돌, 나무, 금속, 살 같은 정체성과 기본 효과 `defaultImpact` 하나만 갖는다. enum이 아니라 에셋이라 새 재질은 에셋 하나를 더하면 된다.
+- **효과** `ImpactEffect`(추상 ScriptableObject): `Play(IImpactView, in Impact)` 하나. 종류마다 클래스다.
+  - `ParticleImpact`(메뉴 Planting Day/Impact/Particles): 파티클 프리팹을 한 번 재생. `scale`, 튕긴 맞음의 크기 비율 `glancingScale`(0.6).
+  - `FlashImpact`(…/Flash): 색 구 불꽃. HDR `color`, `size`(0.5 m), `glancingScale`(1.1).
+  - `ImpactEffectList`(…/List): 여러 효과를 함께.
+  - 데칼, 소리 같은 새 종류는 새 서브클래스로 더한다. 기존 코드는 바꾸지 않는다.
+- **한 번의 맞음** `Impact`(값): `Point`, `Normal`, `Direction`(들어온 방향), `Glancing`(도탄). `Facing`은 맞은 면의 법선, 법선이 없으면 맞은 방향의 반대(쏜 쪽), 둘 다 없으면 위다. 파티클의 앞(+Z)이 이쪽을 향한다(팩 효과도 법선 기준으로 만들어졌다).
+- **탄의 효과표** `ImpactSet`(메뉴 Planting Day/Impact Set): 재질별 항목 `entries`와 기본 효과 `fallback`. `ProjectileDefinition.impacts`가 참조하고, 여러 탄이 함께 쓸 수 있다.
+  - `On(재질)`의 순서: 표의 그 재질 항목 → 재질의 `defaultImpact` → 표의 `fallback` → 없음.
+  - 그래서 표에는 그 탄만 다른 재질만 적는다. 나머지는 재질의 기본 효과를 따른다.
+  - `ImpactSet.Show(표, 재질, view, impact)`: 고르고 재생한다. 표가 없으면(발차기) 재질의 기본 효과다.
+
+### 경로 1: 대상에 맞았을 때 — 탄 정보를 대상에 넘긴다
+
+- 탄은 `DamageInfo`에 자기 효과표(`Impacts`)와 맞은 면의 법선(`Normal`)을 담아 `IDamageable.TakeDamage`로 넘긴다. 탄은 아무것도 그리지 않는다.
+- 대상이 자기 재질로 고른다. 보통 `ImpactSet.Show(damage.Impacts, 내 재질, World.Effects.Impacts, damage.Impact)`다. 대상은 상태에 따라 전혀 다른 효과를 낼 수도 있다(예: 방패를 든 몬스터).
+  - `Monster`: 정의의 `surface`.
+  - 플레이어 히트박스(`PlayerProjectileTarget`): `Player`의 `bodySurface`(Hit 항목, `PlayerCharacter.prefab`은 Flesh). 체력은 아직 없다.
+- 대상에서 튕긴 도탄은 대상이 이미 보여 줬으므로 따로 그리지 않는다.
+
+### 경로 2: 대상이 아닌 것에 맞았을 때 — 탄이 스스로 재질을 판단한다
+
+- 탄(`Bullet`)은 땅, 벽, 배치물, 포탑에 맞으면 `ISurfaceProbe.SurfaceAt(맞음)`(`World.Surfaces`)으로 재질을 정하고, 자기 효과표의 효과를 낸다. 튕기면 `Glancing`이다.
+- `WorldSurfaces`는 규칙(`ISurfaceRule`)을 차례로 묻는다. 새 판별 방법은 규칙 클래스 하나를 더하면 된다.
+  1. `MarkerRule`: 콜라이더나 그 부모의 `SurfaceMarker` 컴포넌트.
+  2. `PhysicsMaterialRule`: 콜라이더의 물리 재질 → 카탈로그.
+  3. `RoadRule`: 맞은 것이 길(`MapRoad`)이면 길의 `Surface` 레이어 → 카탈로그.
+  4. `TerrainRule`: 지형이면, 맞은 점이 땅보다 0.3 m 넘게 높을 때 지형 나무(나무 콜라이더도 지형 콜라이더로 맞는다) → 카탈로그의 `terrainTrees`. 아니면 가장 강한 레이어(`GroundProbe.DominantLayer`) → 카탈로그.
+  5. 아무것도 없으면 카탈로그의 `fallback`.
+- `SurfaceCatalog`(메뉴 Planting Day/Surface Catalog): 지형 레이어 → 재질, 물리 재질 → 재질, 지형 나무 재질, 기본 재질. `Game World.prefab`의 `effectSettings.surfaces`가 참조한다. 월드는 카탈로그가 바뀌면 `WorldSurfaces`를 새로 만든다.
+
+### 에셋 (`Assets/Map Resources/Impacts/`)
+
+- `Surfaces/`: Soil, Stone, Wood, Metal, Flesh. 각자 기본 효과는 `Effects/<재질> Hit.asset`(`ParticleImpact`)이다.
+- `Effects/Impact <재질>.prefab`: ParticlePack의 Sand, Stone, Wood, Metal, Flesh Impacts에서 `HitEffect`를 복사해 만들었다. 원본 팩은 그대로다.
+  - 한 번만 터진다: 반복과 playOnAwake 끔, 루트는 초당 방출 대신 시작 때 보이지 않는 파티클 1개(그 파티클이 생길 때 Birth 서브 이미터인 자식들이 터진다).
+  - 루트의 방출 모양(0.75 m 반구)을 꺼서 맞은 점에서 터진다.
+  - 프리팹 루트의 스케일은 게임에서 쓰이지 않는다. 풀이 인스턴스의 스케일을 `ParticleImpact.scale`(도탄이면 `glancingScale`을 곱함)로 덮어쓴다. 크기는 그 값과 각 파티클 값으로 맞춘다.
+  - 크기 계산을 Hierarchy로 해서 `ParticleImpact.scale` 하나로 전체 크기가 바뀐다.
+  - 자식의 재생 시간과 루트 수명(1초)은 원본 그대로다. 흙·돌 먼지와 나무 조각은 재생 시간에 걸친 방출 곡선으로 나와서, 줄이면 거의 나오지 않는다.
+  - `Impact Metal.prefab`은 전의 `Monster Hit Metal.prefab`을 옮긴 것이다(GUID 그대로). 자식은 `Sparks`(루트의 Birth 서브 이미터), `Dust`, `Decal`(직접 다시 넣은 것, 루트와 함께 재생)이다.
+    - `Decal`(총알 자국)은 Local 시뮬레이션이고 인스턴스가 대상에 붙지 않아, 움직이는 로봇에 맞으면 3초 동안 공중에 남는다.
+    - `Sparks`: 가늘고 길게 직선으로 뻗는 불꽃. Stretched Billboard(Speed Scale 0.025, Length Scale 3, Camera Scale 0), 수명 0.15~0.3초, 속도 10~18, 크기 0.1~0.16, 중력 0, World, 원뿔 25°·반지름 0.02, 버스트 15~25개. 크기는 수명 45%까지 유지하다 0으로, 색은 흰 노랑 → 주황 → 어두운 주황(끝에서 투명). 트레일, 충돌, 라이트는 쓰지 않는다. 최소 화면 크기 0.006으로 멀리서도 1픽셀 아래로 깜빡이지 않는다.
+    - Stretched Billboard의 길이는 `크기 × Length Scale + 속도 × Speed Scale`(월드 m)이고, 파티클 뒤쪽으로 늘어난다. 텍스처(SparkParticle)의 타원은 쿼드 폭의 약 18%, 길이의 약 70%라 보이는 두께는 크기의 약 1/5이다.
+    - 머티리얼 `Effects/Materials/Impact Metal Sparks.mat`: 팩의 `MetalSparks.mat` 복사본(팩 데모 MetalImpacts가 원본을 쓴다). URP Particles/Unlit, Transparent, Premultiply, Color Mode Multiply, 텍스처 그대로. Base #FFF2D0, Emission #FFB45C × −3 EV.
+    - 색 주의: 이 셰이더는 파티클 버텍스 색을 선형 변환 없이 쓰고(감마 값이 선형으로 들어가 밝아진다), 발광은 버텍스 색·알파와 상관없이 더해진다. 게임은 ACES 톤매핑(+0.3 노출, 채도 −12)이라 밝은 값은 크림색 흰빛으로 모인다. 발광을 +2~3 EV로 두면 불꽃이 모두 흰색이 되어, 측정해 −3 EV로 낮췄다. 따뜻한 색은 Color over Lifetime이 낸다.
+- `Surface Catalog.asset`
+  - 돌(Stone): Broken Road, Cave African Rock…, Floor Tiles Underlayment, Forest European Broadleaf Detail Rock Rough 06·Rock Moss, Grassland African Ground Rock Rough 06·Gravel Fine 05, Gravel Road, Gravel, Mossy Riverbed, Road pbjh70, Roughcast Wall 레이어. 물리 재질 Rock, Gravel.
+  - 나무(Wood): 물리 재질 Wood, 지형 나무.
+  - 흙(Soil): 나머지 레이어(풀, 이끼, 진흙, 숲 바닥…), 기본 재질.
+- 마커: Cover Wall(Stone), Foremans Cottage(Wood), 콜라이더가 있는 소나무 프리팹(`Assets/Art/Environment/Vegetation/Trees/Pines/`, Wood), Hillside의 House Turret(Metal).
+- 탄 효과표(`Sets/`)
+  - Rifle Rounds(Rifle Bullet: 플레이어와 로봇): 항목 없음, 기본은 Rifle Spark(Rifle Bullet의 불꽃 색). 재질마다 그 재질의 기본 효과가 난다.
+  - Heavy Rounds(Heavy Bullet: 포탑): 금속에 맞으면 Heavy Metal Hit(금속 효과 + Heavy Spark 불꽃). 탄 종류마다 다르게 하는 예다. 기본은 Heavy Spark.
+
+### 새 재질, 새 효과 더하기
+
+- 새 재질: `SurfaceDefinition` 에셋을 만들고 기본 효과를 정한다. 지형 레이어나 물리 재질에서 오면 카탈로그에 넣고, 배치물이면 프리팹 루트에 `SurfaceMarker`를 붙인다. 대상이면 그 정의(예: `MonsterDefinition.surface`)에 넣는다.
+- 탄 종류별 모습: 그 탄의 `ImpactSet`에 재질 항목을 더한다.
+- 새 효과 종류: `ImpactEffect`를 물려받아 `Play`를 구현한다. 그리는 기능이 더 필요하면 `IImpactView`에 메서드를 더한다.
 
 ## 엄폐
 
@@ -328,6 +412,7 @@
 - `MonsterDefinition`(메뉴 Planting Day/Monster)
   - `health`(4), `wanderSpeed`(2.4 m/s), `fleeSpeed`(5.5 m/s)
   - 모양 `shapes`(큐브·구·실린더·캡슐 중 무작위), 크기 `size`(0.8~1.2), 무작위 색의 채도·밝기
+  - 피격: `surface`(몸의 재질 `SurfaceDefinition`. 맞으면 때린 것의 효과표에서 이 재질의 효과가 난다. 비면 때린 것의 기본 효과)
   - 드롭: `drops`(ItemDefinition 목록, 가중치로 고름. 비면 기본 Coin), `dropsPerKill`(2~4, 0·0이면 없음)
   - 에셋: `Assets/Map Resources/Monsters/Test Shape.asset`(Coin, Gem, Capsule Cell, 2~4개, 체력 4)
 - 생성: 스폰 포인트의 영역 안 열린 칸에서만 난다(스폰 포인트 참고). 스폰 포인트가 없는 씬에는 몬스터가 없다.
@@ -335,6 +420,7 @@
 - G 길찾기 그리드의 Blocking 모드에서는 살아 있는 몬스터의 위치가 호박색 칸으로 표시된다. 표시는 이동을 따라가며, 죽으면 사라지고 리스폰 위치에 다시 나타난다. 몬스터 위치는 통행 가능한 표식으로 등록한다.
 - 로봇은 `homePlacement`에 설정된 집의 출입구 앞까지 Character 그리드 경로를 따라간다. Hillside의 목적지는 `Foremans Cottage`다. 멀리서는 접고 굴러가며, 플레이어가 가까워지면 펼쳐서 걷거나 대기한다. 총구는 이동과 별도로 플레이어를 추적하며 벽에 가려져 있으면 발사하지 않는다.
 - 로봇의 탄이 플레이어에게 닿으면 피격 이펙트가 발생한다. 씬의 일반 트리거는 탄이 통과한다.
+- 몬스터 피격 효과: 살아 있는 몬스터가 맞으면(총알, 발차기 모두) `Monster.TakeDamage`가 때린 것의 효과표(`DamageInfo.Impacts`)에서 자기 정의의 재질(`surface`) 효과를 골라 맞은 점에 낸다(아래 "피격 효과"). 방향도 법선도 없는 피해는 몸 중심에서 맞은 점 쪽을 향한다. 몸의 하얀 번쩍임은 그대로 난다. Robot Sphere와 Test Shape는 Metal이다.
 - `Test Shape`는 기본 대체 몬스터로 사용할 수 있다. 그리드 위에서 임의의 열린 지점으로 걸어가며, 맞으면 하얗게 번쩍이고 찌그러진 뒤 쏜 쪽 반대로 달아난다.
 - 죽으면: 처치 수와 `Killed` 이벤트, 조각 4개와 작은 불꽃. 몸은 사라지지 않고 그 자리에 **잔해**(`MonsterWreck`)로 남는다(아래 "인벤토리와 파밍"). 잔해가 사라진 뒤에야 스폰 포인트가 자기 간격대로 영역 안에서 되살린다. 포인트가 없는 몬스터(테스트)는 죽은 채로 남는다.
 - 잔해 모양: 프리미티브 몬스터는 옆으로 쓰러지고 조금 눌리고 검게 탄다. 로봇(`RobotSphereEnemy.ShowWreck`)은 애니메이터를 멈추고 앞으로 기울어 가라앉으며, 어둡게 만든 머티리얼 복사본으로 바뀐다(처음 죽을 때 한 번 만듦). `Revive`가 원래대로 되돌린다. 새 `MonsterBehavior`는 `ShowWreck()`을 구현해야 한다.
@@ -472,6 +558,8 @@
 
 - `GameWorldTests`: 관리자 순서와 `Get<T>`, 종료 정리, 같은 팀 통과, 풀이 비었을 때 몬스터 종류의 드롭으로 채운 잔해, 수집기별 자석, 포탑 처치 기록
 - `InventoryTests`: 스택부터 채우기·남는 수, 옮기기·합치기·맞바꾸기, 절반 옮기기와 맞바꾸기 거절, QuickMove·TakeAll의 부분 이동, 바뀔 때만 한 번 알림, 전리품 굴림(가중치·한도·칸 수)
+- `ImpactTests`: 효과표의 우선순위(표 항목 → 재질 기본 → 표 기본), 표가 없으면 재질 기본, 튕긴 맞음의 크기와 `Facing`, 마커가 물리 재질보다 앞서고 없으면 카탈로그 기본, 메모리 지형에서 강한 레이어와 땅 위 높은 점(나무), 실제 탄으로 땅·벽(재질 효과, 탄의 항목이 있으면 그것), 도탄은 `Glancing`, 몬스터는 탄의 표에서 자기 재질로 한 번(탄은 더하지 않음)·발차기는 재질 기본, 플레이어는 몸 재질, 효과표 없는 탄은 `sparkColor`, 월드의 `ImpactView`가 `HitBurst`·`Spark`로 그림, 다섯 효과 프리팹이 한 번만 터짐, 금속 불꽃이 Stretched Billboard·World·중력 0·원뿔이 법선 방향·끝에 크기 0·트레일/충돌/라이트 없음·팩 원본이 아닌 자기 머티리얼, 누가 무슨 재질인지(몬스터, 플레이어, Cover Wall, 탄의 표), 카탈로그가 Hillside 지형의 레이어를 모두 앎
+- `PlayerSilhouetteTests`: `Layers.Set`이 꺼진 자식까지 덮음, 플레이어 프리팹의 렌더러가 모두 `Player` 레이어, 셰이더가 Mask·Silhouette 두 패스, PC·Mobile 렌더러에 마스크 → 실루엣 순서로 `Player` 레이어만 그리는 기능
 - `LootTests`: 처치하면 풀의 아이템을 든 잔해가 남음(움직이지 않고 대상 아님), 다 꺼내면 사라지고 몸이 되살림 대기, 수명, 최대 잔해 수, 되살리면 잔해 끝, 땅 거리로 가장 가까운 잔해
 - `GroundProbeTests`: 메모리에 만든 지형에서 경사, 가장 강한 레이어와 비중, 지형 밖, 지형 없는 맵
 - `PlayerPartsTests`: 조준(적대 대상 잠금, 땅 0.5 m, 허공, 커서 없음), `CollectTargets`(살아 있고 활성인 적대 대상만), 처치 알림(`IKillCredit`), `RouteFollower`(벽 돌아가기, 막힌 칸 대체, 닿을 수 없는 곳 거절. 평지 테스트 맵), 플레이어 프리팹의 무기(K17.prefab, 스펙, 꺼진 섬광, 캐릭터에 총 없음), 무기 섬광 시간

@@ -21,6 +21,10 @@ namespace PWTA.Game
         [SerializeField, Tooltip("Smallest and largest size (1: a 1 m cube).")] private Vector2 size = new Vector2(0.8f, 1.2f);
         [SerializeField, Range(0, 1), Tooltip("Saturation of the random tint (0: grey).")] private float tintSaturation = 0.65f;
         [SerializeField, Range(0, 1), Tooltip("Brightness of the random tint.")] private float tintValue = 0.9f;
+        [Header("Hit")]
+        [SerializeField, Tooltip("What its body is made of: a hit shows the hitter's look on this surface (a kick: the "
+            + "surface's default). Empty: the hitter's default look.")]
+        private SurfaceDefinition surface;
         [Header("Drops")]
         [SerializeField, Tooltip("Kinds a kill drops, by their drop weight. Empty: a default coin.")] private ItemDefinition[] drops = new ItemDefinition[0];
         [SerializeField, Tooltip("Items per kill: at least x, at most y (0, 0: none).")] private Vector2Int dropsPerKill = new Vector2Int(2, 4);
@@ -29,6 +33,8 @@ namespace PWTA.Game
         public float WanderSpeed => wanderSpeed;
         public float FleeSpeed => fleeSpeed;
         public MonsterBehavior BehaviorPrefab => behaviorPrefab;
+        /// <summary>What its body is made of (<see cref="ImpactSet.Show"/>), or null.</summary>
+        public SurfaceDefinition Surface { get => surface; internal set => surface = value; }
         /// <summary>Smallest and largest size.</summary>
         public Vector2 Size => size;
         /// <summary>Kinds a kill drops, by their drop weight.</summary>

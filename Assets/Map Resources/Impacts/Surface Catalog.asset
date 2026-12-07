@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e501069ad802de74584b356a10f131d9, type: 3}
+  m_Name: Surface Catalog
+  m_EditorClassIdentifier: PWTA.Game::PWTA.Game.SurfaceCatalog
+  layers:
+  - key: {fileID: 8574412962073106934, guid: 617aad6c6665e6b4281ff7931b0f8177, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 2bcba2f19b3045f43afd6c86245a2ca8, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 6c40fb3eacbedb642821c8142911f56d, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 31549449c560daa46b54907934df1cc2, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: abd3921b7a3ee40499811e64ea2d3b09, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 5f4729f5b124dcc4786c62a76685152a, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: cf437397571eed147932ed2806d3a7a0, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 2354f21c744f37a428ad31a2fe0f8aa6, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: d9bed3d72726ede4ebec79b8299713e4, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 2fff06cf58a46d748ae7b7bfb99f8a61, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 523a7c631d4996441bada250fccab141, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: d921f9efa3e20284da389f42ae04bf5b, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 9b6dab49edea8f4448aad669875a60ec, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: e1d8c62135f9e6048a5780a0e6f5288b, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: d0c08b58edb5b5e4ea7887f84a4111c1, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 3005594b7d63b9544ab29e047afd0eee, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 3b26196e2ee69814db22946d3e8fe167, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 052f815b4ca3da647aac3f1a8e2d2c08, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 6017c47e3eb628948a46c15ce2da67b9, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 7464f1f8c11054540b23745e5f04a6b0, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 735faec5c3b73d6408b4f953ace015b2, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 957cc980baff9244b84658212ede4cec, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 08d4c61264380ff408fa0278e3a0e6b5, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  - key: {fileID: 8574412962073106934, guid: 70bb4fc20a032014db2a891906c9c6ca, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 8574412962073106934, guid: dc6e293f9bf0a35419cab1c993a3bc93, type: 2}
+    surface: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
+  physicsMaterials:
+  - key: {fileID: 13400000, guid: d1ede964f94ae644b919a549d9012cbc, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 13400000, guid: ded97bf2d6b5cf14ebd7412cd056835a, type: 2}
+    surface: {fileID: 11400000, guid: ca9b1ace62e0dad4abed827cdc2c4882, type: 2}
+  - key: {fileID: 13400000, guid: 604f19087ff45a240bbcaabf6ce18959, type: 2}
+    surface: {fileID: 11400000, guid: a5257e9ac1426b54f9a48f5c76ca24c4, type: 2}
+  terrainTrees: {fileID: 11400000, guid: a5257e9ac1426b54f9a48f5c76ca24c4, type: 2}
+  fallback: {fileID: 11400000, guid: f70d30fd550b1334a8afa1b143bae7ff, type: 2}
